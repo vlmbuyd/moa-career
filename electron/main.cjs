@@ -15,6 +15,9 @@ const fs = require('node:fs'),
   path = require('node:path'),
   os = require('node:os')
 const { library, day, time, save, reminders } = require('./library.cjs')
+const { directory } = require('./companies.cjs')
+const { stageSubmission, attachSubmission, pendingSubmissions } = require('./submissions.cjs')
+let failedSubmissions = 0
 const { daru } = require('./daru.cjs'),
   { documentAction } = require('./documents.cjs'),
   { coachAction } = require('./coach.cjs'),
@@ -30,6 +33,7 @@ const root = path.join(app.getPath('userData'), 'Library'),
 let win,
   db,
   updater,
+  companies,
   exiting = false,
   checking,
   scanning,
@@ -172,6 +176,7 @@ function setupIPC() {
       case 'init':
         return {
           state: db.get(),
+          failedSubmissions,
           version: app.getVersion(),
           root,
           login: app.getLoginItemSettings().openAtLogin,
@@ -180,6 +185,7 @@ function setupIPC() {
         const changes = {}
         for (const field of [
           'jobs',
+          'companies',
           'docs',
           'routines',
           'events',
@@ -207,6 +213,24 @@ function setupIPC() {
         return true
       case 'scan':
         return doScan()
+      case 'submitFiles': {
+        const job = db.get().jobs.find((j) => j.id === p.jobId)
+        if (!job) throw Error('지원 기록을 찾을 수 없어요.')
+        const choice = await dialog.showOpenDialog(win, {
+          title: job.company + '에 이미 제출한 파일 보관',
+          buttonLabel: '제출본으로 잠그기',
+          properties: ['openFile', 'multiSelections'],
+          message: '선택한 파일을 이 Mac에 복사하고 제출본으로 잠급니다. 회사에 전송하지 않습니다.',
+        })
+        if (choice.canceled || !choice.filePaths.length) return null
+        const receipt = await stageSubmission(root, job, choice.filePaths, db.get().docs)
+        if (!receipt) return 0
+        const count = await attachSubmission(root, receipt, db)
+        send({ changes: { docs: db.get().docs } })
+        return count
+      }
+      case 'company':
+        return companies.lookup(p)
       case 'fetch':
         return feeds.fetchPosting(p.url)
       case 'open': {
@@ -297,9 +321,11 @@ function buildWindow() {
   })
   return win.loadFile(path.join(__dirname, '../dist/index.html'))
 }
-function launch() {
+async function launch() {
   nativeTheme.themeSource = 'light'
   db = library(root)
+  failedSubmissions = await pendingSubmissions(root, db).catch(() => 1)
+  companies = directory(root)
   if (app.isPackaged && !smoke && process.argv.includes('--enable-login')) {
     app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true })
     db.patch({ settings: { ...db.get().settings, login: app.getLoginItemSettings().openAtLogin } })

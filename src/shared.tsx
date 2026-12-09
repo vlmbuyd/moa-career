@@ -1,3 +1,4 @@
+import { Mark } from './Company'
 import { ArrowUpRight, ChevronRight, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Job, State } from './types'
@@ -48,14 +49,6 @@ export type Tools = {
   go: (page: Page, target?: Target) => void
   openJob: (id?: string) => void
 }
-export function Mark({ company }: { company: string }) {
-  const i = Array.from(company).reduce((a, b) => a + b.charCodeAt(0), 0) % 6
-  return (
-    <span aria-hidden className={'mark mark' + i}>
-      {company.slice(0, 1)}
-    </span>
-  )
-}
 export function Due({ job: j }: { job: Job }) {
   return (
     <span className={'due ' + (gap(j.deadline) <= 3 && gap(j.deadline) >= 0 ? 'urgent' : '')}>
@@ -77,7 +70,7 @@ export function Row({
 }) {
   return (
     <button className="jrow" onClick={onClick}>
-      <Mark company={j.company} />
+      <Mark job={j} />
       <span className="stretch">
         <b>{j.company}</b>
         <small>{j.role}</small>
@@ -95,11 +88,13 @@ export function Modal({
   children,
   close,
   title,
+  company,
   wide = false,
 }: {
   children: ReactNode
   close: () => void
   title: string
+  company?: Job
   wide?: boolean
 }) {
   return (
@@ -111,7 +106,10 @@ export function Modal({
     >
       <div className={'modal ' + (wide ? 'wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
-          <h2>{title}</h2>
+          <h2>
+            {company && <Mark job={company} />}
+            {title}
+          </h2>
           <button className="icon-btn" aria-label="닫기" onClick={close}>
             <X size={18} />
           </button>

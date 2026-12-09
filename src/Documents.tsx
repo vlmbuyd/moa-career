@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import type { Doc, Job, Version } from './types'
 import './documents.css'
+import { Mark } from './Company'
 
 type Props = {
   docs: Doc[]
@@ -89,7 +90,7 @@ const uid = () => crypto.randomUUID()
 const inferKind = (name: string) => {
   if (/자기소개|자소서|cover[ _-]?letter/i.test(name)) return '자기소개서'
   if (/포트폴리오|portfolio/i.test(name)) return '포트폴리오'
-  if (/활동|회고|경험|retrospective/i.test(name)) return '경험'
+  if (/활동|회고|경험|학습[ _-]?기록|retrospective/i.test(name)) return '경험'
   if (/이력서|resume|\bcv\b/i.test(name)) return '이력서'
   return '기타'
 }
@@ -393,7 +394,10 @@ export default function Documents(props: Props) {
                   </small>
                 </span>
               </span>
-              <span>{job?.company || (d.jobId ? '연결한 공고 없음' : '원본')}</span>
+              <span className="doc-company">
+                {job && <Mark job={job} small />}
+                {job?.company || (d.jobId ? '연결한 공고 없음' : '원본')}
+              </span>
               <span>v{d.versions.length}</span>
               <span>{dateOf(d.trashedAt || d.updatedAt)}</span>
               <ChevronRight size={15} />

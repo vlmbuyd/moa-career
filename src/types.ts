@@ -20,6 +20,7 @@ export interface Version {
   text: string
   file?: string
   createdAt: string
+  sha256?: string
   label?: string
 }
 export interface Doc {
@@ -63,7 +64,13 @@ export interface Settings {
   daru: boolean
   goal: string
 }
+export interface CompanyLinks {
+  website?: string
+  careers?: string
+  logo?: string
+}
 export interface State {
+  companies?: Record<string, CompanyLinks>
   jobs: Job[]
   docs: Doc[]
   events: Plan[]

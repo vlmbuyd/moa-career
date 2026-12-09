@@ -34,6 +34,7 @@ async function verify() {
       deadline: day(new Date(Date.now() + (i + 2) * 86400000)),
     }))
     await page.addInitScript((s) => {
+      window.opened = []
       window.moa = {
         subscribe: () => () => {},
         doc: async () => ({ file: 'demo.md' }),
@@ -47,6 +48,20 @@ async function verify() {
               login: false,
               root: '~/Library/Application Support/Moa/Library',
             }
+          if (a === 'company')
+            return {
+              website: p.manual?.website || 'https://example.org/',
+              careers: 'https://example.org/careers',
+              image:
+                'data:image/svg+xml;base64,' +
+                btoa(
+                  '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#157"/><path d="M10 15l5 6 8-12" fill="none" stroke="white" stroke-width="3"/></svg>',
+                ),
+            }
+          if (a === 'open') {
+            window.opened.push(p.url)
+            return
+          }
           if (a === 'patch') Object.assign(s, p)
           if (a === 'update') return { status: 'current', version: '1.0.0', message: '최신 버전입니다.' }
           return true
@@ -69,22 +84,45 @@ async function verify() {
       await page.locator('.nav-item').filter({ hasText: title }).first().click()
       await page.waitForTimeout(100)
     }
+    await page.locator('.focus-banner img').waitFor()
+    assert.ok(await page.locator('.focus-banner img').evaluate((i) => i.complete && i.naturalWidth === 32))
     await capture('today')
     await page.locator('.task').first().click()
     assert.equal(await page.locator('.task.checked').count(), 1)
     await page.locator('.focus-banner').click()
     await capture('detail')
+    const detail = page.getByRole('dialog')
+    await detail.getByRole('button', { name: '리프노트 공식 사이트' }).click()
+    await detail.getByRole('button', { name: '리프노트 채용 페이지' }).click()
+    await detail.getByRole('button', { name: '리프노트 공고 원문' }).click()
+    assert.deepEqual(await page.evaluate(() => window.opened), [
+      'https://example.org/',
+      'https://example.org/careers',
+      'https://example.org/0',
+    ])
     await page.getByRole('button', { name: '면접 연습', exact: true }).click()
     await page.locator('.coach').waitFor()
     await capture('coach')
     await jump('오늘')
     await page.getByRole('button', { name: '공고 추가', exact: true }).click()
-    await page.getByLabel('기업명', { exact: true }).fill('테스트 기업')
+
     await page.getByLabel('직무', { exact: true }).fill('React')
+    await page.locator('.org-fields summary').click()
+    await page.getByLabel('공식 사이트', { exact: true }).fill('https://brand.example.com')
+    await page.getByLabel('기업명', { exact: true }).fill('테스트 기엽')
+    await page.getByLabel('기업명', { exact: true }).fill('테스트 기업')
+    assert.equal(
+      await page.getByLabel('공식 사이트', { exact: true }).inputValue(),
+      'https://brand.example.com',
+    )
     await page.getByRole('button', { name: '저장', exact: true }).click()
     await jump('지원 관리')
     await page.getByText('테스트 기업', { exact: true }).waitFor()
     await capture('jobs')
+    await page.getByRole('button', { name: '테스트 기업 공식 사이트' }).click()
+    assert.equal(await page.evaluate(() => window.opened.at(-1)), 'https://brand.example.com/')
+    assert.equal(await page.getByRole('dialog').count(), 0)
+    assert.equal(await page.locator('.company-row .brand-image img').count(), 9)
     await page.getByText('테스트 기업', { exact: true }).click()
     await page.getByRole('button', { name: '수정', exact: true }).click()
     await page.getByRole('combobox', { name: '지원 단계' }).selectOption('면접')

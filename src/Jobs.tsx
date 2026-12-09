@@ -1,7 +1,10 @@
+import { Mark, CompanyActions, companyKey, useBrand } from './Company'
 import { useState } from 'react'
 import {
   Archive,
   ArchiveRestore,
+  LockKeyhole,
+  Paperclip,
   ArrowRight,
   Bookmark,
   BriefcaseBusiness,
@@ -29,7 +32,6 @@ import {
   err,
   iso,
   Link,
-  Mark,
   Modal,
   nice,
   priorities,
@@ -39,7 +41,7 @@ import {
   Tag,
   type Tools,
 } from './shared'
-import type { Job } from './types'
+import type { CompanyLinks, Job } from './types'
 const blank = (): Job => ({
   id: crypto.randomUUID(),
   company: '',
@@ -141,17 +143,18 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
           <span>지원 단계</span>
           <span>접수</span>
           <span>마감일</span>
+          <span className="col-links">바로가기</span>
           <span />
         </div>
         {list.map((j) => (
-          <button key={j.id} className="jobline" onClick={() => openJob(j.id)}>
-            <span className="company">
-              <Mark company={j.company} />
+          <div key={j.id} className="jobline company-row">
+            <button className="company" onClick={() => openJob(j.id)}>
+              <Mark job={j} />
               <span className="stretch">
                 <b>{j.company}</b>
                 <small>{j.role}</small>
               </span>
-            </span>
+            </button>
             <span>
               <Tag text={j.priority} />
             </span>
@@ -167,8 +170,11 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
                 '미정'
               )}
             </span>
+            <div className="col-links">
+              <CompanyActions compact job={j} />
+            </div>
             <ChevronRight size={15} />
-          </button>
+          </div>
         ))}
         {!list.length && (
           <Empty>해당하는 공고가 없어요. 검색 조건을 바꾸거나 새 공고를 추가해 보세요.</Empty>
@@ -290,12 +296,13 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
         {found.map((j) => (
           <div className="found" key={j.id}>
             <button onClick={() => setPreview(j)} className="company">
-              <Mark company={j.company} />
+              <Mark job={j} />
               <span className="stretch">
                 <b>{j.company}</b>
                 <small>{j.role}</small>
               </span>
             </button>
+            <CompanyActions compact job={j} />
             <Tag text={j.priority} />
             <button className="btn" onClick={() => take(j, true)}>
               <Bookmark size={14} />
@@ -323,9 +330,11 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
         )}
       </section>
       {preview && (
-        <Modal title={preview.company} close={() => setPreview(undefined)} wide>
+        <Modal title={preview.company} company={preview} close={() => setPreview(undefined)} wide>
           <h3>{preview.role}</h3>
-          <Link url={preview.url}>원문 확인</Link>
+          <div className="preview-links">
+            <CompanyActions job={preview} />
+          </div>
           <div className="notes">{preview.notes}</div>
           <div className="modal-foot">
             <button className="btn primary" onClick={() => take(preview, true)}>
@@ -350,6 +359,19 @@ export function JobDialog({
   const [job, set] = useState<Job>(() => existing || blank()),
     [edit, setEdit] = useState(!existing),
     [busy, setBusy] = useState(false)
+  const brand = useBrand(job)
+  const org = companyKey(job.company)
+  const [draft, setDraft] = useState<{ key: string; data: CompanyLinks }>()
+  const manual = { ...s.companies?.[org], ...draft?.data }
+  const changedCompany =
+    !!draft &&
+    Object.entries(draft.data).some(
+      ([key, value]) => value !== (s.companies?.[org]?.[key as keyof CompanyLinks] || ''),
+    )
+  const same = existing && companyKey(existing.company) === org
+  function changeLink(field: keyof CompanyLinks, text: string) {
+    setDraft({ key: draft?.key || org, data: { ...draft?.data, [field]: text } })
+  }
   const docs = s.docs.filter((d) => d.jobId === id && !d.trashedAt),
     events = s.events.filter((e) => e.jobId === id)
   function update(p: Partial<Job>) {
@@ -358,12 +380,13 @@ export function JobDialog({
   function cancel() {
     if (
       edit &&
-      JSON.stringify(job) !== JSON.stringify(existing) &&
-      !!(job.company || job.notes || job.url || job.role) &&
+      (changedCompany || JSON.stringify(job) !== JSON.stringify(existing)) &&
+      !!(job.company || job.notes || job.url || job.role || changedCompany) &&
       !confirm('저장하지 않은 변경을 버릴까요?')
     )
       return
     if (existing && edit) {
+      setDraft(undefined)
       set(existing)
       setEdit(false)
     } else close()
@@ -397,6 +420,34 @@ export function JobDialog({
       !confirm('같은 주소의 공고가 있어요. 새로 저장할까요?')
     )
       return
+    const links: CompanyLinks = {}
+    if (changedCompany) {
+      for (const k of ['website', 'careers', 'logo'] as const) {
+        const v = manual[k]?.trim()
+        if (!v) continue
+        try {
+          const url = new URL(v)
+          if (
+            url.protocol !== 'https:' ||
+            url.username ||
+            url.password ||
+            url.port ||
+            !url.hostname.includes('.')
+          )
+            throw Error()
+          links[k] = url.href
+        } catch {
+          return toast('회사 정보에는 공개된 https:// 주소를 입력해 주세요.')
+        }
+      }
+    }
+    if (
+      changedCompany &&
+      draft.key !== org &&
+      (draft.key !== 'org:' || s.companies?.[org]) &&
+      !confirm(job.company.trim() + '의 공고에 지금 입력한 회사 링크와 로고를 적용할까요?')
+    )
+      return
     const changed = job.stage !== existing?.stage
     const lock = changed && stages.slice(2, 7).includes(job.stage)
     const submitted = docs.filter(
@@ -419,11 +470,24 @@ export function JobDialog({
         : job.history,
     }
     patch({
+      ...(changedCompany ? { companies: { ...s.companies, [org]: links } } : {}),
       jobs: existing ? s.jobs.map((j) => (j.id === id ? entry : j)) : [entry, ...s.jobs],
       ...(lock ? { docs: s.docs.map((d) => (submitted.includes(d) ? { ...d, locked: true } : d)) } : {}),
     })
     toast('지원 기록을 저장했어요.')
     close()
+  }
+  async function addSubmissions() {
+    setBusy(true)
+    try {
+      const count = await call('submitFiles', { jobId: id })
+      if (count !== null)
+        toast(count ? '제출본 ' + count + '개를 보관했어요.' : '이미 보관한 제출본이에요.')
+    } catch (error) {
+      toast(err(error))
+    } finally {
+      setBusy(false)
+    }
   }
   if (edit)
     return (
@@ -516,6 +580,42 @@ export function JobDialog({
               />
             </label>
           </div>
+          <details className="org-fields">
+            <summary>{same && <Mark job={job} small />}회사 링크와 로고</summary>
+            <small>
+              비워 두면 공고와 공식 사이트에서 찾아요. 직접 입력한 주소는 같은 회사의 다른 공고에도
+              적용돼요.
+            </small>
+            <div className="form-grid">
+              <label className="field">
+                공식 사이트
+                <input
+                  type="url"
+                  value={manual.website || ''}
+                  placeholder={(same && brand.website) || 'https://'}
+                  onChange={(e) => changeLink('website', e.target.value)}
+                />
+              </label>
+              <label className="field">
+                채용 페이지
+                <input
+                  type="url"
+                  value={manual.careers || ''}
+                  placeholder={(same && brand.careers) || 'https://'}
+                  onChange={(e) => changeLink('careers', e.target.value)}
+                />
+              </label>
+            </div>
+            <label className="field">
+              로고 이미지 주소
+              <input
+                type="url"
+                value={manual.logo || ''}
+                placeholder={(same && brand.logo) || 'https://'}
+                onChange={(e) => changeLink('logo', e.target.value)}
+              />
+            </label>
+          </details>
           <label className="field">
             공고 내용과 지원 메모
             <textarea
@@ -538,7 +638,7 @@ export function JobDialog({
       </Modal>
     )
   return (
-    <Modal wide title={job.company} close={close}>
+    <Modal wide title={job.company} company={job} close={close}>
       <div className="between">
         <h3>{job.role}</h3>
         <button className="btn" onClick={() => setEdit(true)}>
@@ -558,7 +658,16 @@ export function JobDialog({
       <div className="actions wrap">
         <button className="btn" onClick={() => go('docs', { jobId: id })}>
           <FileText size={15} />
-          지원 문서
+          지원 문서{docs.length ? ' ' + docs.length : ''}
+        </button>
+        <button
+          className="btn"
+          onClick={addSubmissions}
+          disabled={busy}
+          title="이 회사에 이미 제출한 파일을 복사하고 잠급니다."
+        >
+          <Paperclip size={15} />
+          {busy ? '보관하는 중…' : '제출본 추가'}
         </button>
         <button
           className="btn"
@@ -585,8 +694,8 @@ export function JobDialog({
       </div>
       {docs.map((d) => (
         <button className="related" key={d.id} onClick={() => go('docs', { focusId: d.id })}>
-          <FileText size={15} />
-          {d.title}　v{d.versions.length}
+          {d.locked ? <LockKeyhole size={15} /> : <FileText size={15} />}
+          {d.title}　{d.locked ? '제출본' : 'v' + d.versions.length}
           <ChevronRight size={14} />
         </button>
       ))}
@@ -598,8 +707,7 @@ export function JobDialog({
         </button>
       ))}
       <div className="job-links">
-        <Link url={job.url}>공고 원문</Link>
-        <Link url={job.notion}>노션에서 보기</Link>
+        <CompanyActions job={job} />
         <small>
           {job.source} {job.checked && '　확인일 ' + job.checked}
         </small>

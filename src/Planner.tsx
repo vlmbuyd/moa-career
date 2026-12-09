@@ -1,3 +1,4 @@
+import { Mark } from './Company'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
@@ -361,6 +362,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
             </div>
             {dailyJobs.map((j) => (
               <button key={j.id} className="mpl-deadline" onClick={() => openJob(j.id)}>
+                <Mark job={j} small />
                 <span>
                   <strong>{j.company} 지원 마감</strong>
                   <small>

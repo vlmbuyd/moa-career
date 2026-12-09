@@ -1,0 +1,174 @@
+.brand-image {
+  overflow: hidden;
+  background: white;
+  border: 1px solid #e6ebeb;
+  padding: 3px;
+}
+.brand-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+  border-radius: 7px;
+}
+.mark.brand-small {
+  height: 22px;
+  width: 22px;
+  border-radius: 6px;
+  font-size: 11px;
+  padding: 1px;
+}
+.mark.brand-small img {
+  border-radius: 4px;
+}
+.focus-banner h2,
+.modal-head h2:has(.mark),
+.doc-company {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.focus-banner h2 .mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+.focus-banner h2 .brand-image {
+  border: none;
+}
+.modal-head h2:has(.mark) {
+  gap: 12px;
+}
+.company-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.company-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #f3f7f6;
+  border: 1px solid #e2ece8;
+  color: #235f53;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.company-actions button:hover {
+  background: #e0f1eb;
+  color: var(--accent);
+}
+.company-actions button:focus-visible {
+  outline-offset: 0;
+}
+.company-actions.quick {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 1px;
+  position: relative;
+  z-index: 1;
+  width: max-content;
+  justify-self: end;
+}
+.company-actions.quick button {
+  border: 0;
+  color: #627572;
+  width: 28px;
+  height: 30px;
+  background: transparent;
+  padding: 0;
+}
+.company-actions.quick button:hover {
+  background: var(--soft);
+  color: var(--accent);
+}
+.jobline.company-row,
+.jobline.labels {
+  grid-template-columns: minmax(0, 1fr) 88px 82px 76px 90px 87px 15px;
+}
+.jobline.company-row {
+  position: relative;
+}
+.company-row .company {
+  text-align: left;
+}
+.company-row .company::after {
+  position: absolute;
+  content: '';
+  inset: 0;
+}
+.company-row .company:focus-visible {
+  outline: 0;
+}
+.company-row .company:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: 4px;
+}
+.company-row .col-links {
+  display: flex;
+  justify-content: flex-end;
+}
+.labels .col-links {
+  text-align: right;
+  padding-right: 6px;
+}
+.org-fields {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px 13px;
+  margin: 0 0 15px;
+}
+.org-fields summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.org-fields summary:after {
+  content: '⌄';
+  color: var(--muted);
+  margin-left: auto;
+}
+.org-fields[open] summary:after {
+  content: '⌃';
+}
+.org-fields small {
+  display: block;
+  margin-top: 8px;
+}
+.org-fields input::placeholder {
+  text-overflow: ellipsis;
+}
+.preview-links {
+  margin: 15px 0;
+}
+.mpl .mpl-deadline .mark {
+  margin-right: 2px;
+  flex: none;
+}
+.mpl .mpl-deadline > span:not(.mark) {
+  flex: 1;
+}
+@media (max-width: 1190px) {
+  .jobline.company-row,
+  .jobline.labels {
+    grid-template-columns: minmax(0, 1fr) 70px 65px 60px 82px 80px 12px;
+    gap: 7px;
+  }
+  .company-actions.quick button {
+    width: 25px;
+  }
+  .company-row .company {
+    gap: 8px;
+  }
+}

@@ -231,7 +231,7 @@ function lookup(host, _options, callback) {
     else callback(null, records[0].address, 4)
   })
 }
-async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000)) {
+async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000), image = false) {
   const url = checkURL(raw)
   if (redirects > 4) throw Error('채용 페이지의 주소 이동이 너무 많습니다.')
   return new Promise((resolve, reject) => {
@@ -244,7 +244,9 @@ async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000))
         signal,
         headers: {
           'user-agent': 'Moa/1.0 (personal job posting reader)',
-          accept: 'text/html,application/ld+json,application/json',
+          accept: image
+            ? 'image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,image/*'
+            : 'text/html,application/ld+json,application/json',
           'accept-encoding': 'identity',
         },
       },
@@ -253,7 +255,7 @@ async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000))
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.destroy()
           try {
-            resolve(readPage(new URL(res.headers.location, url).href, redirects + 1, signal))
+            resolve(readPage(new URL(res.headers.location, url).href, redirects + 1, signal, image))
           } catch (e) {
             reject(e)
           }
@@ -261,9 +263,11 @@ async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000))
         }
         if (
           res.statusCode !== 200 ||
-          !/^(text\/html|application\/(?:ld\+)?json|application\/xhtml\+xml)/i.test(
-            res.headers['content-type'] || '',
-          )
+          !(
+            image
+              ? /^(image\/|application\/octet-stream)/i
+              : /^(text\/html|application\/(?:ld\+)?json|application\/xhtml\+xml)/i
+          ).test(res.headers['content-type'] || '')
         ) {
           res.destroy()
           reject(Error('공개된 공고 본문을 불러오지 못했습니다. 내용을 직접 붙여 넣어 주세요.'))
@@ -273,14 +277,14 @@ async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000))
         let bytes = 0
         res.on('data', (chunk) => {
           bytes += chunk.length
-          if (bytes > 4 * 1024 * 1024) {
+          if (bytes > (image ? 768 * 1024 : 4 * 1024 * 1024)) {
             res.destroy()
             reject(Error('공고 페이지가 너무 큽니다. 본문을 직접 붙여 넣어 주세요.'))
             return
           }
           chunks.push(chunk)
         })
-        res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+        res.on('end', () => resolve(image ? Buffer.concat(chunks) : Buffer.concat(chunks).toString('utf8')))
       },
     )
     req.on('error', reject)
@@ -383,4 +387,16 @@ async function fetchPosting(raw) {
     throw Error('공고 정보를 찾지 못했습니다. 본문을 직접 붙여 넣어 주세요.')
   return result
 }
-module.exports = { scan, feed, key, evaluate, plain, fetchPosting, parsePosting, isPublicV4, checkURL }
+module.exports = {
+  scan,
+  feed,
+  key,
+  evaluate,
+  plain,
+  fetchPosting,
+  parsePosting,
+  isPublicV4,
+  checkURL,
+  readPage,
+  decode,
+}

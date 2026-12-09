@@ -11,6 +11,7 @@ import {
   Search,
   Stars,
 } from 'lucide-react'
+import { Mark } from './Company'
 import { active, Empty, iso, nice, dday, sortJobs, Row, stages, type Tools } from './shared'
 
 function Landscape() {
@@ -127,7 +128,10 @@ export default function Today({ state: s, go, openJob, patch, toast }: Tools) {
                   '오늘의 맞춤 공고'
                 )}
               </div>
-              <h2>{focus?.company || '나와 맞는 팀을 찾아보세요'}</h2>
+              <h2>
+                {focus && <Mark job={focus} />}
+                {focus?.company || '나와 맞는 팀을 찾아보세요'}
+              </h2>
               <p>{focus?.role || '원하는 직무와 근무 조건으로 공고를 모아요.'}</p>
               <span className="banner-link">
                 {focus ? '공고 살펴보기' : '맞춤 공고 찾기'}

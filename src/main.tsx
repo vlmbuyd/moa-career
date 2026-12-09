@@ -23,6 +23,7 @@ import {
   ChevronLeft,
 } from 'lucide-react'
 import './style.css'
+import { Companies, Mark } from './Company'
 import Today from './Today'
 import Documents from './Documents'
 import Coach from './Coach'
@@ -42,7 +43,7 @@ import {
   type Target,
   type Page,
 } from './shared'
-import type { State } from './types'
+import type { Job, State } from './types'
 import logo from '../assets/mark.svg'
 const nav = [
   { id: 'today', name: '오늘', icon: SunMedium },
@@ -145,6 +146,8 @@ function App({ meta }: { meta: any }) {
     if (last) go(last.page, last.target, true)
   }
   useEffect(() => {
+    if (meta.failedSubmissions)
+      toast('연결하지 못한 제출본이 있어요. 보관함의 Submissions 폴더를 확인해 주세요.')
     const unsub = window.moa.subscribe((msg) => {
       if (msg.changes) setState((s) => ({ ...s, ...msg.changes }))
       if (msg.tab) go(msg.tab)
@@ -188,9 +191,17 @@ function App({ meta }: { meta: any }) {
     .filter((j) => active(j) && j.deadline && gap(j.deadline) <= 3)
     .sort((a, b) => gap(a.deadline) - gap(b.deadline))
   const upcoming = state.events.filter((e) => !e.done && e.date === iso())
-  const all = [
+  const all: {
+    label: string
+    desc: string
+    icon: typeof FileText
+    click: () => void
+    other: string
+    job?: Job
+  }[] = [
     ...nav.map((t) => ({ label: t.name, desc: '메뉴', icon: t.icon, click: () => go(t.id), other: '' })),
     ...jobs.map((j) => ({
+      job: j,
       label: j.company,
       desc: j.role,
       icon: BriefcaseBusiness,
@@ -221,219 +232,233 @@ function App({ meta }: { meta: any }) {
           )
           .slice(0, 50)
   return (
-    <div className="shell">
-      <aside className="rail">
-        <div className="brand">
-          <img src={logo} width="34" height="34" alt="" />
-          Moa
-        </div>
-        <button className="search-box" onClick={() => searchFor('')}>
-          <Search size={15} />
-          검색
-          <span>
-            <Command size={11} /> K
-          </span>
-        </button>
-        <nav>
-          {nav.slice(0, -1).map((t, i) => (
-            <div key={t.id}>
-              {[0, 2, 5].includes(i) && (
-                <div className="group-name">
-                  {i === 0 ? '내 하루' : i === 2 ? '취업 준비' : '연습과 피드백'}
-                </div>
-              )}
-              <button
-                onClick={() => go(t.id)}
-                className={'nav-item ' + (page === t.id ? 'selected' : '')}
-                title={'⌘' + (i + 1)}
-              >
-                <t.icon size={17} />
-                {t.name}
-                {t.id === 'discover' && !!state.scan?.found.length && (
-                  <span className="counter">{state.scan.found.length}</span>
+    <Companies state={state}>
+      <div className="shell">
+        <aside className="rail">
+          <div className="brand">
+            <img src={logo} width="34" height="34" alt="" />
+            Moa
+          </div>
+          <button className="search-box" onClick={() => searchFor('')}>
+            <Search size={15} />
+            검색
+            <span>
+              <Command size={11} /> K
+            </span>
+          </button>
+          <nav>
+            {nav.slice(0, -1).map((t, i) => (
+              <div key={t.id}>
+                {[0, 2, 5].includes(i) && (
+                  <div className="group-name">
+                    {i === 0 ? '내 하루' : i === 2 ? '취업 준비' : '연습과 피드백'}
+                  </div>
                 )}
+                <button
+                  onClick={() => go(t.id)}
+                  className={'nav-item ' + (page === t.id ? 'selected' : '')}
+                  title={'⌘' + (i + 1)}
+                >
+                  <t.icon size={17} />
+                  {t.name}
+                  {t.id === 'discover' && !!state.scan?.found.length && (
+                    <span className="counter">{state.scan.found.length}</span>
+                  )}
+                </button>
+              </div>
+            ))}
+          </nav>
+          <div className="rail-foot">
+            <button
+              className={'nav-item ' + (page === 'settings' ? 'selected' : '')}
+              onClick={() => go('settings')}
+            >
+              <Cog size={17} />
+              설정{update?.status === 'ready' && <i className="dot" />}
+            </button>
+            <button className="vault" onClick={() => call('folder')}>
+              <HardDrive size={16} />
+              <span>
+                {error ? '저장 상태 확인' : '내 Mac에 저장'}
+                <small>로컬 보관함</small>
+              </span>
+              <ChevronRight size={13} />
+            </button>
+          </div>
+        </aside>
+        <div className="workspace">
+          <div className="toolbar">
+            <button
+              className="icon-btn"
+              aria-label="뒤로 가기"
+              disabled={!history.current.length}
+              onClick={previous}
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <span className="crumb">
+              내 작업 공간 <ChevronRight size={13} /> <b>{nav.find((x) => x.id === page)?.name}</b>
+            </span>
+            <span className="grow" />
+            {update?.status === 'ready' && (
+              <button className="text-link" onClick={() => go('settings')}>
+                업데이트 준비 완료
+              </button>
+            )}
+            <button className="icon-btn bell" aria-label="알림" onClick={() => setAlerts(true)}>
+              <Bell size={17} />
+              {(!!soon.length || !!upcoming.length) && <i />}
+            </button>
+          </div>
+          {error && (
+            <div className="save-error">
+              {error}{' '}
+              <button className="btn" onClick={() => patch(retry.current)}>
+                다시 저장
               </button>
             </div>
-          ))}
-        </nav>
-        <div className="rail-foot">
-          <button
-            className={'nav-item ' + (page === 'settings' ? 'selected' : '')}
-            onClick={() => go('settings')}
-          >
-            <Cog size={17} />
-            설정{update?.status === 'ready' && <i className="dot" />}
-          </button>
-          <button className="vault" onClick={() => call('folder')}>
-            <HardDrive size={16} />
-            <span>
-              {error ? '저장 상태 확인' : '내 Mac에 저장'}
-              <small>로컬 보관함</small>
-            </span>
-            <ChevronRight size={13} />
-          </button>
-        </div>
-      </aside>
-      <div className="workspace">
-        <div className="toolbar">
-          <button
-            className="icon-btn"
-            aria-label="뒤로 가기"
-            disabled={!history.current.length}
-            onClick={previous}
-          >
-            <ChevronLeft size={17} />
-          </button>
-          <span className="crumb">
-            내 작업 공간 <ChevronRight size={13} /> <b>{nav.find((x) => x.id === page)?.name}</b>
-          </span>
-          <span className="grow" />
-          {update?.status === 'ready' && (
-            <button className="text-link" onClick={() => go('settings')}>
-              업데이트 준비 완료
-            </button>
           )}
-          <button className="icon-btn bell" aria-label="알림" onClick={() => setAlerts(true)}>
-            <Bell size={17} />
-            {(!!soon.length || !!upcoming.length) && <i />}
-          </button>
+          <main ref={main}>
+            <div className="content" key={loc.key}>
+              {page === 'today' && <Today {...tools} />}
+              {page === 'jobs' && <Jobs {...tools} filter={target?.filter} />}
+              {page === 'discover' && <Discover {...tools} />}
+              {page === 'docs' && (
+                <Documents
+                  docs={state.docs}
+                  jobs={state.jobs}
+                  onChange={(docs) => patch({ docs })}
+                  toast={toast}
+                  {...target}
+                />
+              )}
+              {page === 'planner' && <Planner {...tools} initial={target} />}
+              {(page === 'interview' || page === 'chat') && (
+                <Coach
+                  mode={page}
+                  jobs={jobs}
+                  docs={docs}
+                  value={state.coach}
+                  onChange={(coach) => patch({ coach })}
+                  toast={toast}
+                  jobId={target?.jobId}
+                  goal={state.settings.goal}
+                  saveAnswer={(text, jobId) =>
+                    setAnswer({
+                      text,
+                      jobId,
+                      kind: '자기소개서',
+                      title: [jobs.find((j) => j.id === jobId)?.company, 'AI 코치 초안', iso()]
+                        .filter(Boolean)
+                        .join(' '),
+                    })
+                  }
+                />
+              )}
+              {page === 'settings' && (
+                <Settings
+                  {...tools}
+                  initial={target?.filter}
+                  meta={meta}
+                  update={update}
+                  daruStatus={sync}
+                />
+              )}
+            </div>
+          </main>
         </div>
-        {error && (
-          <div className="save-error">
-            {error}{' '}
-            <button className="btn" onClick={() => patch(retry.current)}>
-              다시 저장
-            </button>
-          </div>
+        {job && <JobDialog key={job} id={job} close={() => setJob(undefined)} {...tools} />}
+        {search !== undefined && (
+          <Modal title="전체 검색" close={() => searchFor(undefined)}>
+            <div className="search-input">
+              <Search size={16} />
+              <input
+                autoFocus
+                value={search}
+                onChange={(e) => searchFor(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) matches[0]?.click()
+                }}
+                placeholder="공고, 문서 본문, 일정, 메뉴 검색"
+              />
+            </div>
+            <div className="results">
+              {matches.map((r, i) => (
+                <button className="related" key={i} onClick={r.click}>
+                  {r.job ? <Mark job={r.job} small /> : <r.icon size={16} />}
+                  <b>{r.label}</b>
+                  <small>{r.desc}</small>
+                  <ChevronRight size={14} />
+                </button>
+              ))}
+              {!matches.length && <Empty>검색 결과가 없어요.</Empty>}
+            </div>
+          </Modal>
         )}
-        <main ref={main}>
-          <div className="content" key={loc.key}>
-            {page === 'today' && <Today {...tools} />}
-            {page === 'jobs' && <Jobs {...tools} filter={target?.filter} />}
-            {page === 'discover' && <Discover {...tools} />}
-            {page === 'docs' && (
-              <Documents
-                docs={state.docs}
-                jobs={state.jobs}
-                onChange={(docs) => patch({ docs })}
-                toast={toast}
-                {...target}
-              />
-            )}
-            {page === 'planner' && <Planner {...tools} initial={target} />}
-            {(page === 'interview' || page === 'chat') && (
-              <Coach
-                mode={page}
-                jobs={jobs}
-                docs={docs}
-                value={state.coach}
-                onChange={(coach) => patch({ coach })}
-                toast={toast}
-                jobId={target?.jobId}
-                goal={state.settings.goal}
-                saveAnswer={(text, jobId) =>
-                  setAnswer({
-                    text,
-                    jobId,
-                    kind: '자기소개서',
-                    title: [jobs.find((j) => j.id === jobId)?.company, 'AI 코치 초안', iso()]
-                      .filter(Boolean)
-                      .join(' '),
-                  })
-                }
-              />
-            )}
-            {page === 'settings' && (
-              <Settings {...tools} initial={target?.filter} meta={meta} update={update} daruStatus={sync} />
-            )}
-          </div>
-        </main>
-      </div>
-      {job && <JobDialog key={job} id={job} close={() => setJob(undefined)} {...tools} />}
-      {search !== undefined && (
-        <Modal title="전체 검색" close={() => searchFor(undefined)}>
-          <div className="search-input">
-            <Search size={16} />
-            <input
-              autoFocus
-              value={search}
-              onChange={(e) => searchFor(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) matches[0]?.click()
-              }}
-              placeholder="공고, 문서 본문, 일정, 메뉴 검색"
-            />
-          </div>
-          <div className="results">
-            {matches.map((r, i) => (
-              <button className="related" key={i} onClick={r.click}>
-                <r.icon size={16} />
-                <b>{r.label}</b>
-                <small>{r.desc}</small>
-                <ChevronRight size={14} />
+        {alerts && (
+          <Modal title="알림" close={() => setAlerts(false)}>
+            {soon.map((j) => (
+              <button className="related" key={j.id} onClick={() => openJob(j.id)}>
+                <Mark job={j} small />
+                {j.company} 지원 마감　{dday(j.deadline)} {j.time}
               </button>
             ))}
-            {!matches.length && <Empty>검색 결과가 없어요.</Empty>}
-          </div>
-        </Modal>
-      )}
-      {alerts && (
-        <Modal title="알림" close={() => setAlerts(false)}>
-          {soon.map((j) => (
-            <button className="related" key={j.id} onClick={() => openJob(j.id)}>
-              <Bell size={15} />
-              {j.company} 지원 마감　{dday(j.deadline)} {j.time}
-            </button>
-          ))}
-          {upcoming.map((e) => (
-            <button className="related" key={e.id} onClick={() => go('planner', { eventId: e.id })}>
-              {e.time}　{e.title}
-            </button>
-          ))}
-          {!soon.length && !upcoming.length && <Empty>오늘 일정과 3일 안에 마감하는 공고가 없어요.</Empty>}
-          <div className="modal-foot">
-            <button className="btn" onClick={() => go('settings')}>
-              알림 설정
-            </button>
-          </div>
-        </Modal>
-      )}
-      {answer && (
-        <Modal title="코치의 답변을 새 문서로 저장" close={() => setAnswer(undefined)}>
-          <label className="field">
-            제목
-            <input
-              autoFocus
-              value={answer.title}
-              onChange={(e) => setAnswer({ ...answer, title: e.target.value })}
-            />
-          </label>
-          <label className="field" style={{ margin: '14px 0' }}>
-            문서 종류
-            <select value={answer.kind} onChange={(e) => setAnswer({ ...answer, kind: e.target.value })}>
-              {['자기소개서', '이력서', '포트폴리오', '경험', '기타'].map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-          </label>
-          <div className="notes">{answer.text}</div>
-          <div className="modal-foot">
-            <button className="btn" onClick={() => setAnswer(undefined)}>
-              취소
-            </button>
-            <button className="btn primary" disabled={saving || !answer.title.trim()} onClick={saveAnswer}>
-              초안 저장
-            </button>
-          </div>
-        </Modal>
-      )}
-      {message && (
-        <button role="status" className="toast" onClick={() => setMessage('')}>
-          {message}
-          <X size={15} />
-        </button>
-      )}
-    </div>
+            {upcoming.map((e) => (
+              <button className="related" key={e.id} onClick={() => go('planner', { eventId: e.id })}>
+                {e.time}　{e.title}
+              </button>
+            ))}
+            {!soon.length && !upcoming.length && (
+              <Empty>오늘 일정과 3일 안에 마감하는 공고가 없어요.</Empty>
+            )}
+            <div className="modal-foot">
+              <button className="btn" onClick={() => go('settings')}>
+                알림 설정
+              </button>
+            </div>
+          </Modal>
+        )}
+        {answer && (
+          <Modal title="코치의 답변을 새 문서로 저장" close={() => setAnswer(undefined)}>
+            <label className="field">
+              제목
+              <input
+                autoFocus
+                value={answer.title}
+                onChange={(e) => setAnswer({ ...answer, title: e.target.value })}
+              />
+            </label>
+            <label className="field" style={{ margin: '14px 0' }}>
+              문서 종류
+              <select value={answer.kind} onChange={(e) => setAnswer({ ...answer, kind: e.target.value })}>
+                {['자기소개서', '이력서', '포트폴리오', '경험', '기타'].map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </label>
+            <div className="notes">{answer.text}</div>
+            <div className="modal-foot">
+              <button className="btn" onClick={() => setAnswer(undefined)}>
+                취소
+              </button>
+              <button
+                className="btn primary"
+                disabled={saving || !answer.title.trim()}
+                onClick={saveAnswer}
+              >
+                초안 저장
+              </button>
+            </div>
+          </Modal>
+        )}
+        {message && (
+          <button role="status" className="toast" onClick={() => setMessage('')}>
+            {message}
+            <X size={15} />
+          </button>
+        )}
+      </div>
+    </Companies>
   )
 }
 const root = createRoot(document.getElementById('root')!)
