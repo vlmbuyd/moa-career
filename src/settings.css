@@ -1,0 +1,289 @@
+.moa-settings {
+  max-width: 1020px;
+  margin-inline: auto;
+  padding-bottom: 22px;
+  color: var(--ink);
+  --ms-pad: clamp(18px, 2.3vw, 28px);
+}
+.moa-settings .ms-ver {
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.moa-settings .ms-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 25px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.moa-settings .ms-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 2px 13px;
+  color: var(--muted);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 550;
+}
+.moa-settings .ms-tabs button:hover {
+  color: var(--ink);
+}
+.moa-settings .ms-tabs button[aria-current] {
+  font-weight: 700;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.moa-settings .ms-box {
+  padding: 0 var(--ms-pad);
+  margin: 0 0 18px;
+}
+.moa-settings .ms-box > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 61px;
+  padding: 16px 0 14px;
+  gap: 12px;
+}
+.moa-settings .ms-box h2 {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.moa-settings .ms-box h2 svg {
+  color: var(--accent);
+}
+.moa-settings .ms-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
+  padding: 17px 0;
+  border-top: 1px solid var(--line);
+}
+.moa-settings .ms-row:last-child {
+  padding-bottom: 21px;
+}
+.moa-settings .ms-copy {
+  min-width: 0;
+  flex: 1;
+}
+.moa-settings .ms-copy strong,
+.moa-settings .ms-text > span {
+  display: block;
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 1.55;
+  letter-spacing: -0.025em;
+}
+.moa-settings .ms-copy > div,
+.moa-settings .ms-text > small,
+.moa-settings .ms-note {
+  color: var(--muted);
+  margin: 4px 0 0;
+  max-width: 68ch;
+  font-size: 12.5px;
+  line-height: 1.65;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.moa-settings .ms-control,
+.moa-settings .ms-box .actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  flex-shrink: 0;
+}
+.moa-settings .ms-control {
+  max-width: 48%;
+}
+.moa-settings .ms-control .actions {
+  flex-shrink: 1;
+  flex-wrap: wrap;
+}
+.moa-settings .ms-switch {
+  position: relative;
+  width: 38px;
+  height: 23px;
+  flex: 0 0 38px;
+  background: #c5cecc;
+  border-radius: 15px;
+  border: 0;
+  padding: 0;
+  transition: background-color 0.15s ease;
+}
+.moa-settings .ms-switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 17px;
+  height: 17px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #12292230;
+  transition: transform 0.15s ease;
+}
+.moa-settings .ms-switch[aria-checked='true'] {
+  background: var(--accent);
+}
+.moa-settings .ms-switch[aria-checked='true'] span {
+  transform: translateX(15px);
+}
+.moa-settings .ms-switch:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.moa-settings button:focus-visible {
+  outline: 3px solid #309b824f;
+  outline-offset: 3px;
+}
+.moa-settings .ms-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.moa-settings .ms-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.moa-settings .ms-state.is-ok,
+.moa-settings .ms-feedback {
+  color: var(--accent);
+}
+.moa-settings .ms-feedback {
+  display: block;
+  margin-top: 5px;
+}
+.moa-settings .ms-fields {
+  display: grid;
+  gap: 17px;
+  border-top: 1px solid var(--line);
+  padding: 18px 0 24px;
+}
+.moa-settings .ms-text {
+  display: flex;
+  flex-direction: column;
+}
+.moa-settings .ms-text textarea,
+.moa-settings .ms-time,
+.moa-settings .ms-add :is(select, input) {
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+  padding: 7px 10px;
+  min-width: 0;
+  width: 100%;
+  outline: none;
+}
+.moa-settings .ms-time {
+  width: auto;
+  max-width: 150px;
+  font-variant-numeric: tabular-nums;
+  padding: 5px 9px;
+}
+.moa-settings .ms-text textarea {
+  resize: vertical;
+  margin-top: 7px;
+  min-height: 62px;
+}
+.moa-settings .ms-text textarea:focus,
+.moa-settings .ms-time:focus,
+.moa-settings .ms-add :is(select, input):focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #12756113;
+}
+.moa-settings .ms-box .ms-note {
+  max-width: none;
+  padding: 13px 0 19px;
+  border-top: 1px solid var(--line);
+  margin: 0;
+}
+.moa-settings .ms-source {
+  display: grid;
+  grid-template-columns: 1fr 115px 1fr minmax(120px, auto);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.moa-settings .ms-source span,
+.moa-settings .ms-source code {
+  color: var(--muted);
+}
+.moa-settings .ms-source .ms-danger {
+  color: #b4453c;
+}
+.moa-settings .ms-add {
+  margin: 0 0 16px;
+  display: grid;
+  grid-template-columns: 135px 1fr 1fr auto auto;
+  align-items: end;
+  gap: 10px;
+  padding: 14px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.moa-settings .ms-add label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.moa-settings .ms-add :is(select, input) {
+  height: 36px;
+  font-weight: 450;
+}
+.moa-settings .ms-add button {
+  height: 36px;
+}
+.moa-settings .ms-error {
+  grid-column: 1/-1;
+  color: #af443f;
+  font-size: 12px;
+}
+.moa-settings .ms-path {
+  user-select: text;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+@media (max-width: 1150px) {
+  .moa-settings .ms-row {
+    gap: 20px;
+  }
+  .moa-settings .ms-control {
+    max-width: 42%;
+  }
+  .moa-settings .ms-add {
+    grid-template-columns: 123px 1fr 1fr auto auto;
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .moa-settings .ms-switch,
+  .moa-settings .ms-switch span {
+    transition: none;
+  }
+}

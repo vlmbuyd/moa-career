@@ -1,0 +1,131 @@
+import { ArrowUpRight, ChevronRight, X } from 'lucide-react'
+import type { ReactNode } from 'react'
+import type { Job, State } from './types'
+export const stages = ['관심 기업', '서류 작성', '지원 완료', '과제', '면접', '합격', '불합격', '포기']
+export const priorities = ['우선 지원', '함께 지원', '조건 확인']
+export const pad = (n: number) => String(n).padStart(2, '0')
+export const iso = (d = new Date()) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
+export const isoDate = (s: string) => new Date(s + 'T00:00:00')
+export const nice = (s: string) =>
+  s
+    ? isoDate(s).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })
+    : '마감일 미정'
+export const gap = (s: string) => (Date.parse(s) - Date.parse(iso())) / 86400000
+export const dday = (s: string) =>
+  !s ? '미정' : gap(s) < 0 ? '기한 지남' : gap(s) === 0 ? 'D-Day' : 'D-' + gap(s)
+export const active = (j: Job) =>
+  !j.archived &&
+  stages.slice(0, 2).includes(j.stage) &&
+  j.status !== '마감' &&
+  (!j.deadline ||
+    gap(j.deadline) > 0 ||
+    (gap(j.deadline) === 0 && (!j.time || Date.now() < Date.parse(j.deadline + 'T' + j.time))))
+export const sortJobs = (a: Job, b: Job) =>
+  Number(!active(a)) - Number(!active(b)) ||
+  ((priorities.indexOf(a.priority || '') + 4) % 4) - ((priorities.indexOf(b.priority || '') + 4) % 4) ||
+  (a.deadline || 'z').localeCompare(b.deadline || 'z')
+export const err = (e: unknown) =>
+  String(e instanceof Error ? e.message : e).replace(
+    /^Error invoking remote method '[^']+': (Error: )?/,
+    '',
+  )
+export const call = window.moa.call
+export type Page = 'today' | 'jobs' | 'discover' | 'docs' | 'planner' | 'chat' | 'interview' | 'settings'
+export type Target = {
+  eventId?: string
+  jobId?: string
+  focusId?: string
+  kind?: string
+  date?: string
+  title?: string
+  time?: string
+  filter?: string
+}
+export type Tools = {
+  state: State
+  patch: (c: Partial<State>) => void
+  toast: (msg: string) => void
+  go: (page: Page, target?: Target) => void
+  openJob: (id?: string) => void
+}
+export function Mark({ company }: { company: string }) {
+  const i = Array.from(company).reduce((a, b) => a + b.charCodeAt(0), 0) % 6
+  return (
+    <span aria-hidden className={'mark mark' + i}>
+      {company.slice(0, 1)}
+    </span>
+  )
+}
+export function Due({ job: j }: { job: Job }) {
+  return (
+    <span className={'due ' + (gap(j.deadline) <= 3 && gap(j.deadline) >= 0 ? 'urgent' : '')}>
+      {j.status === '마감' ? '마감' : dday(j.deadline)}
+    </span>
+  )
+}
+export function Tag({ text }: { text?: string }) {
+  return text ? <span className={'tag t' + priorities.indexOf(text)}>{text}</span> : null
+}
+export function Row({
+  job: j,
+  onClick,
+  showTag = true,
+}: {
+  job: Job
+  onClick: () => void
+  showTag?: boolean
+}) {
+  return (
+    <button className="jrow" onClick={onClick}>
+      <Mark company={j.company} />
+      <span className="stretch">
+        <b>{j.company}</b>
+        <small>{j.role}</small>
+      </span>
+      {showTag && <Tag text={j.priority} />}
+      <Due job={j} />
+      <ChevronRight size={15} />
+    </button>
+  )
+}
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="empty">{children}</div>
+}
+export function Modal({
+  children,
+  close,
+  title,
+  wide = false,
+}: {
+  children: ReactNode
+  close: () => void
+  title: string
+  wide?: boolean
+}) {
+  return (
+    <div
+      className="overlay"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+    >
+      <div className={'modal ' + (wide ? 'wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button className="icon-btn" aria-label="닫기" onClick={close}>
+            <X size={18} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+export function Link({ url, children }: { url?: string; children: ReactNode }) {
+  return url ? (
+    <button type="button" className="text-link" onClick={() => call('open', { url })}>
+      {children}
+      <ArrowUpRight size={14} />
+    </button>
+  ) : null
+}

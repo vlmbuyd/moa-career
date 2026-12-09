@@ -1,0 +1,473 @@
+.mdoc {
+  --doc-light: var(--soft);
+  min-width: 0;
+  color: var(--ink);
+}
+.mdoc
+  :is(
+    .mdoc-actions,
+    .mdoc-tabs,
+    .mdoc-heading,
+    .mdoc-back,
+    .mdoc-bottom,
+    .mdoc-old,
+    .mdoc-side h3,
+    .mdoc-row > span:first-child,
+    .mdoc-confirm,
+    .mdoc-meta,
+    .mdoc-search,
+    .mdoc-search label,
+    .mdoc-resume
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.mdoc
+  :is(
+    .mdoc-tabs button,
+    .mdoc-templates button,
+    .mdoc-back,
+    .mdoc-side button,
+    .mdoc-old button,
+    .mdoc-bottom button,
+    .mdoc-row,
+    .mdoc-resume
+  ) {
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.mdoc .mdoc-actions {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.mdoc button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mdoc small {
+  color: var(--muted);
+  font-size: 11.5px;
+  display: block;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.mdoc button svg {
+  flex-shrink: 0;
+}
+.mdoc .mdoc-tabs {
+  border-bottom: 1px solid var(--line);
+  gap: 22px;
+  margin: 6px 0 21px;
+  flex-wrap: wrap;
+}
+.mdoc .mdoc-tabs button {
+  color: var(--muted);
+  padding: 11px 1px;
+  border-bottom: 2px solid transparent;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 550;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+.mdoc .mdoc-tabs button:last-child {
+  margin-left: auto;
+}
+.mdoc .mdoc-tabs .selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 680;
+}
+.mdoc .mdoc-templates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 24px;
+}
+.mdoc .mdoc-templates button,
+.mdoc .mdoc-resume {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 12px;
+  padding: 17px 14px;
+}
+.mdoc .mdoc-templates button > svg,
+.mdoc .mdoc-row > svg {
+  color: var(--muted);
+  margin-left: auto;
+}
+.mdoc .mdoc-templates strong,
+.mdoc .mdoc-row strong {
+  display: block;
+  font-size: 13px;
+  letter-spacing: -0.2px;
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.7;
+}
+.mdoc .mdoc-templates button:hover,
+.mdoc .mdoc-resume:hover {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.mdoc .mdoc-symbol {
+  width: 34px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--accent);
+  background: var(--soft);
+  border-radius: 9px;
+}
+.mdoc-templates button:nth-child(2) .mdoc-symbol {
+  color: #a36833;
+  background: #fff1dc;
+}
+.mdoc-templates button:nth-child(3) .mdoc-symbol {
+  color: #546caa;
+  background: #edf2ff;
+}
+.mdoc-templates button:nth-child(4) .mdoc-symbol {
+  color: #8367ac;
+  background: #f6eeff;
+}
+.mdoc .mdoc-resume {
+  width: 100%;
+  margin-bottom: 20px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.mdoc-resume span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mdoc .mdoc-search {
+  justify-content: space-between;
+  margin: 0 0 12px;
+}
+.mdoc .mdoc-search label {
+  width: min(55%, 320px);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  padding: 0 12px;
+  color: var(--muted);
+}
+.mdoc .mdoc-search label:focus-within {
+  border-color: var(--accent);
+}
+.mdoc .mdoc-search input {
+  outline: 0;
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+  padding: 9px 0;
+  min-width: 0;
+  font-size: 13px;
+  width: 100%;
+}
+.mdoc .mdoc-search select {
+  width: auto;
+  max-width: 38%;
+  font-size: 13px;
+}
+.mdoc .mdoc-table {
+  padding: 0;
+  overflow: hidden;
+}
+.mdoc .mdoc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 55px 104px 16px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.mdoc .mdoc-row:last-child {
+  border-bottom: 0;
+}
+.mdoc .mdoc-row :is(span, strong) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mdoc button.mdoc-row:hover {
+  background: var(--soft);
+}
+.mdoc .mdoc-label {
+  background: var(--bg);
+  padding-block: 12px;
+  font-size: 12px;
+}
+.mdoc .mdoc-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 225px;
+  text-align: center;
+  color: var(--muted);
+  padding: 28px;
+}
+.mdoc .mdoc-empty strong {
+  color: var(--ink);
+  margin-top: 6px;
+  font-size: 15px;
+}
+.mdoc .mdoc-empty p {
+  margin: 0;
+  font-size: 13px;
+}
+.mdoc .mdoc-heading {
+  min-height: 40px;
+  margin-bottom: 18px;
+}
+.mdoc .mdoc-back {
+  font-size: 16px;
+  font-weight: 650;
+  padding: 4px 0;
+}
+.mdoc .mdoc-state {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mdoc kbd {
+  font: inherit;
+  opacity: 0.8;
+  font-size: 11px;
+}
+.mdoc .mdoc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 218px;
+  align-items: start;
+  gap: 16px;
+}
+.mdoc .mdoc-paper {
+  padding: 22px 26px;
+  min-width: 0;
+}
+.mdoc .mdoc-meta select {
+  width: auto;
+  max-width: 62%;
+  min-width: 0;
+  font-size: 12px;
+  padding: 7px 9px;
+}
+.mdoc .mdoc-meta select:first-child {
+  max-width: 35%;
+  flex-shrink: 0;
+  color: var(--accent);
+  background: var(--soft);
+  border: 0;
+}
+.mdoc .mdoc-title,
+.mdoc .mdoc-body {
+  border: 0;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: block;
+  color: var(--ink);
+  border-radius: 0;
+}
+.mdoc .mdoc-title {
+  font-size: 24px;
+  font-weight: 720;
+  letter-spacing: -0.7px;
+  line-height: 1.5;
+  padding: 20px 0 13px;
+  border-bottom: 1px solid var(--line);
+}
+.mdoc .mdoc-body {
+  min-height: 330px;
+  height: calc(100vh - 376px);
+  line-height: 1.95;
+  font-size: 14.5px;
+  resize: vertical;
+  padding: 17px 0 12px;
+  font-family: inherit;
+}
+.mdoc .mdoc-bottom {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.mdoc .mdoc-bottom button {
+  margin-left: auto;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+}
+.mdoc .mdoc-note {
+  margin-top: 12px;
+  width: 100%;
+  font-size: 12.5px;
+}
+.mdoc .mdoc-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.mdoc .mdoc-side .panel {
+  padding: 17px 15px;
+  overflow-wrap: anywhere;
+}
+.mdoc .mdoc-side h3 {
+  font-size: 13px;
+  margin: 0 0 10px;
+  font-weight: 650;
+}
+.mdoc .mdoc-side p {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+.mdoc .mdoc-side button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  width: 100%;
+  padding: 8px;
+  color: var(--muted);
+  border-radius: 7px;
+}
+.mdoc .mdoc-side button:not(:disabled):hover,
+.mdoc .mdoc-side button.active {
+  background: var(--soft);
+  color: var(--accent);
+}
+.mdoc .mdoc-versions {
+  max-height: 272px;
+  overflow: auto;
+}
+.mdoc .mdoc-versions button {
+  align-items: flex-start;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mdoc .mdoc-versions b {
+  color: var(--accent);
+  font-weight: 650;
+}
+.mdoc .mdoc-filename {
+  padding: 0 7px 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mdoc .mdoc-confirm,
+.mdoc .mdoc-old,
+.mdoc .mdoc-warning {
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  line-height: 1.6;
+  padding: 13px 16px;
+  gap: 8px;
+  border-radius: 10px;
+  margin: 0 0 15px;
+}
+.mdoc .mdoc-confirm > div {
+  flex: 1;
+  min-width: 0;
+}
+.mdoc .mdoc-confirm select {
+  display: block;
+  margin-top: 7px;
+  width: min(100%, 340px);
+}
+.mdoc .mdoc-old {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.mdoc .mdoc-old button:first-of-type {
+  margin-left: auto;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.mdoc .mdoc-warning {
+  color: #854d14;
+  background: #fff1d5;
+}
+.mdoc .mdoc-changes {
+  min-height: 300px;
+  max-height: 55vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.mdoc .mdoc-changes div {
+  display: flex;
+  gap: 10px;
+  padding: 3px 8px;
+}
+.mdoc .mdoc-changes [data-op='-'] {
+  color: #95393e;
+  background: #fff0f0;
+}
+.mdoc .mdoc-changes [data-op='+'] {
+  color: #19654a;
+  background: #e6f7ef;
+}
+@media (max-width: 1160px) {
+  .mdoc .mdoc-templates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mdoc .mdoc-templates button {
+    padding: 12px;
+  }
+  .mdoc .mdoc-layout {
+    grid-template-columns: minmax(0, 1fr) 195px;
+    gap: 12px;
+  }
+  .mdoc .mdoc-paper {
+    padding: 18px;
+  }
+}
+@media (max-width: 920px) {
+  .mdoc .mdoc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mdoc .mdoc-side {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .mdoc .mdoc-row {
+    gap: 7px;
+    padding-inline: 11px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 34px 96px 16px;
+  }
+  .mdoc .mdoc-tabs {
+    gap: 13px;
+  }
+}

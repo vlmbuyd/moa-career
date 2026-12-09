@@ -1,0 +1,180 @@
+const fs = require('node:fs'),
+  path = require('node:path'),
+  { randomUUID } = require('node:crypto')
+const pad = (n) => String(n).padStart(2, '0')
+const day = (d = new Date()) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
+const time = (d) => pad(d.getHours()) + ':' + pad(d.getMinutes())
+const routine = (title, at, days = [1, 2, 3, 4, 5, 6, 0]) => ({
+  title,
+  time: at,
+  days,
+  id: randomUUID(),
+  done: [],
+})
+const initial = () => ({
+  jobs: [],
+  events: [],
+  docs: [],
+  coach: {},
+  dismissed: [],
+  routines: [
+    routine('맞춤 공고 확인하기', '09:00'),
+    routine('지원할 회사에 맞게 이력서 다듬기', '14:00', [1, 2, 3, 4, 5]),
+    routine('면접 질문 한 개에 답하기', '20:00'),
+  ],
+  settings: {
+    notify: true,
+    login: false,
+    auto: true,
+    scanTime: '08:50',
+    updates: true,
+    daru: false,
+    goal: 'React와 TypeScript로 사용자 문제를 풀고, 제품 방향을 함께 결정하는 주니어 프론트엔드 개발자. 동료의 코드 리뷰, 멘토링과 출시 후 측정을 중시합니다.',
+    include:
+      '프론트엔드, 프론트엔드 개발, Frontend, Front-end, Front End, Product Engineer, Software Engineer, Problem Solver, AI Native, AI-Native, 프로덕트 엔지니어, 소프트웨어 엔지니어',
+    exclude:
+      '파견, SI 전문, Senior, 시니어, 리드 개발자, 팀장, Staff Engineer, Backend, Back-end, 백엔드, iOS, Android',
+    prefer:
+      'React, Next.js, TypeScript, 코드 리뷰, 코드리뷰, 멘토링, 스쿼드, 사일로, 사용자 피드백, A/B, 제품 개선, 지표, 자율',
+    feeds:
+      'greenhouse:daangn:당근\nlever:zoyi:채널톡\ngreenhouse:sendbird:센드버드\ngreenhouse:moloco:몰로코\ngreenhouse:coupang:쿠팡\nashby:speak:스픽',
+  },
+})
+function save(file, data) {
+  const temp = file + '.' + randomUUID() + '.tmp'
+  fs.writeFileSync(temp, JSON.stringify(data, null, 2), { mode: 0o600, flag: 'wx', flush: true })
+  fs.renameSync(temp, file)
+}
+function library(root) {
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 })
+  const file = path.join(root, 'state.json'),
+    inbox = path.join(root, 'inbox'),
+    backup = path.join(root, 'Backups')
+  for (const dir of [backup, inbox]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  let state = initial()
+  if (fs.existsSync(file)) {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (!Array.isArray(raw.jobs) || !Array.isArray(raw.docs) || !Array.isArray(raw.events))
+      throw Error('보관함 형식을 확인해 주세요.')
+    state = { ...state, ...raw, settings: { ...state.settings, ...raw.settings } }
+    const copy = path.join(backup, day() + '.json')
+    if (!fs.existsSync(copy)) save(copy, state)
+    for (const name of fs
+      .readdirSync(backup)
+      .filter((n) => /^\d{4}-\d\d-\d\d\.json$/.test(n))
+      .sort()
+      .slice(0, -30))
+      fs.unlinkSync(path.join(backup, name))
+  } else save(file, state)
+  function patch(changes) {
+    const next = { ...state, ...changes }
+    save(file, next)
+    state = next
+    return state
+  }
+  function receive() {
+    const files = fs
+      .readdirSync(inbox)
+      .filter((n) => n.endsWith('.json'))
+      .map((n) => path.join(inbox, n))
+      .map((f) => [f, fs.lstatSync(f)])
+      .filter((x) => x[1].isFile())
+      .sort((a, b) => a[1].mtimeMs - b[1].mtimeMs)
+    const changed = new Set()
+    for (const [f] of files) {
+      let item
+      try {
+        item = JSON.parse(fs.readFileSync(f, 'utf8'))
+      } catch {
+        fs.renameSync(f, f + '.invalid')
+        continue
+      }
+      if (item.type === 'event' && item.event?.id && item.event.title) {
+        const old = state.events.find((e) => e.id === item.event.id)
+        patch({
+          events: [
+            { ...old, ...item.event, daruId: old?.daruId, dirty: !!old?.daruId },
+            ...state.events.filter((e) => e !== old),
+          ],
+        })
+        changed.add('events')
+      } else if (item.type === 'version' && item.text?.trim()) {
+        const doc = state.docs.find((d) => d.id === item.docId)
+        const job = state.jobs.find((j) => j.id === doc?.jobId)
+        if (
+          !job ||
+          job.archived ||
+          !['관심 기업', '서류 작성'].includes(job.stage) ||
+          doc.locked ||
+          doc.trashedAt
+        ) {
+          fs.renameSync(f, f + '.blocked')
+          continue
+        }
+        const id = path.basename(f, '.json'),
+          createdAt = new Date().toISOString()
+        if (!doc.versions.some((v) => v.id === id)) {
+          const local = path.join('Documents', id, 'MCP.md')
+          fs.mkdirSync(path.dirname(path.join(root, local)), { recursive: true, mode: 0o700 })
+          fs.writeFileSync(path.join(root, local), item.text, { mode: 0o600 })
+          patch({
+            docs: state.docs.map((d) =>
+              d !== doc
+                ? d
+                : {
+                    ...d,
+                    updatedAt: createdAt,
+                    versions: [
+                      ...d.versions,
+                      { id, text: item.text, createdAt, label: 'MCP', file: local },
+                    ],
+                  },
+            ),
+          })
+          changed.add('docs')
+        }
+      } else {
+        fs.renameSync(f, f + '.invalid')
+        continue
+      }
+      fs.unlinkSync(f)
+    }
+    return Object.fromEntries([...changed].map((k) => [k, state[k]]))
+  }
+  return { get: () => state, patch, receive }
+}
+function reminders(s, now = new Date()) {
+  const today = day(now),
+    clock = time(now),
+    list = []
+  const add = (id, at, title, body) => {
+    if (clock >= at) list.push({ id: today + ':' + id, title, body })
+  }
+  for (const r of s.routines)
+    if (r.days.includes(now.getDay()) && !r.done.includes(today)) add(r.id, r.time, '오늘의 루틴', r.title)
+  for (const e of s.events)
+    if (e.date === today && !e.done)
+      add(e.id, e.time || '09:00', e.time ? '일정이 시작돼요' : '오늘 할 일', e.title)
+  for (const j of s.jobs) {
+    if (!j.deadline || j.archived || !['관심 기업', '서류 작성'].includes(j.stage) || j.status === '마감')
+      continue
+    const days = (Date.parse(j.deadline) - Date.parse(today)) / 86400000
+    const when = j.deadline.replaceAll('-', '.') + (j.time ? ' ' + j.time : '')
+    if ([3, 1, 0].includes(days)) {
+      if (!days && j.time && clock >= j.time) continue
+      add(j.id, '09:00', j.company + ' 지원 ' + (days ? days + '일 전' : '오늘 마감'), j.role + '  ' + when)
+    }
+    if (j.time) {
+      const ms = new Date(j.deadline + 'T' + j.time) - now
+      if (ms > 0 && ms <= 3600000)
+        add(
+          j.id + 'hour',
+          '00:00',
+          j.company + ' 지원 마감까지 ' + Math.ceil(ms / 60000) + '분',
+          when + ' 마감',
+        )
+    }
+  }
+  return list
+}
+module.exports = { library, initial, day, time, save, reminders }

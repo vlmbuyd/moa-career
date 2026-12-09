@@ -1,0 +1,56 @@
+{
+  "name": "moa-career",
+  "productName": "Moa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "내 Mac에서 관리하는 지원 기록과 면접 연습",
+  "author": "Moa",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite build && electron .",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test tests/*.test.cjs",
+    "package": "npm run build && electron-builder --mac dir --arm64 --publish never && bash scripts/sign.sh",
+    "smoke": "electron . --smoke",
+    "test:ui": "npm run build && node scripts/check-ui.cjs"
+  },
+  "devDependencies": {
+    "@rollup/rollup-darwin-arm64": "4.69.3",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "electron": "45.4.1",
+    "electron-builder": "26.18.0",
+    "lucide-react": "0.577.0",
+    "playwright-core": "1.59.1",
+    "prettier": "3.8.3",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.1"
+  },
+  "build": {
+    "appId": "page.moa.career",
+    "productName": "Moa",
+    "asar": true,
+    "files": [
+      "dist/**/*",
+      "electron/*.cjs",
+      "assets/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "electron/mcp.cjs",
+        "to": "mcp.cjs"
+      }
+    ],
+    "mac": {
+      "target": "dir",
+      "identity": null,
+      "icon": "assets/icon.icns",
+      "category": "public.app-category.productivity"
+    },
+    "directories": {
+      "output": "release"
+    }
+  }
+}

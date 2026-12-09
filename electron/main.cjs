@@ -1,0 +1,410 @@
+'use strict'
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  ipcMain,
+  Notification,
+  shell,
+  dialog,
+  clipboard,
+  powerMonitor,
+  nativeTheme,
+} = require('electron')
+const fs = require('node:fs'),
+  path = require('node:path'),
+  os = require('node:os')
+const { library, day, time, save, reminders } = require('./library.cjs')
+const { daru } = require('./daru.cjs'),
+  { documentAction } = require('./documents.cjs'),
+  { coachAction } = require('./coach.cjs'),
+  feeds = require('./feeds.cjs')
+const smoke = process.argv.includes('--smoke')
+const hidden = smoke || process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin
+app.setPath(
+  'userData',
+  smoke ? fs.mkdtempSync(path.join(os.tmpdir(), 'moa-test-')) : path.join(app.getPath('appData'), 'Moa'),
+)
+const root = path.join(app.getPath('userData'), 'Library'),
+  alerts = path.join(root, 'alerts.json')
+let win,
+  db,
+  updater,
+  exiting = false,
+  checking,
+  scanning,
+  lastSync = 0,
+  syncing = false,
+  lastUpdate = 0,
+  notified = {},
+  lastAuto = ''
+function show() {
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  }
+}
+function send(message) {
+  if (win && !win.isDestroyed()) win.webContents.send('moa:change', message)
+}
+function push(changes) {
+  db.patch(changes)
+  send({ changes })
+}
+function notify(title, body, tab = 'today') {
+  if (!db.get().settings.notify || !Notification.isSupported() || smoke) return
+  const n = new Notification({ title, body })
+  n.on('click', () => {
+    show()
+    send({ tab })
+  })
+  n.show()
+}
+function doScan() {
+  if (!scanning)
+    scanning = feeds
+      .scan(db.get())
+      .then((result) => {
+        const s = db.get(),
+          was = new Set([...(s.scan?.found || []), ...s.jobs].map((x) => x.url))
+        result.found = result.found.filter(
+          (j) => !s.dismissed.includes(j.url) && !s.jobs.some((x) => x.url === j.url),
+        )
+        push({ scan: result })
+        const count = result.found.filter((j) => !was.has(j.url)).length
+        if (count) notify('새 맞춤 공고 ' + count + '건', '지원 조건을 확인해 보세요.', 'discover')
+        return result
+      })
+      .finally(() => {
+        scanning = undefined
+      })
+  return scanning
+}
+function check() {
+  if (!checking)
+    checking = updater
+      .check()
+      .then((result) => {
+        send({ update: result })
+        return result
+      })
+      .finally(() => {
+        checking = undefined
+      })
+  return checking
+}
+async function syncDaru() {
+  if (syncing) return
+  syncing = true
+  lastSync = Date.now()
+  try {
+    const now = Date.now()
+    const rows = await daru('list', {
+      from: day(new Date(now - 7 * 86400000)),
+      to: day(new Date(now + 60 * 86400000)),
+    })
+    const s = db.get()
+    if (!s.settings.daru) return
+    const events = [...s.events]
+    for (const row of rows) {
+      const i = events.findIndex((e) => e.daruId === row.daruId)
+      if (i === -1) events.push(row)
+      else if (!events[i].dirty) events[i] = { ...events[i], ...row, id: events[i].id }
+    }
+    if (JSON.stringify(events) !== JSON.stringify(s.events)) push({ events })
+    send({ daruStatus: '취업 일정을 가져왔어요. ' + time(new Date()) })
+  } catch {
+    send({ daruStatus: '다루에 연결하지 못했어요. 일정 화면에서 다시 시도해 주세요.' })
+  } finally {
+    syncing = false
+  }
+}
+function tick() {
+  const now = new Date(),
+    s = db.get(),
+    today = day(now)
+  if (s.settings.notify) {
+    const due = reminders(s, now).filter((n) => !notified[n.id])
+    if (due.length > 2)
+      notify(
+        '오늘 확인할 항목 ' + due.length + '개',
+        due
+          .map((n) => n.body)
+          .join(', ')
+          .slice(0, 120),
+      )
+    else for (const n of due) notify(n.title, n.body)
+    if (due.length) {
+      notified = Object.fromEntries(Object.entries(notified).filter(([key]) => key.startsWith(today)))
+      for (const n of due) notified[n.id] = true
+      save(alerts, notified)
+    }
+  }
+  if (
+    s.settings.auto &&
+    time(now) >= s.settings.scanTime &&
+    lastAuto !== today &&
+    (!s.scan || day(new Date(s.scan.at)) !== today)
+  ) {
+    lastAuto = today
+    doScan().catch((e) => send({ error: e.message }))
+  }
+  if (s.settings.daru && Date.now() - lastSync > 600000) syncDaru()
+  if (s.settings.updates && Date.now() - lastUpdate > 43200000) {
+    lastUpdate = Date.now()
+    check().catch(() => {})
+  }
+}
+function handle(channel, fn) {
+  ipcMain.handle('moa:' + channel, (evt, action, payload = {}) => {
+    if (evt.sender !== win.webContents || evt.senderFrame !== win.webContents.mainFrame)
+      throw Error('허용하지 않은 요청이에요.')
+    return fn(action, payload)
+  })
+}
+function setupIPC() {
+  handle('doc', (a, p) => documentAction(a, p, root, win))
+  handle('coach', coachAction)
+  handle('daru', daru)
+  handle('call', async (action, p) => {
+    switch (action) {
+      case 'init':
+        return {
+          state: db.get(),
+          version: app.getVersion(),
+          root,
+          login: app.getLoginItemSettings().openAtLogin,
+        }
+      case 'patch': {
+        const changes = {}
+        for (const field of [
+          'jobs',
+          'docs',
+          'routines',
+          'events',
+          'settings',
+          'coach',
+          'dismissed',
+          'scan',
+        ])
+          if (Object.hasOwn(p, field)) changes[field] = p[field]
+        const old = db.get(),
+          prefs = changes.settings
+        db.patch(changes)
+        if (prefs && !smoke) {
+          if (!prefs.updates && old.settings.updates) updater.cancel()
+          if (prefs.daru && !old.settings.daru) syncDaru()
+        }
+        return true
+      }
+      case 'login':
+        if (!app.isPackaged || smoke) throw Error('설치한 앱에서 변경할 수 있어요.')
+        app.setLoginItemSettings({ openAtLogin: !!p.enabled, openAsHidden: true })
+        return app.getLoginItemSettings().openAtLogin
+      case 'notify':
+        notify('모아 알림', '루틴과 마감 알림을 받을 수 있어요.')
+        return true
+      case 'scan':
+        return doScan()
+      case 'fetch':
+        return feeds.fetchPosting(p.url)
+      case 'open': {
+        const u = new URL(p.url)
+        if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password)
+          throw Error('웹 주소를 확인해 주세요.')
+        return shell.openExternal(u.href)
+      }
+      case 'folder':
+        return shell.openPath(root)
+      case 'backup': {
+        const out = await dialog.showOpenDialog(win, {
+          title: '백업을 저장할 폴더',
+          properties: ['openDirectory', 'createDirectory'],
+        })
+        if (out.canceled) return false
+        const target = fs.realpathSync(out.filePaths[0])
+        if (target === root || target.startsWith(root + path.sep))
+          throw Error('모아 보관함 밖의 폴더를 골라 주세요.')
+        await fs.promises.cp(root, path.join(target, 'Moa-' + day() + '-' + Date.now()), {
+          recursive: true,
+          errorOnExist: true,
+          force: false,
+        })
+        return true
+      }
+      case 'mcp': {
+        const script = app.isPackaged
+          ? path.join(process.resourcesPath, 'mcp.cjs')
+          : path.join(__dirname, 'mcp.cjs')
+        clipboard.writeText(
+          JSON.stringify(
+            {
+              mcpServers: {
+                moa: {
+                  command: '/usr/bin/env',
+                  args: ['ELECTRON_RUN_AS_NODE=1', process.execPath, script],
+                },
+              },
+            },
+            null,
+            2,
+          ),
+        )
+        return true
+      }
+      case 'update':
+        return check()
+      case 'restart':
+        return updater.restart()
+      default:
+        throw Error('지원하지 않는 기능이에요.')
+    }
+  })
+}
+function buildWindow() {
+  win = new BrowserWindow({
+    show: false,
+    width: 1350,
+    height: 900,
+    minWidth: 1060,
+    minHeight: 710,
+    title: '모아',
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 19, y: 18 },
+    backgroundColor: '#f7f8fa',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  win.webContents.session.setPermissionRequestHandler((wc, perm, respond) => respond(false))
+  win.on('close', (e) => {
+    if (!exiting && !smoke) {
+      e.preventDefault()
+      win.hide()
+    }
+  })
+  win.once('ready-to-show', () => {
+    if (!hidden) show()
+  })
+  win.webContents.on('render-process-gone', () => {
+    if (!exiting && !smoke) win.reload()
+  })
+  return win.loadFile(path.join(__dirname, '../dist/index.html'))
+}
+function launch() {
+  nativeTheme.themeSource = 'light'
+  db = library(root)
+  if (app.isPackaged && !smoke && process.argv.includes('--enable-login')) {
+    app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true })
+    db.patch({ settings: { ...db.get().settings, login: app.getLoginItemSettings().openAtLogin } })
+  }
+  if (fs.existsSync(alerts))
+    try {
+      notified = JSON.parse(fs.readFileSync(alerts, 'utf8'))
+    } catch {}
+  updater = require('./updates.cjs').createUpdater(app)
+  setupIPC()
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: '모아',
+        submenu: [
+          { role: 'about', label: '모아 정보' },
+          {
+            label: '설정',
+            accelerator: 'CmdOrCtrl+,',
+            click: () => {
+              show()
+              send({ tab: 'settings' })
+            },
+          },
+          { type: 'separator' },
+          { role: 'hide', label: '모아 가리기' },
+          { role: 'quit', label: '모아 종료' },
+        ],
+      },
+      {
+        label: '편집',
+        submenu: [
+          { role: 'undo', label: '실행 취소' },
+          { role: 'redo', label: '다시 실행' },
+          { type: 'separator' },
+          { role: 'cut', label: '오려두기' },
+          { role: 'copy', label: '복사' },
+          { role: 'paste', label: '붙여넣기' },
+          { role: 'selectAll', label: '모두 선택' },
+        ],
+      },
+      {
+        label: '보기',
+        submenu: [
+          { role: 'resetZoom', label: '실제 크기' },
+          { role: 'zoomIn', label: '확대' },
+          { role: 'zoomOut', label: '축소' },
+          { role: 'togglefullscreen', label: '전체 화면' },
+        ],
+      },
+      {
+        label: '윈도우',
+        submenu: [
+          { role: 'minimize', label: '최소화' },
+          { role: 'close', label: '윈도우 닫기' },
+        ],
+      },
+    ]),
+  )
+  db.receive()
+  const loaded = buildWindow()
+  if (smoke)
+    return loaded.then(async () => {
+      await new Promise((r) => setTimeout(r, 700))
+      const result = await win.webContents.executeJavaScript(
+        "document.querySelector('main')?.innerText.slice(0,100)",
+      )
+      if (!result) throw Error('첫 화면을 표시하지 못했습니다.')
+      console.log('Moa smoke OK', result)
+      app.exit(0)
+    })
+  setInterval(() => {
+    try {
+      const changes = db.receive()
+      if (Object.keys(changes).length) send({ changes, info: 'MCP에서 보낸 내용을 반영했어요.' })
+    } catch {
+      send({ error: 'MCP에서 받은 요청을 저장하지 못했어요.' })
+    }
+  }, 4000)
+  setInterval(tick, 30000)
+  powerMonitor.on('resume', tick)
+  setTimeout(tick, 5500)
+  return loaded
+}
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', (_, args) => {
+    if (!args.includes('--hidden')) show()
+  })
+  app.on('before-quit', () => {
+    exiting = true
+  })
+  app.on('activate', () => {
+    if (!smoke && win && !win.webContents.isLoading()) show()
+  })
+  app
+    .whenReady()
+    .then(launch)
+    .catch((e) => {
+      console.error(e)
+      if (!hidden)
+        dialog.showErrorBox(
+          '모아를 시작하지 못했어요',
+          '보관함과 앱 설치 상태를 확인해 주세요.\n' + e.message,
+        )
+      app.exit(1)
+    })
+}

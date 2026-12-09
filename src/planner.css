@@ -1,0 +1,331 @@
+.mpl {
+  min-width: 0;
+  color: var(--ink);
+  --deadline-bg: #fff1e7;
+  --deadline-text: #a75121;
+}
+.mpl
+  :is(
+    .mpl-actions,
+    .mpl-top,
+    .mpl-top h3,
+    .mpl-notice,
+    .mpl-legend,
+    .mpl-item,
+    .mpl-deadline,
+    .mpl-progress,
+    .mpl-days
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mpl .mpl-notice {
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--soft);
+  border-radius: 10px;
+  margin: 0 0 15px;
+  color: var(--accent);
+  font-size: 13px;
+  white-space: pre-line;
+  line-height: 1.6;
+}
+.mpl .mpl-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(247px, 27%, 345px);
+  align-items: start;
+  gap: 18px;
+}
+.mpl .mpl-calendar {
+  padding: 0;
+  overflow: hidden;
+}
+.mpl .mpl-top {
+  padding: 17px 18px 13px;
+  gap: 5px;
+}
+.mpl .mpl-top :is(h2, h3) {
+  margin: 0 auto 0 0;
+  letter-spacing: -0.45px;
+  font-weight: 670;
+}
+.mpl .mpl-top h2 {
+  font-size: 19px;
+}
+.mpl .mpl-top h3 {
+  font-size: 15px;
+}
+.mpl .mpl-top .btn {
+  padding: 6px 11px;
+  min-height: 28px;
+  font-size: 12px;
+}
+.mpl .mpl-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.mpl .mpl-weekday {
+  color: var(--muted);
+  text-align: center;
+  padding: 8px 0 12px;
+  font-size: 12px;
+}
+.mpl .mpl-weekday:first-child {
+  color: #b86656;
+}
+.mpl .mpl-cell {
+  width: 100%;
+  height: clamp(79px, 10.7vh, 120px);
+  padding: 6px;
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  color: inherit;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  background: var(--card);
+  text-align: left;
+}
+.mpl .mpl-cell:nth-child(7n) {
+  border-right: 0;
+}
+.mpl .mpl-cell.other {
+  background: var(--bg);
+  color: var(--muted);
+}
+.mpl .mpl-cell[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  background: color-mix(in srgb, var(--soft) 55%, var(--card));
+}
+.mpl .mpl-cell:hover {
+  background: var(--soft);
+}
+.mpl .mpl-cell > span:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mpl .mpl-cell b {
+  font-weight: 540;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+}
+.mpl .mpl-cell.today b {
+  background: var(--accent);
+  color: white;
+  font-weight: 650;
+}
+.mpl .mpl-cell small {
+  font-size: 10px;
+  color: var(--muted);
+  padding-right: 2px;
+}
+.mpl .mpl-chip {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 17px;
+  min-height: 17px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 520;
+}
+.mpl .mpl-chip.due {
+  background: var(--deadline-bg);
+  color: var(--deadline-text);
+}
+.mpl .mpl-chip.done {
+  background: var(--bg);
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.mpl .mpl-legend {
+  padding: 14px 18px;
+  color: var(--muted);
+  font-size: 11.5px;
+  gap: 17px;
+  border-top: 1px solid var(--line);
+}
+.mpl .mpl-legend span:before {
+  content: '';
+  display: inline-block;
+  vertical-align: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-right: 5px;
+}
+.mpl .mpl-legend span:first-child:before {
+  background: #d97c42;
+}
+.mpl .mpl-legend span:last-child:before {
+  background: #a4adb2;
+}
+.mpl .mpl-aside {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+.mpl .mpl-aside .panel {
+  padding: 0 16px 12px;
+  min-width: 0;
+}
+.mpl .mpl-aside .mpl-top {
+  padding: 12px 0 9px;
+}
+.mpl .mpl-empty {
+  padding: 18px 0 21px;
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mpl .mpl-item {
+  gap: 10px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+.mpl .mpl-item .icon-btn {
+  width: 24px;
+  min-width: 24px;
+}
+.mpl :is(.mpl-detail, .mpl-check, .mpl-deadline, .mpl-progress button, .mpl-days button) {
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+}
+.mpl .mpl-detail {
+  flex: 1;
+  min-width: 0;
+}
+.mpl .mpl-aside strong {
+  font-size: 13px;
+  display: block;
+  font-weight: 570;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.15px;
+}
+.mpl .mpl-aside small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.mpl .mpl-detail[data-done='true'] strong {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.mpl .mpl-deadline {
+  background: var(--deadline-bg);
+  color: var(--deadline-text);
+  border-radius: 8px;
+  width: 100%;
+  padding: 11px 12px;
+  justify-content: space-between;
+  margin: 0 0 8px;
+}
+.mpl .mpl-deadline small {
+  color: inherit;
+}
+.mpl .mpl-deadline svg {
+  flex-shrink: 0;
+}
+.mpl button.mpl-check {
+  display: grid;
+  place-items: center;
+  height: 17px;
+  width: 17px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--muted) 58%, var(--line));
+}
+.mpl .mpl-check[aria-checked='true'],
+.mpl .mpl-days button[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.mpl .mpl-progress {
+  padding: 0 0 11px;
+  color: var(--accent);
+  font-size: 12px;
+  gap: 5px;
+}
+.mpl .mpl-progress button {
+  margin-left: auto;
+  color: var(--muted);
+}
+.mpl .mpl-form {
+  display: grid;
+  gap: 16px;
+  margin: 16px 0 23px;
+}
+.mpl .mpl-form p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.mpl .mpl-form :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.mpl .mpl-days button {
+  height: 37px;
+  flex: 1;
+  border: 1px solid var(--line);
+  text-align: center;
+  border-radius: 9px;
+  background: var(--card);
+}
+.mpl .mpl-remove {
+  margin-right: auto;
+}
+.mpl button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+@media (max-width: 1050px) {
+  .mpl .mpl-columns {
+    gap: 11px;
+    grid-template-columns: minmax(0, 1fr) 233px;
+  }
+  .mpl .mpl-cell {
+    padding: 5px 3px;
+  }
+  .mpl .mpl-aside .panel {
+    padding-inline: 13px;
+  }
+}
+@media (max-width: 920px) {
+  .mpl .mpl-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mpl .mpl-aside {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}

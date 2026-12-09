@@ -1,0 +1,442 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Bell,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Command,
+  FileText,
+  FolderOpen,
+  HardDrive,
+  LayoutDashboard,
+  MessageCircle,
+  Mic,
+  PanelsTopLeft,
+  Plus,
+  ScanSearch,
+  Search,
+  Settings as Cog,
+  BriefcaseBusiness,
+  SunMedium,
+  X,
+  ChevronLeft,
+} from 'lucide-react'
+import './style.css'
+import Today from './Today'
+import Documents from './Documents'
+import Coach from './Coach'
+import Planner from './Planner'
+import Settings from './Settings'
+import { Discover, Jobs, JobDialog } from './Jobs'
+import {
+  call,
+  err,
+  iso,
+  Modal,
+  active,
+  gap,
+  dday,
+  Empty,
+  type Tools,
+  type Target,
+  type Page,
+} from './shared'
+import type { State } from './types'
+import logo from '../assets/mark.svg'
+const nav = [
+  { id: 'today', name: '오늘', icon: SunMedium },
+  { id: 'planner', name: '일정과 루틴', icon: CalendarDays },
+  { id: 'jobs', name: '지원 관리', icon: BriefcaseBusiness },
+  { id: 'discover', name: '맞춤 공고', icon: ScanSearch },
+  { id: 'docs', name: '문서함', icon: FolderOpen },
+  { id: 'interview', name: '모의 면접', icon: Mic },
+  { id: 'chat', name: 'AI 코치', icon: MessageCircle },
+  { id: 'settings', name: '설정', icon: Cog },
+] as const
+type Location = { page: Page; target?: Target; key: number }
+const start: Location = { page: 'today', key: 0 }
+function App({ meta }: { meta: any }) {
+  const [state, setState] = useState<State>(meta.state),
+    [loc, locate] = useState<Location>(start),
+    [job, setJob] = useState<string>(),
+    [search, searchFor] = useState<string>(),
+    [message, setMessage] = useState(''),
+    [error, setError] = useState(''),
+    [update, setUpdate] = useState<any>(),
+    [sync, setSync] = useState(''),
+    [alerts, setAlerts] = useState(false),
+    [, clock] = useState(0)
+  const timer = useRef(0),
+    main = useRef<HTMLElement>(null),
+    history = useRef<Location[]>([]),
+    here = useRef(loc),
+    saveSeq = useRef(0),
+    retry = useRef<Partial<State>>({})
+  const { page, target } = loc
+  const [answer, setAnswer] = useState<{ text: string; jobId?: string; kind: string; title: string }>()
+  const [saving, setSaving] = useState(false)
+  async function saveAnswer() {
+    if (!answer || saving || !answer.title.trim()) return
+    setSaving(true)
+    try {
+      const { file } = await window.moa.doc('snapshot', answer)
+      const createdAt = new Date().toISOString(),
+        id = crypto.randomUUID()
+      const job = state.jobs.find((j) => j.id === answer.jobId)
+      const linked = job && ['관심 기업', '서류 작성'].includes(job.stage) && !job.archived
+      const doc = {
+        id,
+        title: answer.title.trim(),
+        kind: answer.kind,
+        jobId: linked ? answer.jobId : undefined,
+        updatedAt: createdAt,
+        versions: [{ id: crypto.randomUUID(), text: answer.text, createdAt, label: 'AI 코치 초안', file }],
+      }
+      patch({ docs: [doc, ...state.docs] })
+      setAnswer(undefined)
+      go('docs', { focusId: id })
+      toast('문서함에 새 초안을 저장했어요.')
+    } catch (e) {
+      toast(err(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+  function toast(msg: string) {
+    clearTimeout(timer.current)
+    setMessage(msg)
+    timer.current = window.setTimeout(() => setMessage(''), 4000)
+  }
+  function patch(c: Partial<State>) {
+    if (c.settings && !c.settings.updates && state.settings.updates) setUpdate(undefined)
+    setState((s) => ({ ...s, ...c }))
+    const seq = ++saveSeq.current
+    retry.current = { ...retry.current, ...c }
+    call('patch', retry.current)
+      .then(() => {
+        if (saveSeq.current === seq) {
+          retry.current = {}
+          setError('')
+        }
+      })
+      .catch((e) => setError('저장하지 못했어요. ' + err(e)))
+  }
+  function openJob(id?: string) {
+    searchFor(undefined)
+    setAlerts(false)
+    setJob(id || 'new')
+  }
+  function go(page: Page, target?: Target, back = false) {
+    setJob(undefined)
+    searchFor(undefined)
+    setAlerts(false)
+    if (!back) {
+      history.current.push(here.current)
+      if (history.current.length > 40) history.current.shift()
+    }
+    const next = { page, target, key: here.current.key + 1 }
+    locate(next)
+    here.current = next
+    main.current?.scrollTo(0, 0)
+  }
+  function previous() {
+    const last = history.current.pop()
+    if (last) go(last.page, last.target, true)
+  }
+  useEffect(() => {
+    const unsub = window.moa.subscribe((msg) => {
+      if (msg.changes) setState((s) => ({ ...s, ...msg.changes }))
+      if (msg.tab) go(msg.tab)
+      if (msg.info || msg.error) toast(msg.info || msg.error)
+      if (msg.update) setUpdate(msg.update)
+      if (msg.daruStatus) setSync(msg.daruStatus)
+    })
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (document.querySelector('.overlay'))
+          (document.querySelector('.overlay .modal-head .icon-btn') as HTMLElement)?.click()
+        return
+      }
+      if (!(e.metaKey || e.ctrlKey)) return
+      if (e.key === 'k') {
+        e.preventDefault()
+        searchFor('')
+      }
+      if (e.key === 'n') {
+        e.preventDefault()
+        openJob()
+      }
+      if (e.key === '[') previous()
+      if (/^[1-7]$/.test(e.key)) go(nav[Number(e.key) - 1].id)
+    }
+    const fail = (e: PromiseRejectionEvent) => toast(err(e.reason))
+    window.addEventListener('unhandledrejection', fail)
+    window.addEventListener('keydown', key)
+    const tick = setInterval(() => clock(Date.now()), 30000)
+    return () => {
+      unsub()
+      clearInterval(tick)
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('unhandledrejection', fail)
+    }
+  }, [])
+  const tools: Tools = { state, patch, go, openJob, toast }
+  const jobs = state.jobs.filter((j) => !j.archived),
+    docs = state.docs.filter((d) => !d.trashedAt)
+  const soon = jobs
+    .filter((j) => active(j) && j.deadline && gap(j.deadline) <= 3)
+    .sort((a, b) => gap(a.deadline) - gap(b.deadline))
+  const upcoming = state.events.filter((e) => !e.done && e.date === iso())
+  const all = [
+    ...nav.map((t) => ({ label: t.name, desc: '메뉴', icon: t.icon, click: () => go(t.id), other: '' })),
+    ...jobs.map((j) => ({
+      label: j.company,
+      desc: j.role,
+      icon: BriefcaseBusiness,
+      click: () => openJob(j.id),
+      other: j.notes,
+    })),
+    ...docs.map((d) => ({
+      label: d.title,
+      desc: d.kind,
+      icon: FileText,
+      click: () => go('docs', { focusId: d.id }),
+      other: d.versions.at(-1)?.text || '',
+    })),
+    ...state.events.map((e) => ({
+      label: e.title,
+      desc: e.date + ' ' + e.time,
+      icon: CalendarDays,
+      click: () => go('planner', { eventId: e.id }),
+      other: '',
+    })),
+  ]
+  const matches =
+    search === undefined
+      ? []
+      : all
+          .filter((r) =>
+            [r.label, r.desc, r.other].join(' ').toLowerCase().includes(search.trim().toLowerCase()),
+          )
+          .slice(0, 50)
+  return (
+    <div className="shell">
+      <aside className="rail">
+        <div className="brand">
+          <img src={logo} width="34" height="34" alt="" />
+          Moa
+        </div>
+        <button className="search-box" onClick={() => searchFor('')}>
+          <Search size={15} />
+          검색
+          <span>
+            <Command size={11} /> K
+          </span>
+        </button>
+        <nav>
+          {nav.slice(0, -1).map((t, i) => (
+            <div key={t.id}>
+              {[0, 2, 5].includes(i) && (
+                <div className="group-name">
+                  {i === 0 ? '내 하루' : i === 2 ? '취업 준비' : '연습과 피드백'}
+                </div>
+              )}
+              <button
+                onClick={() => go(t.id)}
+                className={'nav-item ' + (page === t.id ? 'selected' : '')}
+                title={'⌘' + (i + 1)}
+              >
+                <t.icon size={17} />
+                {t.name}
+                {t.id === 'discover' && !!state.scan?.found.length && (
+                  <span className="counter">{state.scan.found.length}</span>
+                )}
+              </button>
+            </div>
+          ))}
+        </nav>
+        <div className="rail-foot">
+          <button
+            className={'nav-item ' + (page === 'settings' ? 'selected' : '')}
+            onClick={() => go('settings')}
+          >
+            <Cog size={17} />
+            설정{update?.status === 'ready' && <i className="dot" />}
+          </button>
+          <button className="vault" onClick={() => call('folder')}>
+            <HardDrive size={16} />
+            <span>
+              {error ? '저장 상태 확인' : '내 Mac에 저장'}
+              <small>로컬 보관함</small>
+            </span>
+            <ChevronRight size={13} />
+          </button>
+        </div>
+      </aside>
+      <div className="workspace">
+        <div className="toolbar">
+          <button
+            className="icon-btn"
+            aria-label="뒤로 가기"
+            disabled={!history.current.length}
+            onClick={previous}
+          >
+            <ChevronLeft size={17} />
+          </button>
+          <span className="crumb">
+            내 작업 공간 <ChevronRight size={13} /> <b>{nav.find((x) => x.id === page)?.name}</b>
+          </span>
+          <span className="grow" />
+          {update?.status === 'ready' && (
+            <button className="text-link" onClick={() => go('settings')}>
+              업데이트 준비 완료
+            </button>
+          )}
+          <button className="icon-btn bell" aria-label="알림" onClick={() => setAlerts(true)}>
+            <Bell size={17} />
+            {(!!soon.length || !!upcoming.length) && <i />}
+          </button>
+        </div>
+        {error && (
+          <div className="save-error">
+            {error}{' '}
+            <button className="btn" onClick={() => patch(retry.current)}>
+              다시 저장
+            </button>
+          </div>
+        )}
+        <main ref={main}>
+          <div className="content" key={loc.key}>
+            {page === 'today' && <Today {...tools} />}
+            {page === 'jobs' && <Jobs {...tools} filter={target?.filter} />}
+            {page === 'discover' && <Discover {...tools} />}
+            {page === 'docs' && (
+              <Documents
+                docs={state.docs}
+                jobs={state.jobs}
+                onChange={(docs) => patch({ docs })}
+                toast={toast}
+                {...target}
+              />
+            )}
+            {page === 'planner' && <Planner {...tools} initial={target} />}
+            {(page === 'interview' || page === 'chat') && (
+              <Coach
+                mode={page}
+                jobs={jobs}
+                docs={docs}
+                value={state.coach}
+                onChange={(coach) => patch({ coach })}
+                toast={toast}
+                jobId={target?.jobId}
+                goal={state.settings.goal}
+                saveAnswer={(text, jobId) =>
+                  setAnswer({
+                    text,
+                    jobId,
+                    kind: '자기소개서',
+                    title: [jobs.find((j) => j.id === jobId)?.company, 'AI 코치 초안', iso()]
+                      .filter(Boolean)
+                      .join(' '),
+                  })
+                }
+              />
+            )}
+            {page === 'settings' && (
+              <Settings {...tools} initial={target?.filter} meta={meta} update={update} daruStatus={sync} />
+            )}
+          </div>
+        </main>
+      </div>
+      {job && <JobDialog key={job} id={job} close={() => setJob(undefined)} {...tools} />}
+      {search !== undefined && (
+        <Modal title="전체 검색" close={() => searchFor(undefined)}>
+          <div className="search-input">
+            <Search size={16} />
+            <input
+              autoFocus
+              value={search}
+              onChange={(e) => searchFor(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) matches[0]?.click()
+              }}
+              placeholder="공고, 문서 본문, 일정, 메뉴 검색"
+            />
+          </div>
+          <div className="results">
+            {matches.map((r, i) => (
+              <button className="related" key={i} onClick={r.click}>
+                <r.icon size={16} />
+                <b>{r.label}</b>
+                <small>{r.desc}</small>
+                <ChevronRight size={14} />
+              </button>
+            ))}
+            {!matches.length && <Empty>검색 결과가 없어요.</Empty>}
+          </div>
+        </Modal>
+      )}
+      {alerts && (
+        <Modal title="알림" close={() => setAlerts(false)}>
+          {soon.map((j) => (
+            <button className="related" key={j.id} onClick={() => openJob(j.id)}>
+              <Bell size={15} />
+              {j.company} 지원 마감　{dday(j.deadline)} {j.time}
+            </button>
+          ))}
+          {upcoming.map((e) => (
+            <button className="related" key={e.id} onClick={() => go('planner', { eventId: e.id })}>
+              {e.time}　{e.title}
+            </button>
+          ))}
+          {!soon.length && !upcoming.length && <Empty>오늘 일정과 3일 안에 마감하는 공고가 없어요.</Empty>}
+          <div className="modal-foot">
+            <button className="btn" onClick={() => go('settings')}>
+              알림 설정
+            </button>
+          </div>
+        </Modal>
+      )}
+      {answer && (
+        <Modal title="코치의 답변을 새 문서로 저장" close={() => setAnswer(undefined)}>
+          <label className="field">
+            제목
+            <input
+              autoFocus
+              value={answer.title}
+              onChange={(e) => setAnswer({ ...answer, title: e.target.value })}
+            />
+          </label>
+          <label className="field" style={{ margin: '14px 0' }}>
+            문서 종류
+            <select value={answer.kind} onChange={(e) => setAnswer({ ...answer, kind: e.target.value })}>
+              {['자기소개서', '이력서', '포트폴리오', '경험', '기타'].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </label>
+          <div className="notes">{answer.text}</div>
+          <div className="modal-foot">
+            <button className="btn" onClick={() => setAnswer(undefined)}>
+              취소
+            </button>
+            <button className="btn primary" disabled={saving || !answer.title.trim()} onClick={saveAnswer}>
+              초안 저장
+            </button>
+          </div>
+        </Modal>
+      )}
+      {message && (
+        <button role="status" className="toast" onClick={() => setMessage('')}>
+          {message}
+          <X size={15} />
+        </button>
+      )}
+    </div>
+  )
+}
+const root = createRoot(document.getElementById('root')!)
+call('init')
+  .then((meta) => root.render(<App meta={meta} />))
+  .catch((e) => root.render(<p>{err(e)}</p>))

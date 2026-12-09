@@ -1,0 +1,194 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { spawnSync } = require('node:child_process')
+const fs = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const { makeDaru, mcpCall } = require('../electron/daru.cjs')
+const { execute } = require('../electron/mcp.cjs')
+
+function temporary(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'moa-protocol-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+const event = {
+  id: 'local',
+  title: '모의 면접',
+  date: '2034-04-02',
+  time: '16:30',
+  done: false,
+  jobId: 'job',
+}
+const remote = { ...event, id: 'remote', kind: 'event', category: '취업' }
+test('다루에서 날짜가 있는 취업 일정만 가져온다', async () => {
+  const daru = makeDaru(async (name, args) => {
+    assert.equal(name, 'daru_list')
+    assert.equal(args.include_undated, false)
+    assert.equal(args.include_done, true)
+    return [remote, { ...remote, category: '공부' }, { ...remote, kind: 'note' }, { ...remote, date: null }]
+  })
+  const rows = await daru('list', { from: event.date, to: event.date })
+  assert.deepEqual(rows, [
+    {
+      id: 'daru-remote',
+      daruId: 'remote',
+      title: event.title,
+      date: event.date,
+      time: event.time,
+      done: false,
+    },
+  ])
+  await assert.rejects(daru('list', { from: '2034-02-30', to: event.date }))
+})
+test('같은 요청에서 경고를 받은 후에만 저장을 확정한다', async () => {
+  const requests = []
+  const daru = makeDaru(async (name, args) => {
+    requests.push({ name, args })
+    return { saved: !!args.confirm, items: [{ ...remote, warnings: ['시간이 겹쳐요.'] }] }
+  })
+  await assert.rejects(daru('save', { event, confirm: true }))
+  assert.equal(requests.length, 0)
+  assert.match((await daru('save', { event })).message, /겹쳐요/)
+  await assert.rejects(daru('save', { event: { ...event, time: '10:00' }, confirm: true }))
+  await daru('save', { event })
+  const result = await daru('save', { event, confirm: true })
+  assert.equal(result.event.daruId, remote.id)
+  assert.equal(result.event.jobId, event.jobId)
+  assert.equal(result.event.id, event.id)
+  assert.deepEqual(requests[0].args.items[0], {
+    title: event.title,
+    date: event.date,
+    time: event.time,
+    done: false,
+    category: '취업',
+    kind: 'event',
+  })
+  assert.equal(requests[2].args.confirm, true)
+  await assert.rejects(daru('save', { event, confirm: true }))
+})
+test(
+  '다루 설치본과 독립된 임시 데이터로 등록, 충돌, 변경, 완료를 확인한다',
+  {
+    skip: !fs.existsSync('/Applications/Daru.app/Contents/MacOS/Daru'),
+  },
+  async (t) => {
+    const root = temporary(t)
+    const daru = makeDaru((name, args) => mcpCall(name, args, root))
+    const { event: created } = await daru('save', { event })
+    assert.ok(created.daruId)
+    const second = { ...event, id: 'second', title: '지원서 검토' }
+    assert.equal((await daru('save', { event: second })).saved, false)
+    assert.equal((await daru('list', { from: event.date, to: event.date })).length, 1)
+    assert.ok((await daru('save', { event: second, confirm: true })).saved)
+    const changed = await daru('save', { event: { ...created, time: '' } })
+    assert.equal(changed.event.time, '')
+    assert.equal((await daru('complete', { event: { ...created, done: true } })).event.done, true)
+    const rows = await daru('list', { from: event.date, to: event.date })
+    assert.equal(rows.length, 2)
+    assert.ok(rows.find((e) => e.daruId === created.daruId).done)
+  },
+)
+function fixture(t) {
+  const dir = temporary(t)
+  const doc = {
+    id: 'doc',
+    title: '이력서',
+    jobId: 'job',
+    versions: [{ id: 'v1', file: '/private/path', text: '규모를 확인했다.' }],
+  }
+  const state = {
+    jobs: [{ id: 'job', company: '테스트', role: '개발자', stage: '관심 기업', notes: '상세 설명' }],
+    docs: [
+      doc,
+      { ...doc, id: 'locked', locked: true },
+      { ...doc, id: 'master', jobId: '' },
+      { ...doc, id: 'trash', trashedAt: '1' },
+    ],
+    events: [{ ...event, daruId: 'remote' }],
+    coach: { private: true },
+  }
+  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(state))
+  return { dir, state }
+}
+test('모아 MCP가 휴지통, 대화, 경로를 제외하고 요청한 문서만 읽는다', (t) => {
+  const { dir } = fixture(t)
+  const summary = execute(dir, 'moa_list')
+  assert.equal(summary.docs.length, 3)
+  assert.doesNotMatch(JSON.stringify(summary), /private|trash|규모|상세 설명/)
+  const version = execute(dir, 'moa_read_document', { id: 'doc' })
+  assert.equal(version.text, '규모를 확인했다.')
+  assert.doesNotMatch(JSON.stringify(version), /private/)
+  assert.throws(() => execute(dir, 'moa_read_document', { id: 'trash' }))
+  for (const docId of ['locked', 'master', 'trash'])
+    assert.throws(() => execute(dir, 'moa_add_version', { docId, text: '새 버전' }))
+})
+test('모아 MCP 요청은 상태 파일을 바꾸지 않고 앱 수신함에만 기록한다', (t) => {
+  const { dir, state } = fixture(t)
+  for (const input of [
+    { date: '2031-02-30', title: '오류' },
+    { id: 'unknown', done: true },
+    { title: '날짜 누락' },
+    { id: event.id, daruId: '임의 ID' },
+  ]) {
+    assert.throws(() => execute(dir, 'moa_upsert_event', input))
+  }
+  const request = execute(dir, 'moa_upsert_event', { id: event.id, done: true })
+  assert.equal(request.queued, true)
+  const added = execute(dir, 'moa_upsert_event', { title: '새 일정', date: event.date })
+  assert.ok(added.id)
+  const version = execute(dir, 'moa_add_version', { docId: 'doc', text: '새 버전' })
+  const read = (id) => JSON.parse(fs.readFileSync(path.join(dir, 'inbox', id + '.json')))
+  assert.deepEqual(read(request.requestId), {
+    type: 'event',
+    event: { ...event, done: true, daruId: 'remote', dirty: true },
+  })
+  assert.deepEqual(read(version.requestId), { type: 'version', docId: 'doc', text: '새 버전' })
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'state.json'))), state)
+})
+test('stdio의 초기화, 알림, 잘못된 JSON, 도구 호출에 순서대로 응답한다', (t) => {
+  const { dir } = fixture(t)
+  const input = [
+    '{',
+    ...['initialize', 'notifications/initialized', 'tools/list', 'tools/call'].map((method, id) =>
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: id === 1 ? undefined : id,
+        method,
+        params: { name: 'moa_list_events', arguments: {} },
+      }),
+    ),
+  ].join('\n')
+  const result = spawnSync(process.execPath, [require.resolve('../electron/mcp.cjs')], {
+    input,
+    env: { ...process.env, MOA_LIBRARY: dir },
+    encoding: 'utf8',
+  })
+  assert.equal(result.status, 0)
+  const lines = result.stdout
+    .trim()
+    .split('\n')
+    .map((s) => JSON.parse(s))
+  assert.equal(lines.length, 4)
+  assert.equal(lines[0].error.code, -32700)
+  assert.equal(lines[1].result.serverInfo.name, 'moa')
+  assert.equal(lines[2].result.tools.length, 6)
+  assert.deepEqual(JSON.parse(lines[3].result.content[0].text), [event])
+})
+test('모아에서 MCP 요청을 처리하고 같은 버전의 중복 저장과 제출 후 수정을 막는다', (t) => {
+  const { dir } = fixture(t)
+  const store = require('../electron/library.cjs').library(dir)
+  const request = execute(dir, 'moa_add_version', { docId: 'doc', text: '최신 본문' })
+  execute(dir, 'moa_upsert_event', { id: event.id, time: '12:00' })
+  const changed = store.receive()
+  assert.equal(changed.docs[0].versions.at(-1).id, request.requestId)
+  assert.equal(changed.docs[0].versions.at(-1).text, '최신 본문')
+  assert.equal(changed.events[0].time, '12:00')
+  assert.ok(changed.events[0].dirty)
+  assert.deepEqual(store.receive(), {})
+  const blocked = execute(dir, 'moa_add_version', { docId: 'doc', text: '제출 후' })
+  store.patch({ jobs: [{ ...store.get().jobs[0], stage: '지원 완료' }] })
+  assert.deepEqual(store.receive(), {})
+  assert.ok(fs.existsSync(path.join(dir, 'inbox', blocked.requestId + '.json.blocked')))
+  assert.throws(() => execute(dir, 'moa_add_version', { docId: 'doc', text: '다시 요청' }))
+})

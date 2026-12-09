@@ -1,0 +1,767 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Archive,
+  ArrowRight,
+  Bell,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Copy,
+  Download,
+  FolderOpen,
+  HardDrive,
+  Link2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
+import { call, err, type Tools } from './shared'
+import type { Settings as Preferences } from './types'
+import './settings.css'
+
+type Update = { status: string; message: string; version: string }
+type Props = Tools & {
+  meta: { version: string; root: string; login: boolean }
+  update?: Update
+  daruStatus?: string
+  initial?: string
+}
+const tabs = [
+  ['general', '일반', SlidersHorizontal],
+  ['jobs', '맞춤 공고', Search],
+  ['connect', '다루와 AI', Link2],
+  ['library', '보관함', HardDrive],
+] as const
+type Tab = (typeof tabs)[number][0]
+type Save = (delta: Partial<Preferences>) => void
+
+function Toggle({
+  label,
+  checked,
+  set,
+  busy = false,
+}: {
+  label: string
+  checked: boolean
+  set: (v: boolean) => void
+  busy?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="ms-switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={busy}
+      onClick={() => set(!checked)}
+    >
+      <span />
+    </button>
+  )
+}
+function Section({
+  icon: Icon,
+  title,
+  action,
+  children,
+}: {
+  icon: LucideIcon
+  title: string
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="panel ms-box">
+      <header>
+        <h2>
+          <Icon size={18} />
+          {title}
+        </h2>
+        {action}
+      </header>
+      {children}
+    </section>
+  )
+}
+function Row({ name, children, action }: { name: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="ms-row">
+      <div className="ms-copy">
+        <strong>{name}</strong>
+        {children && <div>{children}</div>}
+      </div>
+      {action && <div className="ms-control">{action}</div>}
+    </div>
+  )
+}
+function Status({ active, children }: { active: boolean; children: ReactNode }) {
+  return (
+    <span className={'ms-state' + (active ? ' is-ok' : '')}>
+      <i />
+      {children}
+    </span>
+  )
+}
+function PreferenceText({
+  label,
+  value,
+  set,
+  hint,
+  rows = 2,
+}: {
+  label: string
+  value: string
+  set: (v: string) => void
+  hint?: string
+  rows?: number
+}) {
+  const [draft, update] = useState(value)
+  const pending = useRef(false)
+  const commit = () => {
+    if (pending.current) {
+      pending.current = false
+      if (draft !== value) set(draft)
+    }
+  }
+  const flush = useRef(commit)
+  flush.current = commit
+  useEffect(() => () => flush.current(), [])
+  useEffect(() => {
+    if (!pending.current) update(value)
+  }, [value])
+  useEffect(() => {
+    if (!pending.current) return
+    const timer = window.setTimeout(commit, 550)
+    return () => window.clearTimeout(timer)
+  }, [draft, value, set])
+  return (
+    <label className="ms-text">
+      <span>{label}</span>
+      <textarea
+        rows={rows}
+        value={draft}
+        onChange={(e) => {
+          pending.current = true
+          update(e.target.value)
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') e.currentTarget.blur()
+        }}
+      />
+      {hint && <small>{hint}</small>}
+    </label>
+  )
+}
+
+const providers: Record<string, string> = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby' }
+function Sources({ prefs, save, toast }: { prefs: Preferences; save: Save; toast: Tools['toast'] }) {
+  const feeds = prefs.feeds
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const [editing, edit] = useState<number | null>(null)
+  const [removing, remove] = useState<number | null>(null)
+  const [provider, choose] = useState('greenhouse'),
+    [slug, key] = useState(''),
+    [name, title] = useState('')
+  const [warning, warn] = useState('')
+  const begin = (index: number) => {
+    const [source = 'greenhouse', id = '', company = ''] =
+      feeds[index]?.split(':').map((v) => v.trim()) || []
+    choose(source)
+    key(id)
+    title(company)
+    edit(index)
+    remove(null)
+    warn('')
+  }
+  function submit() {
+    const id = slug.trim(),
+      company = name.trim()
+    if (editing === null) return
+    if (!/^[-_a-zA-Z0-9]+$/.test(id) || !company || company.includes(':'))
+      return warn(
+        '공고판 ID에는 영문, 숫자, 붙임표, 밑줄만 사용할 수 있어요. 회사 이름에서는 콜론을 빼 주세요.',
+      )
+    if (
+      feeds.some(
+        (f, i) =>
+          i !== editing &&
+          f.split(':').slice(0, 2).join(':').toLowerCase() === (provider + ':' + id).toLowerCase(),
+      )
+    )
+      return warn('이미 등록한 공고판이에요.')
+    const next = [...feeds]
+    next[editing] = [provider, id, company].join(':')
+    save({ feeds: next.join('\n') })
+    edit(null)
+    toast('채용 목록을 저장했어요.')
+  }
+  return (
+    <Section
+      icon={Link2}
+      title={'채용 목록 ' + feeds.length + '개'}
+      action={
+        editing === null &&
+        feeds.length < 25 && (
+          <button className="btn" onClick={() => begin(feeds.length)}>
+            <Plus size={15} />
+            목록 추가
+          </button>
+        )
+      }
+    >
+      {feeds.map((line, i) => {
+        const [source, id, company] = line.split(':').map((x) => x.trim())
+        return (
+          <div className="ms-source" key={line + i}>
+            <b>{company}</b>
+            <span>{providers[source] || source}</span>
+            <code>{id}</code>
+            {removing === i ? (
+              <div className="actions">
+                <button className="text-link" onClick={() => remove(null)}>
+                  취소
+                </button>
+                <button
+                  className="btn ms-danger"
+                  onClick={() => {
+                    const next = feeds.filter((_, n) => n !== i)
+                    save(next.length ? { feeds: next.join('\n') } : { feeds: '', auto: false })
+                    remove(null)
+                    toast(
+                      next.length ? '목록에서 제외했어요.' : '마지막 목록을 제외하고 자동 검색을 껐어요.',
+                    )
+                  }}
+                >
+                  목록에서 제외
+                </button>
+              </div>
+            ) : (
+              <div className="actions">
+                <button className="icon-btn" aria-label={company + ' 수정'} onClick={() => begin(i)}>
+                  <Pencil size={14} />
+                </button>
+                <button
+                  className="icon-btn"
+                  aria-label={company + ' 제외'}
+                  onClick={() => {
+                    edit(null)
+                    remove(i)
+                  }}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {editing !== null && (
+        <form
+          className="ms-add"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit()
+          }}
+        >
+          <label>
+            채용 서비스
+            <select value={provider} onChange={(e) => choose(e.target.value)}>
+              {Object.entries(providers).map(([id, item]) => (
+                <option key={id} value={id}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            공고판 ID
+            <input
+              value={slug}
+              placeholder="daangn"
+              autoFocus
+              onChange={(e) => key(e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            회사 이름
+            <input value={name} placeholder="당근" onChange={(e) => title(e.target.value)} required />
+          </label>
+          <button className="btn primary" type="submit">
+            <Check size={15} />
+            저장
+          </button>
+          <button type="button" className="icon-btn" aria-label="편집 취소" onClick={() => edit(null)}>
+            <X size={17} />
+          </button>
+          {warning && (
+            <div className="ms-error" role="alert">
+              {warning}
+            </div>
+          )}
+        </form>
+      )}
+      <p className="ms-note">
+        Greenhouse, Lever, Ashby의 공개 공고판을 최대 25개까지 등록할 수 있어요. 예를 들어
+        jobs.lever.co/zoyi의 공고판 ID는 zoyi예요.
+      </p>
+    </Section>
+  )
+}
+
+export default function Settings({ state, patch, go, toast, meta, update, daruStatus, initial }: Props) {
+  const [tab, select] = useState<Tab>(() => tabs.find((t) => t[0] === initial)?.[0] || 'general')
+  const [login, setLogin] = useState(meta.login)
+  const [busy, setBusy] = useState<Record<string, boolean>>({})
+  const [latest, setLatest] = useState<Update | undefined>(update)
+  const [daru, setDaru] = useState<boolean>()
+  const [models, setModels] = useState<{ codex: boolean; claude: boolean }>()
+  const prefs = state.settings
+  const current = useRef(prefs)
+  current.current = prefs
+  const save: Save = (delta) => {
+    current.current = { ...current.current, ...delta }
+    patch({ settings: current.current })
+  }
+  useEffect(() => {
+    setLatest(update)
+  }, [update])
+  useEffect(() => {
+    let mounted = true
+    call('init')
+      .then((result) => {
+        if (mounted) setLogin(result.login)
+      })
+      .catch(() => {})
+    window.moa
+      .daru('status')
+      .then((result) => {
+        if (mounted) setDaru(result.available)
+      })
+      .catch(() => {
+        if (mounted) setDaru(false)
+      })
+    window.moa
+      .coach('providers')
+      .then((result) => {
+        if (mounted) setModels(result)
+      })
+      .catch(() => {})
+    return () => {
+      mounted = false
+    }
+  }, [])
+  const run = async (task: string, action: () => Promise<void>) => {
+    if (busy[task]) return
+    setBusy((prev) => ({ ...prev, [task]: true }))
+    try {
+      await action()
+    } catch (e) {
+      toast(err(e))
+    } finally {
+      setBusy((prev) => ({ ...prev, [task]: false }))
+    }
+  }
+  const changeLogin = (enabled: boolean) =>
+    run('login', async () => {
+      const actual = !!(await call('login', { enabled }))
+      setLogin(actual)
+      save({ login: actual })
+      if (enabled !== actual) toast('시스템 설정에서 모아의 로그인 항목을 확인해 주세요.')
+    })
+  const scan = () =>
+    run('scan', async () => {
+      const result = await call('scan')
+      toast(result.message)
+      go('discover')
+    })
+  const check = () =>
+    run('update', async () => {
+      try {
+        setLatest(await call('update'))
+      } catch (e) {
+        setLatest({ version: meta.version, status: 'error', message: err(e) })
+      }
+    })
+  const monitor = () =>
+    run('daru', async () => {
+      const status = await window.moa.daru('status')
+      setDaru(status.available)
+      if (!status.available) throw Error('응용 프로그램 폴더에 Daru.app을 설치해 주세요.')
+      const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+      await window.moa.daru('list', { from: date, to: date })
+      toast('다루에서 취업 일정을 읽을 수 있어요.')
+    })
+  const showSource = !!prefs.feeds.trim() && prefs.include.split(',').some((word) => word.trim())
+  return (
+    <div className="moa-settings">
+      <header className="page-head">
+        <div>
+          <h1>설정</h1>
+          <p className="muted">변경한 설정은 이 Mac에 저장돼요.</p>
+        </div>
+        <span className="ms-ver">Moa {meta.version}</span>
+      </header>
+      <nav className="ms-tabs" aria-label="설정 항목">
+        {tabs.map(([key, label, Icon]) => (
+          <button key={key} aria-current={key === tab ? 'page' : undefined} onClick={() => select(key)}>
+            <Icon size={16} />
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab === 'general' && (
+        <>
+          <Section
+            icon={Bell}
+            title="알림과 시작"
+            action={
+              <button className="text-link" onClick={() => go('planner')}>
+                루틴 관리
+                <ChevronRight size={15} />
+              </button>
+            }
+          >
+            <Row
+              name="마감과 일정 알림"
+              action={
+                <Toggle
+                  label="마감과 일정 알림"
+                  checked={prefs.notify}
+                  set={(notify) => save({ notify })}
+                />
+              }
+            >
+              지원 마감 3일 전과 하루 전, 당일 오전 9시에 알려 드려요. 마감 시각을 등록하면 한 시간 전에도
+              알려 드려요.
+            </Row>
+            {prefs.notify && (
+              <Row
+                name="알림 확인"
+                action={
+                  <button
+                    className="btn"
+                    onClick={() =>
+                      run('notify', async () => {
+                        await call('notify')
+                        toast('알림이 보이지 않으면 시스템 설정에서 모아의 알림을 허용해 주세요.')
+                      })
+                    }
+                  >
+                    테스트 알림 보내기
+                  </button>
+                }
+              >
+                새 맞춤 공고와 루틴도 알려 드려요. 알림에 회사 이름과 일정 제목이 표시될 수 있어요.
+              </Row>
+            )}
+            <Row
+              name="Mac에 로그인할 때 모아 시작"
+              action={
+                <Toggle label="로그인할 때 모아 시작" checked={login} set={changeLogin} busy={busy.login} />
+              }
+            >
+              창을 닫아도 모아는 백그라운드에서 실행돼요. 앱을 종료하면 알림과 자동 검색이 멈춰요.
+            </Row>
+          </Section>
+          <Section icon={Download} title="소프트웨어 업데이트">
+            <Row
+              name="자동 업데이트"
+              action={
+                <Toggle
+                  label="자동 업데이트"
+                  checked={prefs.updates}
+                  set={(updates) => {
+                    if (!updates) setLatest(undefined)
+                    save({ updates })
+                  }}
+                />
+              }
+            >
+              12시간마다 비공개 GitHub 저장소를 확인해요. 새 버전은 서명을 검증한 뒤 앱을 종료할 때
+              설치해요.
+            </Row>
+            <Row
+              name={'현재 버전 ' + meta.version}
+              action={
+                latest?.status === 'ready' ? (
+                  <button className="btn primary" onClick={() => run('restart', () => call('restart'))}>
+                    <RefreshCw size={15} />
+                    설치하고 다시 열기
+                  </button>
+                ) : (
+                  <button className="btn" disabled={busy.update} onClick={check}>
+                    <RefreshCw size={15} />
+                    {busy.update ? '확인 중…' : '업데이트 확인'}
+                  </button>
+                )
+              }
+            >
+              <span role="status" className={latest?.status === 'error' ? 'ms-error' : ''}>
+                {latest?.message || '비공개 릴리스를 받으려면 GitHub CLI에 로그인해야 해요.'}
+              </span>
+            </Row>
+          </Section>
+        </>
+      )}
+      {tab === 'jobs' && (
+        <>
+          <Section
+            icon={Search}
+            title="맞춤 공고 검색"
+            action={
+              <button
+                className="btn"
+                disabled={busy.scan}
+                onClick={() =>
+                  showSource ? scan() : toast('직무 키워드와 채용 목록을 먼저 등록해 주세요.')
+                }
+              >
+                <RefreshCw size={15} />
+                {busy.scan ? '검색 중…' : '지금 검색'}
+              </button>
+            }
+          >
+            <Row
+              name="매일 새 공고 찾기"
+              action={
+                <div className="actions">
+                  {prefs.auto && (
+                    <input
+                      type="time"
+                      className="ms-time"
+                      aria-label="자동 검색 시각"
+                      value={prefs.scanTime}
+                      onChange={(e) => {
+                        if (e.target.value) save({ scanTime: e.target.value })
+                      }}
+                    />
+                  )}
+                  <Toggle
+                    label="매일 새 공고 찾기"
+                    checked={prefs.auto}
+                    set={(auto) =>
+                      auto && !showSource
+                        ? toast('직무 키워드와 채용 목록을 먼저 등록해 주세요.')
+                        : save({ auto })
+                    }
+                  />
+                </div>
+              }
+            >
+              지정한 시각에 Mac이 잠들어 있으면 깨어난 뒤 확인해요. 오늘 이미 검색했다면 건너뛰어요.
+            </Row>
+            {state.scan && (
+              <p className="ms-note">
+                최근 검색　
+                {new Date(state.scan.at).toLocaleString('ko-KR', {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+                　{state.scan.message}
+              </p>
+            )}
+          </Section>
+          <Section icon={SlidersHorizontal} title="직무와 근무 조건">
+            <div className="ms-fields">
+              <PreferenceText
+                label="희망 조건"
+                value={prefs.goal}
+                set={(goal) => save({ goal })}
+                hint="AI 코치와 면접에서 ‘희망 조건 포함’을 선택하면 이 내용을 함께 보내요."
+              />
+              <PreferenceText
+                label="공고 제목에 포함할 직무"
+                value={prefs.include}
+                set={(include) => save({ include })}
+                hint="쉼표로 구분한 단어가 하나라도 제목에 있으면 검토해요. 주니어 React 또는 Next.js 웹 직무를 찾아요."
+              />
+              <PreferenceText
+                label="제목에서 제외할 단어"
+                value={prefs.exclude}
+                set={(exclude) => save({ exclude })}
+                hint="시니어 직무와 2년 이상 경력이 필수인 공고는 기본으로 걸러요."
+              />
+              <PreferenceText
+                label="공고 본문에서 찾을 조건"
+                value={prefs.prefer}
+                set={(prefer) => save({ prefer })}
+                hint="코드 리뷰, 멘토링, 사용자 피드백 같은 표현을 찾으면 추천 이유에 표시해요."
+              />
+            </div>
+          </Section>
+          <Sources prefs={prefs} save={save} toast={toast} />
+        </>
+      )}
+      {tab === 'connect' && (
+        <>
+          <Section
+            icon={CalendarDays}
+            title="다루 일정"
+            action={
+              daru !== undefined && <Status active={daru}>{daru ? '설치됨' : '설치 확인 필요'}</Status>
+            }
+          >
+            <Row
+              name="취업 일정 자동으로 가져오기"
+              action={
+                <Toggle
+                  label="다루 취업 일정 자동으로 가져오기"
+                  checked={prefs.daru}
+                  set={(daru) => save({ daru })}
+                />
+              }
+            >
+              10분마다 지난 7일부터 앞으로 60일까지 ‘취업’으로 분류한 일정과 할 일을 가져와요. 모아에서
+              수정하고 아직 보내지 않은 항목은 건너뛰어요.
+            </Row>
+            <Row
+              name="다루로 일정 보내기"
+              action={
+                <div className="actions">
+                  <button className="btn" disabled={busy.daru} onClick={monitor}>
+                    {busy.daru ? '확인 중…' : '연결 확인'}
+                  </button>
+                  <button className="btn" onClick={() => go('planner')}>
+                    일정 보기
+                    <ArrowRight size={14} />
+                  </button>
+                </div>
+              }
+            >
+              일정 화면에서 보낼 항목을 선택해요. 시간이 겹치면 저장하기 전에 알려 드려요.
+              {prefs.daru && daruStatus && (
+                <span className="ms-feedback" role="status">
+                  {daruStatus}
+                </span>
+              )}
+            </Row>
+          </Section>
+          <Section
+            icon={Sparkles}
+            title="AI 코치와 모의 면접"
+            action={
+              <button className="text-link" onClick={() => go('chat')}>
+                AI 코치 열기
+                <ChevronRight size={15} />
+              </button>
+            }
+          >
+            <Row
+              name="이 Mac의 모델 연결"
+              action={
+                models && (
+                  <div className="actions">
+                    <Status active={models.codex}>Codex {models.codex ? '설치됨' : '미설치'}</Status>
+                    <Status active={models.claude}>
+                      Claude Code {models.claude ? '설치됨' : '미설치'}
+                    </Status>
+                  </div>
+                )
+              }
+            >
+              설치한 도구에서 로그인한 계정을 사용해요. AI에 보낸 질문과 선택한 자료는 해당 서비스로
+              전송돼요.
+            </Row>
+            <Row
+              name="외부 AI에 모아 연결하기"
+              action={
+                <button
+                  className="btn"
+                  onClick={() =>
+                    run('mcp', async () => {
+                      await call('mcp')
+                      toast('MCP 설정을 복사했어요. 연결할 앱의 MCP 설정에 붙여 넣으세요.')
+                    })
+                  }
+                >
+                  <Copy size={15} />
+                  MCP 설정 복사
+                </button>
+              }
+            >
+              연결한 AI는 공고와 일정, 문서의 원문을 읽을 수 있어요. 일정 수정과 지원용 문서의 새 버전
+              추가도 요청할 수 있어요. 문서의 연락처는 가리지 않아요.
+            </Row>
+          </Section>
+        </>
+      )}
+      {tab === 'library' && (
+        <>
+          <Section icon={FolderOpen} title="내 Mac의 보관함">
+            <Row
+              name="저장 위치"
+              action={
+                <button
+                  className="btn"
+                  onClick={() =>
+                    run('folder', async () => {
+                      const message = await call('folder')
+                      if (message) throw Error(message)
+                    })
+                  }
+                >
+                  <FolderOpen size={15} />
+                  Finder에서 열기
+                </button>
+              }
+            >
+              <code className="ms-path">{meta.root}</code>
+            </Row>
+            <Row
+              name="보관함 전체 백업"
+              action={
+                <button
+                  className="btn primary"
+                  disabled={busy.backup}
+                  onClick={() =>
+                    run('backup', async () => {
+                      if (await call('backup')) toast('선택한 폴더에 모아 보관함을 백업했어요.')
+                    })
+                  }
+                >
+                  <Archive size={15} />
+                  {busy.backup ? '복사 중…' : '백업 폴더 선택'}
+                </button>
+              }
+            >
+              문서의 모든 버전과 첨부 파일, 공고, 일정, 면접과 대화 기록을 복사해요. 백업에는 개인 정보가
+              포함되니 나만 볼 수 있는 폴더를 골라 주세요.
+            </Row>
+          </Section>
+          <Section icon={ShieldCheck} title="개인 자료 관리">
+            <Row name="로컬 저장과 자동 백업">
+              모아는 개인 자료를 GitHub에 올리지 않아요. 앱을 시작할 때 하루 한 번 기록 파일을 복사하고 최근
+              30개를 보관해요. 첨부 파일까지 보관하려면 전체 백업을 사용하세요.
+            </Row>
+            <Row
+              name="외부 서비스 연결"
+              action={
+                <button className="text-link" onClick={() => select('connect')}>
+                  연동 설정
+                  <ChevronRight size={15} />
+                </button>
+              }
+            >
+              연결한 AI가 읽은 자료는 서비스에 전달될 수 있어요. 다루와는 자동으로 가져올 취업 일정과 직접
+              보낼 일정을 구분해요.
+            </Row>
+          </Section>
+        </>
+      )}
+    </div>
+  )
+}
