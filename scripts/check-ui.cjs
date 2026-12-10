@@ -133,6 +133,18 @@ async function verify() {
     await page.getByRole('button', { name: '조건 설정' }).click()
     await page.getByText('직무와 근무 조건', { exact: true }).waitFor()
     await capture('preferences')
+    await page.getByRole('button', { name: '회사 추가', exact: true }).click()
+    await page.locator('.watch-form').getByLabel('기업명').fill('새싹 팀')
+    await page.locator('.watch-form').getByLabel('채용 페이지').fill('https://team.example.org/careers')
+    await page.getByRole('button', { name: '등록', exact: true }).click()
+    await page.locator('.watch-companies').getByRole('button', { name: '새싹 팀' }).waitFor()
+    await page.getByRole('button', { name: '일반', exact: true }).click()
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+    await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('light')
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
+    await capture('light-settings')
+    await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('dark')
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
     for (const width of [1350, 1060]) {
       await page.setViewportSize({ width, height: width === 1350 ? 900 : 710 })
       for (const name of [

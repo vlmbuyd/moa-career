@@ -52,6 +52,9 @@ export interface Routine {
   done: string[]
 }
 export interface Settings {
+  theme?: 'dark' | 'light' | 'system'
+  scanInterval?: number
+  watchCompanies?: boolean
   notify: boolean
   login: boolean
   auto: boolean
@@ -65,6 +68,7 @@ export interface Settings {
   goal: string
 }
 export interface CompanyLinks {
+  name?: string
   website?: string
   careers?: string
   logo?: string
@@ -77,13 +81,29 @@ export interface State {
   routines: Routine[]
   settings: Settings
   coach: any
-  scan?: { at: string; message: string; found: Job[] }
+  scan?: {
+    at: string
+    message: string
+    found: Job[]
+    sources?: {
+      company: string
+      url: string
+      provider: string
+      ok: boolean
+      total: number
+      matched: number
+      error?: string
+    }[]
+    failed?: number
+    checked?: number
+  }
   dismissed: string[]
 }
 type Action = (action: string, payload?: any) => Promise<any>
 declare global {
   interface Window {
     moa: {
+      dropDocuments: (files: File[]) => Promise<any>
       doc: Action
       coach: Action
       daru: Action

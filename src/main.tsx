@@ -45,6 +45,7 @@ import {
 } from './shared'
 import type { Job, State } from './types'
 import logo from '../assets/mark.svg'
+import './theme.css'
 const nav = [
   { id: 'today', name: '오늘', icon: SunMedium },
   { id: 'planner', name: '일정과 루틴', icon: CalendarDays },
@@ -74,6 +75,20 @@ function App({ meta }: { meta: any }) {
     here = useRef(loc),
     saveSeq = useRef(0),
     retry = useRef<Partial<State>>({})
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      document.documentElement.dataset.theme =
+        state.settings.theme === 'system'
+          ? media.matches
+            ? 'dark'
+            : 'light'
+          : state.settings.theme || 'dark'
+    }
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [state.settings.theme])
   const { page, target } = loc
   const [answer, setAnswer] = useState<{ text: string; jobId?: string; kind: string; title: string }>()
   const [saving, setSaving] = useState(false)

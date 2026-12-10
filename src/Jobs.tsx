@@ -1,3 +1,5 @@
+import './discovery.css'
+import Markdown from './Markdown'
 import { Mark, CompanyActions, companyKey, useBrand } from './Company'
 import { useState } from 'react'
 import {
@@ -222,7 +224,7 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
           <h1>맞춤 공고</h1>
           <p className="muted">
             {s.settings.auto
-              ? '매일 ' + s.settings.scanTime + '에 등록한 채용 목록을 확인해요.'
+              ? (s.settings.scanInterval || 60) + '분마다 관심 기업과 등록한 채용 목록을 확인해요.'
               : '직접 검색할 때만 채용 목록을 확인해요.'}
           </p>
         </div>
@@ -240,18 +242,15 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
       <section className="panel block preferences">
         <div className="between">
           <h2>찾고 있는 팀</h2>
-          <span className="tag">{s.settings.feeds.split('\n').filter(Boolean).length}개 채용 목록</span>
+          <span className="tag">
+            {s.scan?.sources?.length ?? s.settings.feeds.split('\n').filter(Boolean).length}개 채용 목록
+          </span>
         </div>
         <p>{s.settings.goal}</p>
         <small>
           신입, 인턴, 주니어, 경력 무관 등 조건이 드러난 공고를 골라요. 지원 전 원문에서 자격과 접수 여부를
           확인하세요.
         </small>
-        <div className="actions" style={{ marginTop: 14 }}>
-          <Link url="https://toss.im/career/jobs?job_category=engineering">
-            토스 엔지니어링 공고 직접 확인
-          </Link>
-        </div>
       </section>
       {!!saved.length && (
         <section className="panel block" style={{ marginBottom: 18 }}>
@@ -275,6 +274,35 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
         <div className="scan-note">
           {new Date(s.scan.at).toLocaleString('ko-KR')}　{s.scan.message}
         </div>
+      )}
+      {!!s.scan?.sources?.length && (
+        <details className="panel scan-sources" open={!!s.scan.failed}>
+          <summary>
+            회사별 확인 결과{' '}
+            <span>
+              {s.scan.sources.filter((x) => x.ok).length}/{s.scan.sources.length}곳 확인
+              {s.scan.failed ? ' · 확인 필요 ' + s.scan.failed + '곳' : ''}
+            </span>
+          </summary>
+          <div>
+            {s.scan.sources.map((source, i) => (
+              <div className="scan-source" key={source.url + i}>
+                <div>
+                  <b>{source.company}</b>
+                  <small>
+                    {source.ok
+                      ? '공고 ' + source.total + '건 확인 · 조건에 맞는 공고 ' + source.matched + '건'
+                      : source.error || '채용 페이지를 확인하지 못했어요.'}
+                  </small>
+                </div>
+                <span className={source.ok ? 'source-ok' : 'source-failed'}>
+                  {source.ok ? '확인됨' : '재확인 필요'}
+                </span>
+                {source.url && <Link url={source.url}>채용 페이지</Link>}
+              </div>
+            ))}
+          </div>
+        </details>
       )}
       <section className="panel block">
         <div className="between">
@@ -316,11 +344,21 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
         {!found.length && (
           <Empty>
             <Globe2 size={28} />
-            <h3>{!s.scan ? '채용 목록을 확인해 보세요.' : '새로 추가할 공고가 없어요.'}</h3>
+            <h3>
+              {!s.scan
+                ? '채용 목록을 확인해 보세요.'
+                : s.scan.checked === 0 && s.scan.failed
+                  ? '채용 페이지를 한 곳도 확인하지 못했어요.'
+                  : s.scan.failed
+                    ? '확인한 회사에서 새 공고를 찾지 못했어요.'
+                    : '새로 추가할 공고가 없어요.'}
+            </h3>
             <p>
               {!s.scan
                 ? '원하는 조건은 설정에서 바꿀 수 있어요.'
-                : '이미 등록하거나 숨긴 공고는 제외했어요.'}
+                : s.scan.failed
+                  ? '위의 회사별 결과에서 실패한 이유와 채용 페이지를 확인해 주세요.'
+                  : '이미 등록하거나 숨긴 공고는 제외했어요.'}
             </p>
             <button className="btn" onClick={() => openJob()}>
               <Plus size={15} />
@@ -335,7 +373,7 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
           <div className="preview-links">
             <CompanyActions job={preview} />
           </div>
-          <div className="notes">{preview.notes}</div>
+          <Markdown className="notes" text={preview.notes} />
           <div className="modal-foot">
             <button className="btn primary" onClick={() => take(preview, true)}>
               관심 기업에 추가
@@ -420,7 +458,7 @@ export function JobDialog({
       !confirm('같은 주소의 공고가 있어요. 새로 저장할까요?')
     )
       return
-    const links: CompanyLinks = {}
+    const links: CompanyLinks = { name: job.company.trim() }
     if (changedCompany) {
       for (const k of ['website', 'careers', 'logo'] as const) {
         const v = manual[k]?.trim()
@@ -712,7 +750,7 @@ export function JobDialog({
           {job.source} {job.checked && '　확인일 ' + job.checked}
         </small>
       </div>
-      <div className="notes">{job.notes || '아직 작성한 메모가 없어요.'}</div>
+      <Markdown className="notes" text={job.notes || '아직 작성한 메모가 없어요.'} />
       {!!job.history?.length && (
         <details className="history">
           <summary>지원 단계 변경 기록</summary>

@@ -1,0 +1,77 @@
+.scan-sources {
+  margin: 0 0 20px;
+  padding: 18px 22px;
+}
+.scan-sources summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.scan-sources summary > span {
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 12px;
+}
+.scan-source {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.scan-source:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.scan-source > div {
+  flex: 1;
+  min-width: 0;
+}
+.scan-source small {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.source-ok {
+  color: var(--accent);
+}
+.source-failed {
+  color: var(--warning, #d9b479);
+}
+.notes.moa-markdown {
+  white-space: normal;
+}
+.co-response .moa-markdown {
+  white-space: normal;
+}
+
+.watch-companies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 22px 20px;
+}
+.watch-companies button {
+  font-size: 12px;
+}
+.watch-form {
+  display: grid;
+  grid-template-columns: 1fr 2fr auto;
+  align-items: end;
+  gap: 12px;
+  padding: 0 22px 20px;
+}
+.watch-form .field {
+  margin: 0;
+}
+.watch-form .btn {
+  margin-bottom: 1px;
+}
+.advanced-sources > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 6px 0 18px;
+}

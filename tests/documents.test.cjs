@@ -5,6 +5,8 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const {
   storeImport,
+  importFiles,
+  previewPage,
   resolveVersion,
   printHTML,
   renderPDF,
@@ -96,8 +98,55 @@ test(
     pdf += xref + 'trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n' + pdf.length + '\n%%EOF'
     await fs.writeFile(file, pdf)
     assert.equal(await extractText(file), 'Moa Resume')
+    const attached = await storeImport(root, file)
+    const preview = await previewPage(root, attached.file, 1)
+    assert.equal(preview.pages, 1)
+    assert.equal(preview.page, 1)
+    assert.ok(preview.image.startsWith('data:image/png;base64,iVBORw0K'))
+    const png = Buffer.from(preview.image.split(',')[1], 'base64')
+    assert.ok(png.readUInt32BE(16) > 1000 && png.readUInt32BE(20) > 1200)
+    await assert.rejects(previewPage(root, attached.file, 2))
+    await assert.rejects(previewPage(root, attached.file, 0))
   },
 )
+
+test('multi-import keeps valid files when one fails and correctly reads UTF-16', async (t) => {
+  const root = await fixture(t),
+    file = path.join(root, '한글 이력서.md'),
+    file2 = path.join(root, '자기소개서.txt')
+  await fs.writeFile(file, '# 한글 이력서')
+  await fs.writeFile(file2, Buffer.from('\uFEFF한글 문서', 'utf16le'))
+  const result = await importFiles(root, [file, path.join(root, '없음.md'), file, file2])
+  assert.equal(result.files.length, 2)
+  assert.equal(result.files[1].text, '한글 문서')
+  assert.match(result.files[0].sha256, /^[0-9a-f]{64}$/)
+  assert.equal(result.errors.length, 1)
+  assert.ok(result.errors[0].includes('없음.md'))
+  assert.ok(!result.errors[0].includes(root))
+  await assert.rejects(importFiles(root, Array(21).fill(file)))
+})
+test('Markdown PDF retains tables, source code and safe links without running remote content', () => {
+  const html = printHTML(
+    '소개',
+    [
+      '## 소개',
+      '| 도구 | 환경 |',
+      '| --- | --- |',
+      '| React | Mac |',
+      '',
+      '[설명](https://example.org)',
+      '![배너](https://example.org/x.png)',
+      '<script>throw 1</script>',
+      '~~~js',
+      'a < b',
+      '~~~',
+    ].join('\n'),
+  )
+  assert.ok(html.includes('<table>') && html.includes('<td>React</td>'))
+  assert.ok(html.includes('href="https://example.org"'))
+  assert.ok(!html.includes('<img') && !html.includes('<script>'))
+  assert.match(html, /a &lt; b/)
+})
 
 // Run with MOA_UI_TEST=1 and an installed Playwright Chromium headless shell.
 // This harness has no access to the device library or the actual Daru session.
@@ -119,7 +168,13 @@ test(
    const patch=values=>set(s=>({...s,...values}))
    const toast=console.log
    window.inspectMoa=s;window.switchScreen=go
-   window.moa={doc:async()=>({file:'Documents/X/X.md'}),daru: async(action,payload)=>{
+   const sample={title:'샘플 이력서',file:'Documents/X/test.md',text:'# 소개\\n\\n- **강점**\\n- [회사](https://example.org)'}
+   window.moa={call:async(a,p)=>{window.lastLink=p.url},dropDocuments:async(files)=>({files:[sample],errors:[]}),doc:async(action)=>{
+     if(action==='import-many')return {files:[sample,{...sample,title:'두 번째 자료'}],errors:['누락.pdf 파일을 읽을 수 없어요.']}
+     if(action==='import')return {...sample,file:'Documents/Y/portfolio.pdf',text:'원본 PDF'}
+     if(action==='preview-page')return {page:1,pages:1,image:'data:image/png;base64,iVBORw0KGgo='}
+     return {file:'Documents/X/X.md'}
+   },daru: async(action,payload)=>{
      if(action==='list')return [{id:'daru-z',daruId:'z',title:'다루 세션',date:'2026-12-09',time:'10:00',done:false}]
      window.sendCount=(window.sendCount||0)+1
      if(action==='save'&&!payload.confirm)return {saved:false,message:'다루에서 같은 시간에 다른 일정을 찾았어요.'}
@@ -199,6 +254,36 @@ test(
       await click('문서 복원')
       assert.equal((await data()).docs[0].trashedAt, undefined)
       assert.deepEqual(errors, [])
+      await click('전체')
+      await click('파일 가져오기')
+      await txt('누락.pdf 파일을 읽을 수 없어요.').waitFor()
+      assert.equal((await data()).docs.length, 4)
+      await click('샘플 이력서')
+      await page.locator('.mdoc-render h1').waitFor()
+      assert.equal(await page.locator('.mdoc-render li strong').textContent(), '강점')
+      await page.locator('.mdoc-render a').click()
+      assert.equal(await page.evaluate(() => window.lastLink), 'https://example.org')
+      await click('나란히')
+      await label('문서 본문').fill('## 변경한 제목')
+      await page.locator('.mdoc-render h2').waitFor()
+      await page.keyboard.press('Control+s')
+      await txt('v2 저장됨').waitFor()
+      await click('새 버전 가져오기')
+      await page.getByAltText('PDF 원본 1페이지').waitFor()
+      await click('편집')
+      await label('문서 본문').fill('PDF에서 수정한 내용')
+      await page.keyboard.press('Control+s')
+      await txt('v4 저장됨').waitFor()
+      assert.equal((await data()).docs[0].versions[2].file, 'Documents/Y/portfolio.pdf')
+      assert.equal((await data()).docs[0].versions[3].text, 'PDF에서 수정한 내용')
+      await page.locator('.mdoc-back').click()
+      await page.locator('.mdoc-library').evaluate((el) => {
+        const dt = new DataTransfer()
+        dt.items.add(new File(['test'], 'test.md'))
+        el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
+      })
+      await page.locator('.mdoc-render h1').waitFor()
+      assert.equal((await data()).docs.length, 5)
       await page.evaluate(() => window.switchScreen('planner'))
       await click('다루에서 가져오기')
       await txt('다루 세션').first().waitFor()

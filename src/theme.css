@@ -1,0 +1,101 @@
+/* Components with their own palettes use the same semantic colors as the shell. */
+:root {
+  --warning: var(--amber);
+  accent-color: var(--accent);
+  scrollbar-color: var(--control-line) transparent;
+}
+:is(input, textarea) {
+  caret-color: var(--accent);
+}
+:where(input, select, textarea):disabled {
+  color: var(--muted);
+}
+:where(option, optgroup) {
+  color: var(--ink);
+  background: var(--card);
+}
+:where(input[type='date'], input[type='time'])::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.78;
+}
+:is(input[type='date'], input[type='time'])::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+.moa-settings button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.moa-settings .ms-time:focus,
+.moa-settings .ms-add :is(select, input):focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Company marks sit on white to preserve their native artwork in either theme. */
+.mark.brand-image {
+  background: white;
+  border-color: color-mix(in srgb, var(--ink) 10%, white);
+}
+.company-actions button {
+  background: var(--soft);
+  color: var(--accent);
+  border-color: var(--focus-line);
+}
+.company-actions.quick button {
+  color: var(--muted);
+  background: transparent;
+}
+.company-actions button:hover,
+.company-actions.quick button:hover {
+  color: var(--accent);
+  background: var(--surface-focus);
+}
+.mdoc-templates button:nth-child(2) .mdoc-symbol,
+.mdoc .mdoc-warning {
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+.mdoc-templates button:nth-child(3) .mdoc-symbol {
+  color: var(--blue);
+  background: var(--blue-soft);
+}
+.mdoc-templates button:nth-child(4) .mdoc-symbol {
+  color: var(--purple);
+  background: var(--purple-soft);
+}
+.mdoc .mdoc-changes [data-op='-'],
+.co-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.mdoc .mdoc-changes [data-op='+'] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.co-ask button:last-child,
+.moa-settings .ms-source .ms-danger,
+.moa-settings .ms-error,
+.mpl .mpl-weekday:first-child {
+  color: var(--danger);
+}
+.mpl {
+  --deadline-bg: var(--amber-soft);
+  --deadline-text: var(--amber);
+}
+.mpl .mpl-cell.today b,
+.mpl .mpl-check[aria-checked='true'],
+.mpl .mpl-days button[aria-pressed='true'] {
+  color: var(--on-accent);
+}
+.mpl .mpl-legend span:first-child:before {
+  background: var(--amber);
+}
+.mpl .mpl-legend span:last-child:before {
+  background: var(--muted);
+}
+.moa-settings .ms-switch[aria-checked='false'] {
+  background: color-mix(in srgb, var(--muted) 34%, var(--control-line));
+}
+.moa-settings .ms-switch[aria-checked='true'] span {
+  background: var(--on-accent);
+}

@@ -16,6 +16,7 @@ const fs = require('node:fs'),
   os = require('node:os')
 const { library, day, time, save, reminders } = require('./library.cjs')
 const { directory } = require('./companies.cjs')
+const { scanDue } = require('./schedule.cjs')
 const { stageSubmission, attachSubmission, pendingSubmissions } = require('./submissions.cjs')
 let failedSubmissions = 0
 const { daru } = require('./daru.cjs'),
@@ -41,7 +42,7 @@ let win,
   syncing = false,
   lastUpdate = 0,
   notified = {},
-  lastAuto = ''
+  lastAttempt = 0
 function show() {
   if (win && !win.isDestroyed()) {
     if (win.isMinimized()) win.restore()
@@ -65,24 +66,35 @@ function notify(title, body, tab = 'today') {
   })
   n.show()
 }
+function companyDirectory() {
+  let directory = []
+  try {
+    directory = JSON.parse(fs.readFileSync(path.join(root, 'Companies/directory.json'), 'utf8'))
+  } catch {}
+  return Array.isArray(directory) ? directory : []
+}
 function doScan() {
-  if (!scanning)
+  if (!scanning) {
+    lastAttempt = Date.now()
     scanning = feeds
-      .scan(db.get())
+      .scan(db.get(), undefined, companyDirectory())
       .then((result) => {
         const s = db.get(),
-          was = new Set([...(s.scan?.found || []), ...s.jobs].map((x) => x.url))
+          was = new Set([...(s.scan?.found || []), ...s.jobs].map((x) => feeds.key(x.url)))
         result.found = result.found.filter(
-          (j) => !s.dismissed.includes(j.url) && !s.jobs.some((x) => x.url === j.url),
+          (j) =>
+            !s.dismissed.some((u) => feeds.key(u) === feeds.key(j.url)) &&
+            !s.jobs.some((x) => feeds.key(x.url) === feeds.key(j.url)),
         )
         push({ scan: result })
-        const count = result.found.filter((j) => !was.has(j.url)).length
+        const count = result.found.filter((j) => !was.has(feeds.key(j.url))).length
         if (count) notify('새 맞춤 공고 ' + count + '건', '지원 조건을 확인해 보세요.', 'discover')
         return result
       })
       .finally(() => {
         scanning = undefined
       })
+  }
   return scanning
 }
 function check() {
@@ -145,13 +157,7 @@ function tick() {
       save(alerts, notified)
     }
   }
-  if (
-    s.settings.auto &&
-    time(now) >= s.settings.scanTime &&
-    lastAuto !== today &&
-    (!s.scan || day(new Date(s.scan.at)) !== today)
-  ) {
-    lastAuto = today
+  if (scanDue(s, Date.now(), lastAttempt)) {
     doScan().catch((e) => send({ error: e.message }))
   }
   if (s.settings.daru && Date.now() - lastSync > 600000) syncDaru()
@@ -168,6 +174,7 @@ function handle(channel, fn) {
   })
 }
 function setupIPC() {
+  handle('document-drop', (_, p) => require('./documents.cjs').importFiles(root, p.paths))
   handle('doc', (a, p) => documentAction(a, p, root, win))
   handle('coach', coachAction)
   handle('daru', daru)
@@ -198,6 +205,9 @@ function setupIPC() {
         const old = db.get(),
           prefs = changes.settings
         db.patch(changes)
+        if (prefs)
+          nativeTheme.themeSource =
+            prefs.theme === 'light' ? 'light' : prefs.theme === 'system' ? 'system' : 'dark'
         if (prefs && !smoke) {
           if (!prefs.updates && old.settings.updates) updater.cancel()
           if (prefs.daru && !old.settings.daru) syncDaru()
@@ -296,7 +306,7 @@ function buildWindow() {
     title: '모아',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 19, y: 18 },
-    backgroundColor: '#f7f8fa',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141716' : '#f6f7f5',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -322,8 +332,10 @@ function buildWindow() {
   return win.loadFile(path.join(__dirname, '../dist/index.html'))
 }
 async function launch() {
-  nativeTheme.themeSource = 'light'
   db = library(root)
+  nativeTheme.themeSource = ['light', 'system'].includes(db.get().settings.theme)
+    ? db.get().settings.theme
+    : 'dark'
   failedSubmissions = await pendingSubmissions(root, db).catch(() => 1)
   companies = directory(root)
   if (app.isPackaged && !smoke && process.argv.includes('--enable-login')) {

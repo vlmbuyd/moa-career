@@ -1,7 +1,9 @@
 'use strict'
 const fs = require('node:fs/promises')
 const path = require('node:path')
-const { randomUUID } = require('node:crypto')
+const { randomUUID, createHash } = require('node:crypto')
+const { createReadStream } = require('node:fs')
+const MarkdownIt = require('markdown-it')
 const { execFile } = require('node:child_process')
 const run = require('node:util').promisify(execFile)
 
@@ -24,6 +26,7 @@ const plainText = new Set([
   'json',
 ])
 const richText = new Set(['doc', 'docx', 'odt', 'rtf', 'html', 'htm'])
+const imageFormats = new Set(['jpg', 'jpeg', 'png', 'webp'])
 const pdfKit = `ObjC.import('PDFKit');
 function run(argv) {
   const pdf = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(argv[0]));
@@ -46,7 +49,14 @@ async function extractText(file) {
     try {
       const buf = Buffer.alloc((maxText + 1) * 4)
       const { bytesRead } = await fd.read(buf, 0, buf.length, 0)
-      text = buf.toString('utf8', 0, bytesRead).replace(/^\uFEFF/, '')
+      const data = buf.subarray(0, bytesRead)
+      const encoding =
+        data[0] === 0xff && data[1] === 0xfe
+          ? 'utf-16le'
+          : data[0] === 0xfe && data[1] === 0xff
+            ? 'utf-16be'
+            : 'utf-8'
+      text = new TextDecoder(encoding).decode(data)
     } finally {
       await fd.close()
     }
@@ -82,18 +92,24 @@ function escapeHTML(input) {
   )
 }
 
+// Same Markdown rules as the in-app preview. No remote image loads or raw HTML.
+const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+md.validateLink = (value) => {
+  try {
+    const u = new URL(value)
+    return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password
+  } catch {
+    return false
+  }
+}
+md.renderer.rules.image = (tokens, i) => escapeHTML(tokens[i].content || '이미지')
 function printHTML(title, text) {
-  const lines = text.split(/\r?\n/)
-  const markup = lines
-    .map((line) => {
-      const heading = line.match(/^(#{1,3})\s+(.+)$/)
-      if (heading)
-        return '<h' + heading[1].length + '>' + escapeHTML(heading[2]) + '</h' + heading[1].length + '>'
-      const escaped = escapeHTML(line).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      if (/^\s*[-*] /.test(line)) return '<p class="bullet">' + escaped.replace(/^\s*[-*] /, '') + '</p>'
-      return line.trim() ? '<p>' + escaped + '</p>' : '<div class="gap"></div>'
-    })
-    .join('')
+  const markup = md
+    .render(text)
+    .replace(
+      /<li>(<p>)?\[([ xX])\]\s/g,
+      (_, p, check) => '<li class="check-item">' + (p || '') + (check === ' ' ? '☐ ' : '☑ '),
+    )
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
     <title>${escapeHTML(title)}</title><style>
@@ -101,9 +117,13 @@ function printHTML(title, text) {
       body{margin:0;color:#222b32;overflow-wrap:anywhere;font:10.5pt/1.72 -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif}
       h1,h2,h3{line-height:1.4;break-after:avoid;letter-spacing:-.035em;margin:1.1em 0 .45em}
       h1{font-size:21pt} h2{font-size:14pt;border-bottom:1px solid #d9e0df;padding-bottom:5pt}
-      h3{font-size:12pt} :first-child{margin-top:0} p{white-space:pre-wrap;margin:0 0 2pt;widows:2;orphans:2}
-      p.bullet{padding-left:13pt;position:relative}p.bullet:before{content:"•";position:absolute;left:1pt}
-      .gap{height:8pt}
+      h3{font-size:12pt} :first-child{margin-top:0} p{margin:0 0 5pt;widows:2;orphans:2}
+      ul,ol{padding-left:16pt;margin:4pt 0 8pt} li{margin:2pt 0} li.check-item{list-style:none;margin-left:-12pt}
+      hr{border:0;border-top:1px solid #d9e0df;margin:12pt 0} a{color:#12675b;text-underline-offset:2px}
+      pre,blockquote,code{background:#f3f5f6;border-radius:3pt} code{font-size:.9em;padding:1pt 2pt}
+      pre,blockquote{margin:8pt 0;padding:7pt 10pt}pre{white-space:pre-wrap;word-break:break-word}
+      blockquote{border-left:2pt solid #5e7d79}table{border-collapse:collapse;font-size:9.5pt}
+      th,td{border:1px solid #d9e0df;text-align:left;padding:4pt 6pt}th{background:#f3f5f6}tr{break-inside:avoid}
     </style></head><body>${/^#\s/.test(text.trimStart()) ? '' : '<h1>' + escapeHTML(title) + '</h1>'}${markup}</body></html>`
 }
 
@@ -170,36 +190,117 @@ async function storeImport(root, input) {
   const title = safeName(path.basename(input, ext))
   const suffix = /^\.[a-zA-Z\d]{1,12}$/.test(ext) ? ext : '.bin'
   const file = await writeVersion(root, title + suffix, (target) => fs.copyFile(input, target))
-  const text = await extractText(await resolveVersion(root, file)).catch(() => '')
-  const warning = !text.trim()
-    ? '파일을 보관했어요. 글을 읽을 수 없어 원본은 Finder에서 확인해 주세요.'
-    : text.length > maxText
-      ? '앞 25만 자를 가져왔어요. 전체 내용은 보관한 원본에서 볼 수 있어요.'
-      : undefined
-  return { file, title, text: text.slice(0, maxText), warning }
+  const absolute = await resolveVersion(root, file)
+  const digest = createHash('sha256')
+  for await (const chunk of createReadStream(absolute)) digest.update(chunk)
+  const text = await extractText(absolute).catch(() => '')
+  const warning =
+    !text.trim() && !imageFormats.has(ext.slice(1).toLowerCase())
+      ? '원본 파일을 보관했지만 본문을 읽지 못했어요. 스캔한 문서나 암호가 있는 파일인지 확인해 주세요.'
+      : text.length > maxText
+        ? '앞 25만 자를 가져왔어요. 전체 내용은 보관한 원본에서 볼 수 있어요.'
+        : undefined
+  return { file, title, text: text.slice(0, maxText), warning, sha256: digest.digest('hex') }
+}
+
+// Accept only a picker result or paths extracted by preload from native File objects.
+// Generic renderer IPC never accepts caller-provided local paths.
+async function importFiles(root, paths) {
+  if (!Array.isArray(paths) || !paths.length || paths.length > 20)
+    throw Error('한 번에 파일을 1개에서 20개까지 선택해 주세요.')
+  const files = [],
+    errors = []
+  for (const file of new Set(paths)) {
+    try {
+      if (typeof file !== 'string' || !path.isAbsolute(file))
+        throw Error('Finder에서 파일을 선택해 주세요.')
+      files.push(await storeImport(root, file))
+    } catch (error) {
+      const name = typeof file === 'string' && file ? path.basename(file) : '선택한 파일'
+      const reason = error.code ? '파일을 열 수 없어요. 위치와 읽기 권한을 확인해 주세요.' : error.message
+      errors.push(name + ' — ' + reason)
+    }
+  }
+  return { files, errors }
+}
+
+// Render only the visible page. The untrusted original never enters the web view.
+const thumbnail = `ObjC.import('PDFKit'); ObjC.import('AppKit');
+function run(argv) {
+  const pdf = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(argv[0]));
+  if (!pdf || pdf.isLocked) return '';
+  const pages=Number(pdf.pageCount), n=Number(argv[1]);
+  if(!pages || n>pages) return '';
+  const page=pdf.pageAtIndex(n-1);
+  const image=page.thumbnailOfSizeForBox($.NSMakeSize(1500,2122),1);
+  const rep=$.NSBitmapImageRep.imageRepWithData(image.TIFFRepresentation);
+  const data=rep.representationUsingTypeProperties(4,$.NSDictionary.dictionary);
+  return JSON.stringify({pages:pages, page:n, image:'data:image/png;base64,'+ObjC.unwrap(data.base64EncodedStringWithOptions(0))});
+}`
+async function previewPage(root, file, page = 1) {
+  const absolute = await resolveVersion(root, file)
+  if (!Number.isInteger(page) || page < 1 || page > 100000) throw Error('페이지 번호를 확인해 주세요.')
+  if (process.platform !== 'darwin' || path.extname(absolute).toLowerCase() !== '.pdf')
+    throw Error('Mac에서 PDF 파일을 선택해 주세요.')
+  try {
+    const { stdout } = await run(
+      '/usr/bin/osascript',
+      ['-l', 'JavaScript', '-e', thumbnail, '--', absolute, String(page)],
+      { ...runOptions, maxBuffer: 24 * 1024 * 1024 },
+    )
+    return JSON.parse(stdout)
+  } catch {
+    throw Error(
+      'PDF를 표시할 수 없어요. 암호가 걸려 있거나 페이지를 읽을 수 없으면 Finder에서 원본을 확인해 주세요.',
+    )
+  }
 }
 
 async function documentAction(action, payload, root, owner) {
   const { BrowserWindow, dialog, shell } = require('electron')
   const show = (method, options) => (owner ? dialog[method](owner, options) : dialog[method](options))
-  if (action === 'import') {
+  if (action === 'import' || action === 'import-many') {
+    const many = action === 'import-many'
     const { canceled, filePaths } = await show('showOpenDialog', {
       title: '문서함에 파일 가져오기',
       buttonLabel: '가져오기',
-      properties: ['openFile'],
+      message: many
+        ? '파일을 20개까지 선택할 수 있어요. 원본은 기존 폴더에 두고 문서함에 복사합니다.'
+        : '선택한 파일을 새 버전으로 가져옵니다.',
+      properties: many ? ['openFile', 'multiSelections'] : ['openFile'],
       filters: [
-        { name: '문서와 코드', extensions: ['pdf', ...plainText, ...richText] },
+        { name: '문서와 코드', extensions: ['pdf', ...plainText, ...richText, ...imageFormats] },
         { name: '모든 파일', extensions: ['*'] },
       ],
     })
-    return canceled || !filePaths[0] ? null : storeImport(root, filePaths[0])
+    return canceled || !filePaths[0]
+      ? null
+      : many
+        ? importFiles(root, filePaths)
+        : storeImport(root, filePaths[0])
+  }
+  if (action === 'preview-page') return previewPage(root, payload.file, payload.page)
+  if (action === 'preview-image') {
+    const file = await resolveVersion(root, payload.file)
+    if (!imageFormats.has(path.extname(file).slice(1).toLowerCase()))
+      throw Error('이미지 파일을 골라 주세요.')
+    const image = require('electron').nativeImage.createFromPath(file)
+    if (image.isEmpty()) throw Error('이미지를 표시할 수 없어요.')
+    const { width, height } = image.getSize()
+    const ratio = Math.min(1, 1800 / Math.max(width, height))
+    return {
+      pages: 1,
+      page: 1,
+      image: image.resize({ width: Math.max(1, Math.round(width * ratio)) }).toDataURL(),
+    }
   }
   if (action === 'reveal') {
     shell.showItemInFolder(await resolveVersion(root, payload?.file))
     return true
   }
+  const original = action === 'original' ? await resolveVersion(root, payload?.file) : null
   const title = safeName(payload?.title)
-  const text = payload?.text
+  const text = original ? '' : payload?.text
   if (typeof text !== 'string' || text.length > maxText)
     throw new Error('본문은 25만 자까지 저장할 수 있어요.')
   if (action === 'snapshot') {
@@ -208,14 +309,15 @@ async function documentAction(action, payload, root, owner) {
     )
     return { file }
   }
-  if (action !== 'pdf' && action !== 'markdown') throw new Error('지원하지 않는 문서 작업이에요.')
+  if (action !== 'pdf' && action !== 'markdown' && !original)
+    throw new Error('지원하지 않는 문서 작업이에요.')
   const pdf = action === 'pdf'
-  const ext = pdf ? 'pdf' : 'md'
+  const ext = original ? path.extname(original).slice(1) || 'bin' : pdf ? 'pdf' : 'md'
   const { canceled, filePath } = await show('showSaveDialog', {
-    title: pdf ? 'A4 PDF 저장' : 'Markdown 저장',
+    title: original ? '원본 파일 복사' : pdf ? 'A4 PDF 저장' : 'Markdown 저장',
     buttonLabel: '저장',
-    defaultPath: title + '.' + ext,
-    filters: [{ name: pdf ? 'PDF' : 'Markdown', extensions: [ext] }],
+    defaultPath: original ? path.basename(original) : title + '.' + ext,
+    filters: [{ name: original ? '원본 파일' : pdf ? 'PDF' : 'Markdown', extensions: [ext] }],
   })
   if (canceled || !filePath) return false
   // An export goes to a user-picked path, never back into immutable version files.
@@ -226,7 +328,10 @@ async function documentAction(action, payload, root, owner) {
   const data = pdf ? await renderPDF(BrowserWindow, title, text) : text
   const pending = path.join(dir, '.moa-export-' + randomUUID())
   try {
-    await fs.writeFile(pending, data, { flag: 'wx', mode: 0o600 })
+    if (original) {
+      await fs.copyFile(original, pending, fs.constants.COPYFILE_EXCL)
+      await fs.chmod(pending, 0o600)
+    } else await fs.writeFile(pending, data, { flag: 'wx', mode: 0o600 })
     await fs.rename(pending, filePath)
   } finally {
     await fs.unlink(pending).catch(() => {})
@@ -240,6 +345,8 @@ module.exports = {
   printHTML,
   renderPDF,
   storeImport,
+  importFiles,
+  previewPage,
   resolveVersion,
   writeVersion,
 }

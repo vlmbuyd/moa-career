@@ -23,6 +23,9 @@ const initial = () => ({
     routine('면접 질문 한 개에 답하기', '20:00'),
   ],
   settings: {
+    theme: 'dark',
+    scanInterval: 60,
+    watchCompanies: true,
     notify: true,
     login: false,
     auto: true,

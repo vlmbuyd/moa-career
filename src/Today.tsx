@@ -10,55 +10,54 @@ import {
   Plus,
   Search,
   Stars,
+  CalendarClock,
+  BriefcaseBusiness,
 } from 'lucide-react'
 import { Mark } from './Company'
-import { active, Empty, iso, nice, dday, sortJobs, Row, stages, type Tools } from './shared'
+import { active, Empty, iso, nice, dday, gap, sortJobs, Row, stages, type Tools } from './shared'
 
-function Landscape() {
+// Four ticks represent each of the last fourteen days.
+function DeadlineDial({ date }: { date?: string }) {
+  if (!date)
+    return (
+      <span className="countdown" aria-hidden="true">
+        <svg viewBox="0 0 144 144" fill="none">
+          <circle cx="72" cy="72" r="62" stroke="var(--dial-track)" strokeDasharray="1.5 5" />
+          <circle cx="72" cy="72" r="49" stroke="var(--dial-track)" strokeWidth="1" />
+          <path d="M98 46 80 80 64 64Z" fill="currentColor" />
+          <path d="M46 98 80 80 64 64Z" fill="var(--dial-track)" />
+          <circle cx="72" cy="72" r="4" fill="var(--focus-bg)" />
+        </svg>
+      </span>
+    )
+  const days = Math.max(0, gap(date))
+  const windowDays = 14
+  const lit = Math.min(days, windowDays)
   return (
-    <svg className="hills" viewBox="0 0 490 200" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
-      <defs>
-        <linearGradient id="moss" x1="0" x2="1" y1="0" y2="1">
-          <stop stopColor="#77b29d" />
-          <stop offset="1" stopColor="#509784" />
-        </linearGradient>
-        <linearGradient id="mint">
-          <stop stopColor="#c4e9cb" />
-          <stop offset="1" stopColor="#96d5af" />
-        </linearGradient>
-      </defs>
-      <circle cx="343" cy="102" r="67" fill="#f5df95" />
-      <path fill="#52947c" d="M90 200Q218 54 335 128Q406 179 490 79V200" />
-      <path fill="url(#mint)" d="M98 200Q173 143 246 145Q335 145 397 108Q452 72 490 91V200Z" />
-      <path fill="url(#moss)" d="M-5 200Q102 135 217 164Q311 186 400 151Q452 130 490 136V200Z" />
-      <path fill="#246754" d="M194 200Q260 182 333 182Q394 180 490 140V200" />
-      <path
-        fill="#fbefbe"
-        d="M365 129Q325 147 267 157Q235 162 275 171Q343 184 304 200H225Q310 184 240 172Q201 163 256 154Q324 145 365 129"
-      />
-      <g fill="#f7f7e9" opacity=".86">
-        <path d="M155 77q2-9 11-8 5-13 17-9 7 2 8 9 9-1 13 8z" />
-        <path d="M394 45q4-9 11-7 5-9 12-6 4 2 6 6 7-1 10 7z" />
-      </g>
-      <g stroke="#20594a" strokeWidth="2.4" strokeLinecap="round">
-        <path d="M346 137v-34" />
-        <path d="M363 130V89" />
-      </g>
-      <path fill="#f18453" d="M362 89l31 7-31 11z" />
-      <path fill="#214f44" d="M346 102l-9 24h18z" />
-      <g fill="#1e5748">
-        <path d="M425 155l12-47 12 47zM450 148l10-34 10 34zM130 173l9-31 9 31z" />
-      </g>
-      <path
-        d="M100 115C182 126 283 62 243 45S219 111 290 53"
-        stroke="#ecfaf4"
-        strokeWidth="1.4"
-        strokeDasharray="4 5"
-        fill="none"
-      />
-      <path d="M284 46l38-16-18 33-5-12z" fill="white" />
-      <path d="M299 51l23-21-28 19 1 10z" fill="#9fd7be" />
-    </svg>
+    <span
+      className={'countdown' + (days <= 1 ? ' last-call' : '')}
+      title={days ? '마감 14일 전부터 하루에 네 칸씩 줄어들어요.' : '오늘 마감해요.'}
+    >
+      <svg viewBox="0 0 144 144" aria-hidden="true" fill="none">
+        {Array.from({ length: windowDays * 4 }, (_, i) => (
+          <line
+            key={i}
+            x1="72"
+            x2="72"
+            y1="8"
+            y2={i % 4 === 0 ? 20 : 16}
+            strokeLinecap="round"
+            stroke={days === 0 || i < lit * 4 ? 'currentColor' : 'var(--dial-track)'}
+            strokeWidth={i % 4 === 0 ? 2.6 : 2}
+            transform={'rotate(' + (i * 360) / (windowDays * 4) + ' 72 72)'}
+          />
+        ))}
+      </svg>
+      <span className="dial-text">
+        <small>마감까지</small>
+        <strong className={days > 99 || !days ? 'long' : ''}>{dday(date)}</strong>
+      </span>
+    </span>
   )
 }
 export default function Today({ state: s, go, openJob, patch, toast }: Tools) {
@@ -114,30 +113,38 @@ export default function Today({ state: s, go, openJob, patch, toast }: Tools) {
       <div className="home-grid">
         <div className="stack">
           <button className="focus-banner" onClick={() => (focus ? openJob(focus.id) : go('discover'))}>
-            <Landscape />
             <div className="focus-content">
               <div className="focus-kicker">
                 {focus?.deadline ? (
                   <>
-                    <span>{dday(focus.deadline)}</span>
-                    {nice(focus.deadline)} {focus.time} 마감
+                    <CalendarClock size={15} />
+                    <time dateTime={focus.deadline + (focus.time ? 'T' + focus.time : '')}>
+                      {nice(focus.deadline)}
+                      {focus.time && ' ' + focus.time} 마감
+                    </time>
                   </>
-                ) : focus ? (
-                  '다음 지원을 준비해 보세요'
                 ) : (
-                  '오늘의 맞춤 공고'
+                  <>
+                    <BriefcaseBusiness size={15} />
+                    {focus ? '지원할 기업' : '맞춤 공고'}
+                  </>
                 )}
               </div>
-              <h2>
+              <div className="focus-org">
                 {focus && <Mark job={focus} />}
-                {focus?.company || '나와 맞는 팀을 찾아보세요'}
-              </h2>
-              <p>{focus?.role || '원하는 직무와 근무 조건으로 공고를 모아요.'}</p>
+                <div>
+                  <h2 title={focus?.company}>{focus?.company || '지원할 팀을 찾아보세요'}</h2>
+                  <p title={focus?.role}>
+                    {focus ? focus.role || '직무 미정' : '원하는 직무와 근무 조건으로 공고를 모아요.'}
+                  </p>
+                </div>
+              </div>
               <span className="banner-link">
                 {focus ? '공고 살펴보기' : '맞춤 공고 찾기'}
                 <ArrowRight size={15} />
               </span>
             </div>
+            <DeadlineDial date={focus?.deadline} />
           </button>
           <section className="panel block">
             <div className="between">
@@ -190,7 +197,12 @@ export default function Today({ state: s, go, openJob, patch, toast }: Tools) {
               <div>
                 <b>{completed}</b> / {routines.length}개 완료
               </div>
-              <div className="progressbar">
+              <div
+                className="progressbar"
+                role="progressbar"
+                aria-label="오늘의 루틴 달성률"
+                aria-valuenow={Math.round(progress * 100)}
+              >
                 <div style={{ width: progress * 100 + '%' }} />
               </div>
             </div>
@@ -200,6 +212,7 @@ export default function Today({ state: s, go, openJob, patch, toast }: Tools) {
                 <button
                   className={'task ' + (done ? 'checked' : '')}
                   key={r.id}
+                  aria-pressed={done}
                   onClick={() => {
                     patch({
                       routines: s.routines.map((x) =>

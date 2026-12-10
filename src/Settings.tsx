@@ -1,6 +1,8 @@
+import { companyKey } from './Company'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Archive,
+  Moon,
   ArrowRight,
   Bell,
   CalendarDays,
@@ -163,7 +165,17 @@ function PreferenceText({
 }
 
 const providers: Record<string, string> = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby' }
-function Sources({ prefs, save, toast }: { prefs: Preferences; save: Save; toast: Tools['toast'] }) {
+function Sources({
+  prefs,
+  save,
+  toast,
+  hasWatchedCompanies,
+}: {
+  prefs: Preferences
+  save: Save
+  toast: Tools['toast']
+  hasWatchedCompanies: boolean
+}) {
   const feeds = prefs.feeds
     .split('\n')
     .map((line) => line.trim())
@@ -236,10 +248,16 @@ function Sources({ prefs, save, toast }: { prefs: Preferences; save: Save; toast
                   className="btn ms-danger"
                   onClick={() => {
                     const next = feeds.filter((_, n) => n !== i)
-                    save(next.length ? { feeds: next.join('\n') } : { feeds: '', auto: false })
+                    save(
+                      next.length || hasWatchedCompanies
+                        ? { feeds: next.join('\n') }
+                        : { feeds: '', auto: false },
+                    )
                     remove(null)
                     toast(
-                      next.length ? '목록에서 제외했어요.' : '마지막 목록을 제외하고 자동 검색을 껐어요.',
+                      next.length || hasWatchedCompanies
+                        ? '목록에서 제외했어요.'
+                        : '마지막 목록을 제외하고 자동 검색을 껐어요.',
                     )
                   }}
                 >
@@ -327,6 +345,41 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
   const [latest, setLatest] = useState<Update | undefined>(update)
   const [daru, setDaru] = useState<boolean>()
   const [models, setModels] = useState<{ codex: boolean; claude: boolean }>()
+  const [watchForm, setWatchForm] = useState(false)
+  const [watchName, setWatchName] = useState('')
+  const [watchURL, setWatchURL] = useState('')
+  const watched = new Map(
+    state.jobs.filter((j) => !j.archived).map((j) => [companyKey(j.company), j.company]),
+  )
+  for (const [key, value] of Object.entries(state.companies || {}))
+    if (value.careers) watched.set(key, value.name || watched.get(key) || key.replace(/^org:/, ''))
+  function saveWatch(e: React.FormEvent) {
+    e.preventDefault()
+    try {
+      const url = new URL(watchURL.trim())
+      if (
+        url.protocol !== 'https:' ||
+        url.username ||
+        url.password ||
+        !url.hostname.includes('.') ||
+        !watchName.trim()
+      )
+        throw Error()
+      const key = companyKey(watchName)
+      patch({
+        companies: {
+          ...state.companies,
+          [key]: { ...state.companies?.[key], name: watchName.trim(), careers: url.href },
+        },
+      })
+      setWatchForm(false)
+      setWatchName('')
+      setWatchURL('')
+      toast('관심 기업을 등록했어요. 다음 확인부터 채용 페이지를 함께 읽어요.')
+    } catch {
+      toast('기업명과 공개된 https:// 채용 페이지 주소를 입력해 주세요.')
+    }
+  }
   const prefs = state.settings
   const current = useRef(prefs)
   current.current = prefs
@@ -403,7 +456,11 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
       await window.moa.daru('list', { from: date, to: date })
       toast('다루에서 취업 일정을 읽을 수 있어요.')
     })
-  const showSource = !!prefs.feeds.trim() && prefs.include.split(',').some((word) => word.trim())
+  const hasWatchedCompanies =
+    prefs.watchCompanies !== false &&
+    (state.jobs.some((j) => !j.archived && j.company) || Object.values(state.companies || {}).some(Boolean))
+  const showSource =
+    (!!prefs.feeds.trim() || hasWatchedCompanies) && prefs.include.split(',').some((word) => word.trim())
   return (
     <div className="moa-settings">
       <header className="page-head">
@@ -423,6 +480,24 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
       </nav>
       {tab === 'general' && (
         <>
+          <Section icon={Moon} title="화면">
+            <Row
+              name="테마"
+              action={
+                <select
+                  aria-label="테마"
+                  value={prefs.theme || 'dark'}
+                  onChange={(e) => save({ theme: e.target.value as Preferences['theme'] })}
+                >
+                  <option value="dark">다크</option>
+                  <option value="light">라이트</option>
+                  <option value="system">시스템 설정</option>
+                </select>
+              }
+            >
+              기본 테마는 다크예요. 원하는 밝기로 바꿔 사용할 수 있어요.
+            </Row>
+          </Section>
           <Section
             icon={Bell}
             title="알림과 시작"
@@ -534,22 +609,24 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
             }
           >
             <Row
-              name="매일 새 공고 찾기"
+              name="새 공고 주기적으로 확인"
               action={
                 <div className="actions">
                   {prefs.auto && (
-                    <input
-                      type="time"
-                      className="ms-time"
-                      aria-label="자동 검색 시각"
-                      value={prefs.scanTime}
-                      onChange={(e) => {
-                        if (e.target.value) save({ scanTime: e.target.value })
-                      }}
-                    />
+                    <select
+                      aria-label="공고 확인 간격"
+                      value={prefs.scanInterval || 60}
+                      onChange={(e) => save({ scanInterval: Number(e.target.value) })}
+                    >
+                      <option value={15}>15분마다</option>
+                      <option value={30}>30분마다</option>
+                      <option value={60}>1시간마다</option>
+                      <option value={180}>3시간마다</option>
+                      <option value={360}>6시간마다</option>
+                    </select>
                   )}
                   <Toggle
-                    label="매일 새 공고 찾기"
+                    label="새 공고 주기적으로 확인"
                     checked={prefs.auto}
                     set={(auto) =>
                       auto && !showSource
@@ -560,7 +637,21 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 </div>
               }
             >
-              지정한 시각에 Mac이 잠들어 있으면 깨어난 뒤 확인해요. 오늘 이미 검색했다면 건너뛰어요.
+              앱 실행 시와 선택한 간격마다 확인해요. Mac이 잠들어 있으면 깨어난 뒤 밀린 확인을 진행해요. 새
+              공고는 맞춤 공고와 알림으로 알려 드려요.
+            </Row>
+            <Row
+              name="등록한 회사도 계속 확인"
+              action={
+                <Toggle
+                  label="등록한 회사의 채용 페이지 확인"
+                  checked={prefs.watchCompanies !== false}
+                  set={(watchCompanies) => save({ watchCompanies })}
+                />
+              }
+            >
+              지원 관리에 등록한 회사의 채용 페이지도 함께 확인해요. 회사 링크는 공고 수정에서 바꿀 수
+              있어요.
             </Row>
             {state.scan && (
               <p className="ms-note">
@@ -603,7 +694,65 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
               />
             </div>
           </Section>
-          <Sources prefs={prefs} save={save} toast={toast} />
+          <Section
+            icon={Search}
+            title={'계속 확인할 회사 ' + watched.size + '곳'}
+            action={
+              <button className="btn" onClick={() => setWatchForm(!watchForm)}>
+                <Plus size={15} />
+                회사 추가
+              </button>
+            }
+          >
+            <p className="ms-note">
+              지원 관리의 회사와 아래에서 추가한 회사의 신규 공고를 함께 찾아요. 채용 페이지 주소만 있으면
+              등록할 수 있어요.
+            </p>
+            {watchForm && (
+              <form className="watch-form" onSubmit={saveWatch}>
+                <label className="field">
+                  기업명
+                  <input
+                    required
+                    value={watchName}
+                    onChange={(e) => setWatchName(e.target.value)}
+                    placeholder="회사 이름"
+                  />
+                </label>
+                <label className="field">
+                  채용 페이지
+                  <input
+                    required
+                    type="url"
+                    value={watchURL}
+                    onChange={(e) => setWatchURL(e.target.value)}
+                    placeholder="https://"
+                  />
+                </label>
+                <button className="btn primary">등록</button>
+              </form>
+            )}
+            <div className="watch-companies">
+              {[...watched].map(([key, name]) => (
+                <button
+                  className="btn"
+                  key={key}
+                  onClick={() => {
+                    setWatchName(name)
+                    setWatchURL(state.companies?.[key]?.careers || '')
+                    setWatchForm(true)
+                  }}
+                >
+                  {name}
+                  <Pencil size={12} />
+                </button>
+              ))}
+            </div>
+          </Section>
+          <details className="advanced-sources">
+            <summary>외부 채용 서비스 설정</summary>
+            <Sources prefs={prefs} save={save} toast={toast} hasWatchedCompanies={hasWatchedCompanies} />
+          </details>
         </>
       )}
       {tab === 'connect' && (

@@ -1,5 +1,4 @@
 .mdoc {
-  --doc-light: var(--soft);
   min-width: 0;
   color: var(--ink);
 }
@@ -130,18 +129,6 @@
   color: var(--accent);
   background: var(--soft);
   border-radius: 9px;
-}
-.mdoc-templates button:nth-child(2) .mdoc-symbol {
-  color: #a36833;
-  background: #fff1dc;
-}
-.mdoc-templates button:nth-child(3) .mdoc-symbol {
-  color: #546caa;
-  background: #edf2ff;
-}
-.mdoc-templates button:nth-child(4) .mdoc-symbol {
-  color: #8367ac;
-  background: #f6eeff;
 }
 .mdoc .mdoc-resume {
   width: 100%;
@@ -385,38 +372,6 @@
 }
 .mdoc .mdoc-confirm,
 .mdoc .mdoc-old,
-.mdoc .mdoc-warning {
-  background: var(--soft);
-  color: var(--accent);
-  font-size: 12.5px;
-  line-height: 1.6;
-  padding: 13px 16px;
-  gap: 8px;
-  border-radius: 10px;
-  margin: 0 0 15px;
-}
-.mdoc .mdoc-confirm > div {
-  flex: 1;
-  min-width: 0;
-}
-.mdoc .mdoc-confirm select {
-  display: block;
-  margin-top: 7px;
-  width: min(100%, 340px);
-}
-.mdoc .mdoc-old {
-  margin-top: 12px;
-  overflow-wrap: anywhere;
-}
-.mdoc .mdoc-old button:first-of-type {
-  margin-left: auto;
-  text-decoration: underline;
-  white-space: nowrap;
-}
-.mdoc .mdoc-warning {
-  color: #854d14;
-  background: #fff1d5;
-}
 .mdoc .mdoc-changes {
   min-height: 300px;
   max-height: 55vh;
@@ -430,14 +385,6 @@
   display: flex;
   gap: 10px;
   padding: 3px 8px;
-}
-.mdoc .mdoc-changes [data-op='-'] {
-  color: #95393e;
-  background: #fff0f0;
-}
-.mdoc .mdoc-changes [data-op='+'] {
-  color: #19654a;
-  background: #e6f7ef;
 }
 @media (max-width: 1160px) {
   .mdoc .mdoc-templates {
@@ -469,5 +416,233 @@
   }
   .mdoc .mdoc-tabs {
     gap: 13px;
+  }
+}
+
+.mdoc .mdoc-drop {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 13px 18px;
+  border-radius: 12px;
+  margin: 0 0 14px;
+  border: 1px dashed color-mix(in srgb, var(--muted) 48%, var(--line));
+  background: color-mix(in srgb, var(--accent) 4%, var(--card));
+  text-align: left;
+  color: var(--accent);
+}
+.mdoc .mdoc-drop b {
+  display: block;
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+.mdoc .mdoc-drop .mdoc-pick {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mdoc .mdoc-drop:hover,
+.mdoc.dragging .mdoc-drop {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+.mdoc.dragging {
+  outline: 2px dashed var(--accent);
+  outline-offset: 8px;
+  border-radius: 10px;
+}
+.mdoc .mdoc-report {
+  overflow-wrap: anywhere;
+  max-height: 156px;
+  overflow: auto;
+}
+.mdoc .mdoc-report .icon-btn {
+  float: right;
+}
+.mdoc .mdoc-report p {
+  margin: 3px 0;
+}
+.mdoc .mdoc-switch,
+.mdoc .mdoc-format,
+.mdoc .mdoc-preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.mdoc .mdoc-switch {
+  margin: 13px 0 14px;
+}
+.mdoc .mdoc-switch button,
+.mdoc .mdoc-format button,
+.mdoc .mdoc-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 520;
+  background: transparent;
+  border: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mdoc .mdoc-switch button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--soft);
+  font-weight: 650;
+}
+.mdoc .mdoc-format button {
+  padding: 5px 7px;
+}
+.mdoc .mdoc-format button:hover,
+.mdoc .mdoc-switch button[aria-pressed='false']:hover,
+.mdoc .mdoc-reset:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+.mdoc .mdoc-format {
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 8px;
+  margin-bottom: 2px;
+}
+.mdoc .mdoc-original {
+  overflow: hidden;
+  background: var(--bg);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.mdoc .mdoc-preview-controls {
+  padding: 6px 10px;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mdoc .mdoc-preview-controls .grow {
+  flex: 1;
+}
+.mdoc .mdoc-image {
+  height: clamp(340px, calc(100vh - 372px), 1080px);
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.mdoc .mdoc-image img {
+  display: block;
+  max-width: none;
+  height: auto;
+  margin-inline: auto;
+  box-shadow: 0 1px 8px #0002;
+}
+.mdoc .mdoc-image p,
+.mdoc .mdoc-no-text,
+.mdoc .mdoc-explain {
+  display: block;
+  font-size: 12.5px;
+  padding: 8px 0;
+  line-height: 1.65;
+}
+.mdoc .mdoc-explain {
+  color: var(--muted);
+  padding: 0 0 14px;
+}
+.mdoc .mdoc-no-text {
+  min-height: 270px;
+}
+.mdoc .mdoc-workspace {
+  min-width: 0;
+}
+.mdoc .mdoc-workspace.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+}
+.mdoc .mdoc-workspace .mdoc-render {
+  font-size: 14.5px;
+  line-height: 1.8;
+  min-height: 330px;
+  padding: 12px 2px 26px;
+}
+.mdoc .mdoc-workspace.split .mdoc-render {
+  font-size: 14px;
+  border-left: 1px solid var(--line);
+  padding: 8px 0 22px 20px;
+  max-height: max(370px, calc(100vh - 394px));
+  overflow: auto;
+}
+.mdoc .mdoc-workspace .mdoc-body {
+  height: calc(100vh - 446px);
+  padding-top: 10px;
+  resize: vertical;
+}
+.mdoc .mdoc-workspace.split .mdoc-body {
+  font-size: 13.5px;
+}
+.mdoc .mdoc-title:focus-visible,
+.mdoc .mdoc-body:focus-visible {
+  outline: 0;
+  box-shadow: none;
+}
+.mdoc .mdoc-title:focus {
+  border-color: var(--accent);
+}
+.mdoc .mdoc-side .mdoc-filename {
+  padding: 3px 4px 6px;
+  white-space: normal;
+  word-break: break-all;
+}
+.mdoc .mdoc-templates button:nth-child(n) .mdoc-symbol {
+  background: var(--soft);
+  color: var(--accent);
+}
+.mdoc .mdoc-templates button:nth-child(2) .mdoc-symbol {
+  background: color-mix(in srgb, #cb8c35 15%, transparent);
+  color: color-mix(in srgb, #cb8c35 82%, var(--ink));
+}
+.mdoc .mdoc-templates button:nth-child(3) .mdoc-symbol {
+  background: color-mix(in srgb, #6988d5 15%, transparent);
+  color: color-mix(in srgb, #6988d5 82%, var(--ink));
+}
+.mdoc .mdoc-templates button:nth-child(4) .mdoc-symbol {
+  background: color-mix(in srgb, #9e77cb 15%, transparent);
+  color: color-mix(in srgb, #9e77cb 82%, var(--ink));
+}
+.mdoc .mdoc-warning {
+  color: color-mix(in srgb, #b17831 67%, var(--ink));
+  background: color-mix(in srgb, #dd9a4c 12%, var(--card));
+}
+.mdoc .mdoc-changes [data-op='-'] {
+  color: color-mix(in srgb, #cc535e 68%, var(--ink));
+  background: color-mix(in srgb, #cc535e 10%, var(--card));
+}
+.mdoc .mdoc-changes [data-op='+'] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.mdoc .mdoc-state {
+  white-space: nowrap;
+}
+@media (max-width: 1080px) {
+  .mdoc .mdoc-workspace.split {
+    gap: 12px;
+  }
+  .mdoc .mdoc-workspace.split .mdoc-render {
+    padding-left: 12px;
+  }
+  .mdoc .mdoc-switch button {
+    padding: 6px 7px;
+  }
+  .mdoc .mdoc-drop {
+    padding: 11px 13px;
   }
 }

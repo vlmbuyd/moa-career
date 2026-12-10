@@ -1,3 +1,4 @@
+import Markdown from './Markdown'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -761,7 +762,7 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
                   <div className="co-response">
                     <Sparkles size={17} />
                     <div>
-                      {m.a}
+                      <Markdown text={m.a} />
                       {saveAnswer && (
                         <div style={{ marginTop: 12 }}>
                           <button
@@ -1002,7 +1003,7 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
             </details>
             {alert}
             {status}
-            {current.review && <div className="co-feedback">{current.review}</div>}
+            {current.review && <Markdown className="co-feedback" text={current.review} />}
           </>
         )}
         <div className="co-divider" />

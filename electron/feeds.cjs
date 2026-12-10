@@ -29,9 +29,19 @@ const words = (s = '') =>
     .map((x) => x.trim())
     .filter(Boolean)
 const matching = (s, list) => words(list).filter((w) => s.toLowerCase().includes(w.toLowerCase()))
+const frontend = /\bfront[\s-]?end\b|프론트\s*엔드|\bFE\b/i
+function roleMatches(role, settings) {
+  const title = role.normalize('NFKC')
+  const synonyms =
+    frontend.test(title) &&
+    words(settings.include).some((w) => /^(?:front[ -]?end|프론트\s*엔드|FE)$/i.test(w))
+  return (
+    !!(synonyms || matching(title, settings.include).length) && !matching(title, settings.exclude).length
+  )
+}
 function evaluate(role, description, settings) {
   const all = (role + '\n' + description).normalize('NFKC')
-  if (!matching(role, settings.include).length || matching(role, settings.exclude).length) return null
+  if (!roleMatches(role, settings)) return null
   if (
     /\b(?:staff|senior|sr\.?|lead|principal|manager|infra|devops|security|data|embedded|ML|QA|SRE|server|director|head|backend|iOS|android)\b|시니어|리드(?:급|[ /]|$)|경력직 전용|서버|보안|데이터 엔지니어|팀장|백엔드/i.test(
       role,
@@ -51,7 +61,7 @@ function evaluate(role, description, settings) {
     )
   )
     return null
-  const web = /\bReact\b(?![\s.-]*Native)(?!ive)|\bNext\.?js\b/i.test(all)
+  const web = /\bReact(?:\.?js)?\b(?![\s.-]*Native)|\bNext[ .-]?js\b/i.test(all)
   const one =
     /(?:^|[^\d])1\s*년\s*(?:이상|차 이상|부터|\+)|\b1\+?\s*(?:year|yr)s?\s+(?:of |experience)|\b1\+\s*years?\b/i.test(
       all,
@@ -62,7 +72,20 @@ function evaluate(role, description, settings) {
     )
   const internship =
     /인턴|\bintern(?:ship)?\b/i.test(role) ||
-    /(?:채용\s*연계형|전환형|체험형)\s*인턴|고용\s*형태.{0,12}인턴/.test(description)
+    /(?:채용\s*연계형|전환형|체험형)\s*인턴|(?:고용|근무|채용)\s*형태.{0,12}(?:인턴|intern)|인턴(?:십)?\s*(?:포지션|모집|채용)|\b(?:internship|intern)\s*(?:position|role)\b/i.test(
+      description,
+    )
+  if (
+    !web &&
+    internship &&
+    frontend.test(role) &&
+    !/react[ .-]*native|\b(?:flutter|angular|vue)\b/i.test(all)
+  )
+    return {
+      priority: '조건 확인',
+      reasons: matching(all, settings.prefer),
+      note: '프론트엔드 인턴 공고예요. React나 Next.js를 쓰는지 확인해 주세요.',
+    }
   if (!web || !(entry || internship || one)) return null
   const reasons = matching(all, settings.prefer)
   const strong = reasons.some((s) => /리뷰|멘토|스쿼드|피드백|지표|A\/B|사일로|자율/i.test(s))
@@ -72,17 +95,22 @@ function evaluate(role, description, settings) {
 function key(value) {
   try {
     const u = new URL(value)
-    const id =
+    const greenhouse =
       u.searchParams.get('gh_jid') ||
-      u.searchParams.get('job_id') ||
-      u.pathname.match(/[a-f0-9]{8}-[a-f0-9-]{27}/i)?.[0]
+      (/^(?:about|careers)\.daangn\.com$/.test(u.hostname) &&
+        u.pathname.match(/^\/jobs\/(?:role\/)?(\d+)/)?.[1]) ||
+      (/^(?:job-)?boards\.greenhouse\.io$/.test(u.hostname) && u.pathname.match(/\/jobs\/(\d+)/)?.[1])
+    if (greenhouse) return 'greenhouse:' + greenhouse
+    const posting = u.searchParams.get('sub_position_id') || u.searchParams.get('job_id')
+    if (posting) return u.hostname + ':job:' + posting
+    const id = u.pathname.match(/[a-f0-9]{8}-[a-f0-9-]{27}/i)?.[0]
     return (
       id ||
       u.hostname +
         u.pathname.replace(/\/(apply\/?)?$/, '') +
         '?' +
         [...u.searchParams]
-          .filter(([k]) => !/^utm_|ref$/.test(k))
+          .filter(([k]) => !/^(?:utm_.*|gh_src|ref|referrer|fbclid|gclid)$/i.test(k))
           .sort()
           .join('&')
     )
@@ -90,10 +118,65 @@ function key(value) {
     return value
   }
 }
+
+// Only use a month/day when the employer has explicitly identified the application deadline.
+// An API update close to the deadline supplies a year including a possible December–January change.
+function closingDate(notes, updatedAt) {
+  const anchor = Date.parse(updatedAt)
+  const match = notes.match(
+    /(?:서류|접수|지원|마감)[^\n]{0,28}?(?:(20\d\d)년\s*)?(\d{1,2})월\s*(\d{1,2})일\s*(?:\(?([월화수목금토일])(?:요일)?\)?\s*)?(?:(오전|오후)\s*)?(?:(\d{1,2})(?:시\s*|:)(\d{2})분?)?[^\n]{0,18}?(?:마감|까지)/,
+  )
+  if (!match || (!match[1] && !Number.isFinite(anchor))) return {}
+  const [, year, month, day, weekday, ap, h, m] = match
+  const kst = new Date(anchor + 9 * 3600000)
+  const yyyy = Number(year) || kst.getUTCFullYear() + Number(kst.getUTCMonth() >= 10 && +month <= 2)
+  const pad = (n) => String(n).padStart(2, '0')
+  const date = yyyy + '-' + pad(month) + '-' + pad(day)
+  const stamp = Date.parse(date + 'T00:00:00Z')
+  if (!year && (stamp < +kst - 86400000 || stamp > +kst + 180 * 86400000)) return {}
+  if (weekday && '일월화수목금토'[new Date(stamp).getUTCDay()] !== weekday) return {}
+  const hour = ap ? (Number(h) % 12) + (ap === '오후' ? 12 : 0) : Number(h)
+  if (h && (hour > 23 || Number(m) > 59)) return {}
+  return validity(date + (h ? 'T' + pad(hour) + ':' + m : ''))
+}
+function jobData(j, provider, slug, company) {
+  const role = plain(j.title || j.text || '')
+  const daangn = provider === 'greenhouse' && slug === 'daangn'
+  const url =
+    daangn && /^\d+$/.test(j.id)
+      ? 'https://careers.daangn.com/jobs/role/' + j.id + '/'
+      : j.absolute_url || j.hostedUrl || j.jobUrl
+  const fields = []
+  for (const m of Array.isArray(j.metadata) ? j.metadata : []) {
+    if (typeof m?.value !== 'string') continue
+    if (/^(?:Employment Type|고용 형태|채용 형태)$/i.test(m.name)) fields.push('고용 형태 ' + m.value)
+    if (/^(?:Prior Experience|Experience Level|경력|경력 구분)$/i.test(m.name))
+      fields.push('경력 ' + m.value)
+  }
+  const employment = j.employmentType || j.categories?.commitment
+  if (typeof employment === 'string') fields.push('고용 형태 ' + employment)
+  const body = [
+    plain(j.content || j.descriptionPlain || j.descriptionHtml || j.description || ''),
+    ...(j.lists || []).map((x) => plain(x.text) + '\n' + plain(x.content)),
+    plain(j.additionalPlain || j.additional || ''),
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const notes = [...fields, body].filter(Boolean).join('\n')
+  const deadline = validity(j.application_deadline || j.validThrough)
+  return {
+    role,
+    url,
+    company,
+    notes,
+    ...(!body.trim() ? { missingBody: true } : {}),
+    source: provider,
+    ...(deadline.deadline ? deadline : closingDate(notes, j.updated_at || j.publishedAt)),
+  }
+}
 async function feed(line, request = fetch) {
-  const [provider, slug, company] = line.split(':').map((x) => x.trim())
-  if (!company || !/^[-a-z0-9_]+$/i.test(slug) || !['greenhouse', 'lever', 'ashby'].includes(provider))
-    throw Error('목록 형식 오류')
+  const { provider, slug, company, error } = require('./career-pages.cjs').boardSpec(line)
+  if (error) throw Error(error)
   const uri = {
     greenhouse: 'https://boards-api.greenhouse.io/v1/boards/' + slug + '/jobs?content=true',
     lever: 'https://api.lever.co/v0/postings/' + slug + '?mode=json',
@@ -104,71 +187,120 @@ async function feed(line, request = fetch) {
   const data = await boundedJSON(res),
     rows = Array.isArray(data) ? data : data.jobs
   if (!Array.isArray(rows)) throw Error('목록 형식 변경')
-  return rows
-    .map((j) => ({
-      role: j.title || j.text || '',
-      url: j.absolute_url || j.hostedUrl || j.jobUrl,
-      company,
-      notes:
-        plain(j.content || j.descriptionPlain || j.descriptionHtml || j.description || '') +
-        '\n' +
-        (j.lists || []).map((x) => plain(x.text) + '\n' + plain(x.content)).join('\n'),
-      source: provider,
-    }))
-    .filter((j) => /^https:\/\//i.test(j.url))
+  const jobs = rows
+    .filter((j) => j && j.isListed !== false)
+    .map((j) => jobData(j, provider, slug, company))
+    .filter((j) => {
+      try {
+        return !!j.role && !!checkURL(j.url)
+      } catch {
+        return false
+      }
+    })
+  if (rows.length && !jobs.length) throw Error('목록 형식 변경')
+  return jobs
 }
-async function scan(s, request = fetch) {
-  const sources = s.settings.feeds
-    .split(/\n/)
-    .map((x) => x.trim())
-    .filter(Boolean)
-    .slice(0, 25)
-  if (!sources.length) throw Error('설정에서 채용 목록을 추가해 주세요.')
-  const result = await Promise.allSettled(sources.map((x) => feed(x, request)))
-  const failed = [],
-    seen = new Set([...s.jobs.map((j) => key(j.url)), ...s.dismissed.map(key)])
-  const found = []
-  let total = 0
-  result.forEach((res, i) => {
-    if (res.status === 'rejected') {
-      failed.push(sources[i].split(':').at(-1))
-      return
+function scanSources(s, directory) {
+  return require('./career-pages.cjs').scanSources(s, directory)
+}
+function failure(error) {
+  const status = /^(?:HTTP )?(\d{3})$/.exec(error?.message)?.[1]
+  if (status) return '채용 사이트가 요청을 처리하지 못했어요. HTTP ' + status
+  if (/Timeout|Abort/.test(error?.name)) return '채용 페이지 응답 시간이 초과됐어요.'
+  if (error instanceof SyntaxError || error?.message === '목록 형식 변경')
+    return '공고 목록 형식이 바뀌었어요.'
+  if (error?.message?.startsWith('공개된 공고 목록')) return error.message
+  return '채용 페이지에 연결하지 못했어요. 잠시 후 다시 확인해 주세요.'
+}
+async function scan(s, request, directory = []) {
+  const { readCareers } = require('./career-pages.cjs')
+  const sources = scanSources(s, directory)
+  if (!sources.length) throw Error('채용 목록이나 관심 기업의 채용 페이지를 등록해 주세요.')
+  const results = [],
+    cache = new Map()
+  let cursor = 0
+  async function worker() {
+    while (cursor < sources.length) {
+      const i = cursor++,
+        source = sources[i]
+      try {
+        if (source.error) results[i] = { rows: [], error: source.error }
+        else if (source.slug) {
+          const rows = await feed([source.provider, source.slug, source.company].join(':'), request)
+          const missing = rows.filter((j) => j.missingBody && roleMatches(j.role, s.settings)).length
+          results[i] = {
+            rows: rows.filter((j) => !j.missingBody),
+            total: rows.length,
+            error: missing ? '공고 ' + missing + '건의 상세 내용을 읽지 못했어요.' : '',
+          }
+        } else results[i] = await readCareers(source, s.settings, request, cache)
+      } catch (error) {
+        results[i] = { rows: [], error: failure(error) }
+        if (source.provider === 'greenhouse' && source.slug === 'daangn')
+          try {
+            results[i] = await readCareers({ ...source, provider: 'web' }, s.settings, request, cache)
+          } catch {}
+      }
     }
-    total += res.value.length
-    for (const job of res.value) {
+  }
+  await Promise.all(Array.from({ length: Math.min(sources.length, 4) }, worker))
+  const previous = new Map((s.scan?.found || []).map((j) => [key(j.url), j]))
+  const seen = new Set([...(s.jobs || []).map((j) => key(j.url)), ...(s.dismissed || []).map(key)])
+  const found = []
+  const at = new Date().toISOString()
+  const nowKST = new Date(Date.parse(at) + 9 * 3600000).toISOString().slice(0, 16)
+  const status = sources.map(({ company, url, provider }, i) => {
+    const { rows, total = rows.length, error } = results[i]
+    let matched = 0
+    for (const job of rows) {
+      if (job.deadline && job.deadline + 'T' + (job.time || '23:59') < nowKST) continue
       const score = evaluate(job.role, job.notes, s.settings)
-      if (
-        !score ||
-        seen.has(key(job.url)) ||
-        s.jobs.some((j) => j.company === job.company && j.role === job.role)
-      )
-        continue
-      seen.add(key(job.url))
+      if (!score) continue
+      matched++
+      const id = key(job.url)
+      if (seen.has(id)) continue
+      seen.add(id)
       found.push({
         ...job,
-        id: randomUUID(),
-        deadline: '',
+        id: previous.get(id)?.id || randomUUID(),
+        sourceUrl: url,
+        deadline: job.deadline || '',
         stage: '관심 기업',
         status: '재확인',
         priority: score.priority,
-        notes:
-          (score.reasons.length ? '공고에 나온 표현  ' + score.reasons.join(', ') + '\n\n' : '') +
-          job.notes.trim().slice(0, 24000),
+        notes: [
+          score.note,
+          score.reasons.length ? '공고에 나온 표현  ' + score.reasons.join(', ') : '',
+          job.notes.trim(),
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+          .slice(0, 24000),
       })
     }
+    return { company, url, provider, ok: !error, total, matched, ...(error ? { error } : {}) }
   })
-  for (const prev of s.scan?.found || [])
-    if (failed.includes(prev.company) && !seen.has(key(prev.url))) found.push(prev)
+  const failed = status.filter((x) => !x.ok)
+  for (const [id, prev] of previous)
+    if (
+      !seen.has(id) &&
+      failed.some((x) => (prev.sourceUrl ? x.url === prev.sourceUrl : x.company === prev.company))
+    )
+      found.push(prev)
+  const total = status.reduce((sum, item) => sum + item.total, 0)
+  const checked = sources.length - failed.length
   return {
-    at: new Date().toISOString(),
+    at,
+    sources: status,
+    checked,
+    failed: failed.length,
+    found,
     message:
-      sources.length -
-      failed.length +
-      '곳의 공고 ' +
+      checked +
+      '곳에서 공고 ' +
       total +
       '건을 확인했어요.' +
-      (failed.length ? ' 확인 실패  ' + failed.join(', ') : ''),
-    found,
+      (failed.length ? ' 확인 실패 ' + failed.length + '곳은 아래에서 확인해 주세요.' : ''),
   }
 }
 
@@ -347,7 +479,9 @@ async function fetchPosting(raw) {
   const gh =
     url.hostname.match(/^(?:boards|job-boards)\.greenhouse\.io$/) &&
     url.pathname.match(/^\/([a-z0-9_-]+)\/jobs\/(\d+)\/?$/i)
-  const daangn = url.hostname === 'about.daangn.com' && url.searchParams.get('gh_jid')
+  const daangn =
+    /^(?:about|careers)\.daangn\.com$/.test(url.hostname) &&
+    (url.searchParams.get('gh_jid') || url.pathname.match(/^\/jobs\/(?:role\/)?(\d+)/)?.[1])
   const lever =
     url.hostname === 'jobs.lever.co' &&
     url.pathname.match(/^\/([a-z0-9_-]+)\/([a-f0-9-]{36})(?:\/apply)?\/?$/i)
@@ -360,10 +494,18 @@ async function fetchPosting(raw) {
           (gh ? gh[2] : daangn),
       ),
     )
+    const job = jobData(
+      data,
+      'greenhouse',
+      daangn ? 'daangn' : gh[1],
+      daangn ? '당근' : plain(data.company_name),
+    )
     result = {
-      role: plain(data.title),
-      company: daangn ? '당근' : plain(data.company_name),
-      notes: plain(data.content).slice(0, 24000),
+      role: job.role,
+      company: job.company,
+      notes: job.notes.slice(0, 24000),
+      deadline: job.deadline,
+      time: job.time,
     }
   } else if (lever) {
     const data = JSON.parse(
@@ -382,12 +524,15 @@ async function fetchPosting(raw) {
         .trim()
         .slice(0, 24000),
     }
-  } else result = parsePosting(await readPage(url.href))
+  } else result = require('./career-pages.cjs').detail(await readPage(url.href))
   if (!result.notes && !result.role)
     throw Error('공고 정보를 찾지 못했습니다. 본문을 직접 붙여 넣어 주세요.')
   return result
 }
 module.exports = {
+  scanSources,
+  roleMatches,
+  validity,
   scan,
   feed,
   key,

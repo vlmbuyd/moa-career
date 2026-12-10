@@ -1,6 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArchiveRestore,
+  Bold,
+  ChevronLeft,
+  Code2,
+  Columns2,
+  Eye,
+  FileDown,
+  Heading2,
+  Image as ImageIcon,
+  Link2,
+  List,
+  Paperclip,
+  Pencil,
+  ZoomIn,
+  ZoomOut,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
@@ -26,6 +40,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Doc, Job, Version } from './types'
+import Markdown from './Markdown'
 import './documents.css'
 import { Mark } from './Company'
 
@@ -47,8 +62,20 @@ type Draft = {
   file?: string
   base?: string
   warning?: string
+  sha256?: string
+  pendingImport?: Incoming
 }
-type Incoming = { title: string; file: string; text: string; warning?: string }
+type Incoming = { title: string; file: string; text: string; warning?: string; sha256?: string }
+type Batch = { files: Incoming[]; errors: string[] }
+type Display = 'edit' | 'preview' | 'split' | 'original'
+const ext = (file?: string) => file?.split('.').at(-1)?.toLowerCase() || ''
+const visual = (file?: string) => ['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(ext(file))
+const preferred = (file?: string, text = ''): Display =>
+  visual(file)
+    ? 'original'
+    : /^(?:#{1,6} |[-*>] |\d+\. |[|]|```)|\*\*.+?\*\*|\[.+?\]\(/m.test(text)
+      ? 'preview'
+      : 'edit'
 
 const templates = [
   {
@@ -190,6 +217,8 @@ export default function Documents(props: Props) {
   const [search, setSearch] = useState('')
   const [start, setStart] = useState<Draft>()
   const [busy, setBusy] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [report, setReport] = useState<string[]>([])
   const latest = useRef(docs)
   latest.current = docs
   useEffect(() => {
@@ -228,27 +257,53 @@ export default function Documents(props: Props) {
     setStart({ ...data, text: template?.text || '' })
     setActive('new')
   }
-  const importFile = async () => {
+  const importFile = async (dropped?: File[]) => {
+    if (busy || trash) return
     setBusy(true)
+    setReport([])
     try {
-      const file: Incoming | null = await window.moa.doc('import')
-      if (!file) return
-      const at = new Date().toISOString(),
-        id = uid()
-      const added: Doc = {
-        id,
-        title: file.title,
-        kind: filter || inferKind(file.title),
-        updatedAt: at,
-        jobId: company === 'original' ? '' : company,
-        versions: [{ id: uid(), createdAt: at, file: file.file, text: file.text, label: '파일 가져오기' }],
+      const batch: Batch | null = await (dropped
+        ? window.moa.dropDocuments(dropped)
+        : window.moa.doc('import-many'))
+      if (!batch) return
+      const at = new Date().toISOString()
+      const added = batch.files.map((file): Doc => {
+        const entry: Doc = {
+          id: uid(),
+          title: file.title,
+          kind: filter || inferKind(file.title),
+          updatedAt: at,
+          jobId: company === 'original' ? undefined : company || undefined,
+          versions: [
+            {
+              id: uid(),
+              createdAt: at,
+              file: file.file,
+              text: file.text,
+              sha256: file.sha256,
+              label: '파일 가져오기',
+            },
+          ],
+        }
+        if (isLocked(entry, jobs)) entry.locked = true
+        return entry
+      })
+      const warnings = batch.files.flatMap((f) => (f.warning ? [f.title + ' — ' + f.warning] : []))
+      setReport([...batch.errors, ...warnings])
+      if (!added.length) {
+        toast('파일을 가져오지 못했어요. 아래 안내를 확인해 주세요.')
+        return
       }
-      if (isLocked(added, jobs)) added.locked = true
-      onChange([added, ...latest.current])
-      setActive(id)
-      toast(file.warning || '원본 파일을 문서함에 복사했어요.')
+      onChange([...added, ...latest.current])
+      setSearch('')
+      if (added.length === 1 && !batch.errors.length) setActive(added[0].id)
+      toast(
+        added.length === 1 && warnings.length
+          ? warnings[0]
+          : '문서함에 파일 ' + added.length + '개를 복사했어요.',
+      )
     } catch (e) {
-      toast(message(e))
+      setReport([message(e)])
     } finally {
       setBusy(false)
     }
@@ -276,7 +331,25 @@ export default function Documents(props: Props) {
       />
     )
   return (
-    <div className="mdoc">
+    <div
+      className={'mdoc mdoc-library' + (dragging ? ' dragging' : '')}
+      aria-busy={busy}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = trash || busy ? 'none' : 'copy'
+          setDragging(!trash && !busy)
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.relatedTarget || !e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragging(false)
+        if (e.dataTransfer.files.length) void importFile(Array.from(e.dataTransfer.files))
+      }}
+    >
       <div className="page-head">
         <div>
           <h1>문서함</h1>
@@ -284,7 +357,7 @@ export default function Documents(props: Props) {
         </div>
         {!trash && (
           <div className="mdoc-actions">
-            <button className="btn" disabled={busy} onClick={importFile}>
+            <button className="btn" disabled={busy} onClick={() => void importFile()}>
               <Upload size={15} />
               {busy ? '가져오는 중…' : '파일 가져오기'}
             </button>
@@ -321,6 +394,35 @@ export default function Documents(props: Props) {
           휴지통 {docs.filter((d) => d.trashedAt).length || ''}
         </button>
       </div>
+      {!trash && (
+        <button type="button" className="mdoc-drop" onClick={() => void importFile()} disabled={busy}>
+          <Upload size={17} />
+          <span>
+            <b>
+              {busy
+                ? '파일을 복사하고 있어요.'
+                : dragging
+                  ? '여기에 놓으면 문서함에 복사돼요.'
+                  : '파일을 끌어 놓거나 선택하세요.'}
+            </b>
+            <small>
+              {filter ? filter + '로 분류해요. ' : ''}PDF, Word, Markdown, HTML, 이미지 / 파일당 64MB까지,
+              최대 20개
+            </small>
+          </span>
+          <span className="mdoc-pick">파일 선택</span>
+        </button>
+      )}
+      {!trash && !!report.length && (
+        <div className="mdoc-warning mdoc-report" role="status">
+          <button className="icon-btn" aria-label="가져오기 결과 닫기" onClick={() => setReport([])}>
+            <X size={14} />
+          </button>
+          {report.map((m, i) => (
+            <p key={i}>{m}</p>
+          ))}
+        </div>
+      )}
       {!trash && !draft && (
         <div className="mdoc-templates">
           {templates.slice(0, 4).map((t) => (
@@ -390,6 +492,7 @@ export default function Documents(props: Props) {
                   <strong>{d.title}</strong>
                   <small>
                     {d.kind}
+                    {d.versions.at(-1)?.file ? ' / ' + ext(d.versions.at(-1)?.file).toUpperCase() : ''}
                     {isLocked(d, jobs) ? ' / 제출본' : readDraft(d.id) ? ' / 작성 중' : ''}
                   </small>
                 </span>
@@ -428,6 +531,100 @@ export default function Documents(props: Props) {
   )
 }
 
+type PageImage = { page: number; pages: number; image: string }
+function Original({ file }: { file: string }) {
+  const [page, setPage] = useState(1)
+  const [result, setResult] = useState<PageImage>()
+  const [error, setError] = useState('')
+  const [zoom, setZoom] = useState(100)
+  const scroll = useRef<HTMLDivElement>(null)
+  const pdf = ext(file) === 'pdf'
+  useEffect(() => {
+    let mounted = true
+    setResult(undefined)
+    setError('')
+    window.moa
+      .doc(pdf ? 'preview-page' : 'preview-image', { file, page })
+      .then((data: PageImage) => {
+        if (!mounted) return
+        setResult(data)
+        scroll.current?.scrollTo(0, 0)
+      })
+      .catch((e) => {
+        if (mounted) setError(message(e))
+      })
+    return () => {
+      mounted = false
+    }
+  }, [file, page, pdf])
+  return (
+    <div className="mdoc-original">
+      <div className="mdoc-preview-controls">
+        {pdf && (
+          <>
+            <button
+              className="icon-btn"
+              aria-label="이전 PDF 페이지"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <span aria-live="polite">
+              {page} / {result?.pages || '…'}
+            </span>
+            <button
+              className="icon-btn"
+              aria-label="다음 PDF 페이지"
+              disabled={!result || page >= result.pages}
+              onClick={() => setPage(page + 1)}
+            >
+              <ChevronRight size={15} />
+            </button>
+          </>
+        )}
+        <span className="grow" />
+        <button
+          className="icon-btn"
+          aria-label="원본 축소"
+          disabled={zoom <= 50}
+          onClick={() => setZoom(zoom - 25)}
+        >
+          <ZoomOut size={15} />
+        </button>
+        <button className="mdoc-reset" aria-label="원본 너비 맞추기" onClick={() => setZoom(100)}>
+          {zoom}%
+        </button>
+        <button
+          className="icon-btn"
+          aria-label="원본 확대"
+          disabled={zoom >= 250}
+          onClick={() => setZoom(zoom + 25)}
+        >
+          <ZoomIn size={15} />
+        </button>
+      </div>
+      <div className="mdoc-image" ref={scroll}>
+        {error ? (
+          <p className="mdoc-warning" role="alert">
+            {error}
+          </p>
+        ) : result?.page === page ? (
+          <img
+            alt={pdf ? 'PDF 원본 ' + page + '페이지' : '보관한 원본 이미지'}
+            style={{ width: zoom + '%' }}
+            src={result.image}
+          />
+        ) : (
+          <p className="muted" role="status">
+            원본을 불러오고 있어요.
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 type EditorProps = Props & { doc?: Doc; start?: Draft; back: () => void; select: (id: string) => void }
 function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: EditorProps) {
   const current = doc?.versions.at(-1)
@@ -436,6 +633,14 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
   const [draft, setDraft] = useState<Draft>(
     () => readDraft(doc?.id) || (doc ? draftOf(doc) : start || draftOf()),
   )
+  const [display, setDisplay] = useState<Display>(() =>
+    draft.file
+      ? preferred(draft.file, draft.text)
+      : !doc || readDraft(doc.id)
+        ? 'edit'
+        : preferred(current?.file, current?.text),
+  )
+  const editor = useRef<HTMLTextAreaElement>(null)
   const [picked, setPicked] = useState('')
   const [compare, setCompare] = useState(false)
   const [action, setAction] = useState<'copy' | 'lock' | 'trash' | 'discard' | ''>('')
@@ -447,13 +652,14 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
   const dirty = doc
     ? Boolean(
         draft.file ||
+        draft.pendingImport ||
         draft.title !== doc.title ||
         draft.text !== current?.text ||
         draft.jobId !== (doc.jobId || '') ||
         draft.kind !== doc.kind ||
         draft.note,
       )
-    : Boolean(draft.title || draft.text || draft.file)
+    : Boolean(draft.title || draft.text || draft.file || draft.pendingImport)
   const index = doc?.versions.findIndex((v) => v.id === picked) ?? -1
   const past = index >= 0 && doc ? doc.versions[index] : undefined
   const chosen = past || current
@@ -468,7 +674,28 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
   }, [current?.id, doc?.id])
   const readonly = !!past || deleted || locked || conflict || busy
   const text = past ? past.text : draft.text
-  const selectedFile = past ? past.file : draft.file || current?.file
+  const selectedFile = past ? past.file : draft.file || draft.pendingImport?.file || current?.file
+  const view = display === 'original' && !visual(selectedFile) ? 'preview' : display
+  const showEditor = view === 'edit' || view === 'split'
+  const showPreview = view === 'preview' || view === 'split'
+  const displayFile = selectedFile?.split('/').at(-1)
+  const insert = (start: string, end: string, placeholder: string) => {
+    const field = editor.current
+    if (!field || readonly) return
+    const a = field.selectionStart,
+      b = field.selectionEnd,
+      chosen = text.slice(a, b) || placeholder
+    const next = text.slice(0, a) + start + chosen + end + text.slice(b)
+    if (next.length > 250000) {
+      toast('본문은 25만 자까지 쓸 수 있어요.')
+      return
+    }
+    change({ text: next, file: undefined, sha256: undefined, warning: undefined })
+    requestAnimationFrame(() => {
+      field.focus()
+      field.setSelectionRange(a + start.length, a + start.length + chosen.length)
+    })
+  }
   const job = jobs.find((j) => j.id === draft.jobId)
   const source = docs.find((d) => d.id === doc?.sourceId)
   const willLock = isLocked(
@@ -480,6 +707,7 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
     if (
       doc &&
       !next.file &&
+      !next.pendingImport &&
       !next.note &&
       next.title === doc.title &&
       next.text === current?.text &&
@@ -525,9 +753,10 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
         return
       }
       const at = new Date().toISOString()
+      const incoming = draft.pendingImport
       const { file } = draft.file
         ? { file: draft.file }
-        : current?.file && current.text === draft.text
+        : !incoming && current?.file && current.text === draft.text
           ? { file: current.file }
           : await window.moa.doc('snapshot', { title, text: draft.text })
       const live = latest.current.find((d) => d.id === doc?.id)
@@ -542,6 +771,7 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
         id: uid(),
         text: draft.text,
         file,
+        sha256: draft.file ? draft.sha256 : file === current?.file ? current?.sha256 : undefined,
         createdAt: at,
         label: draft.note.trim() || (draft.file ? '파일 교체' : doc ? '수정본' : '첫 버전'),
       }
@@ -551,7 +781,22 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
         title,
         kind: draft.kind,
         jobId: draft.jobId || undefined,
-        versions: [...(doc?.versions || []), version],
+        versions: [
+          ...(doc?.versions || []),
+          ...(incoming && incoming.file !== file
+            ? [
+                {
+                  id: uid(),
+                  label: '가져온 원본',
+                  createdAt: at,
+                  file: incoming.file,
+                  sha256: incoming.sha256,
+                  text: incoming.text,
+                },
+              ]
+            : []),
+          version,
+        ],
         updatedAt: at,
         locked: !!willLock,
       }
@@ -572,22 +817,46 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
   })
-  const importVersion = () =>
+  const importVersion = (dropped?: File[]) =>
     execute(async () => {
-      const file: Incoming | null = await window.moa.doc('import')
-      if (file)
+      if (readonly) return
+      if (dropped && dropped.length !== 1) {
+        toast('한 버전에 파일 한 개를 선택해 주세요. 여러 파일은 문서함 목록에 놓으세요.')
+        return
+      }
+      if (
+        (draft.file || (draft.text.trim() && draft.text !== current?.text)) &&
+        !window.confirm('작성 중인 본문을 선택한 파일의 내용으로 교체할까요? 저장한 이전 버전은 유지돼요.')
+      )
+        return
+      let file: Incoming | null = null
+      if (dropped) {
+        const batch: Batch = await window.moa.dropDocuments(dropped)
+        if (batch.errors.length) throw Error(batch.errors[0])
+        file = batch.files[0]
+      } else file = await window.moa.doc('import')
+      if (file) {
         change({
           file: file.file,
+          sha256: file.sha256,
+          pendingImport: file,
           text: file.text,
           title: draft.title.trim() || file.title,
           warning: file.warning,
           note: '파일 가져오기',
         })
+        setDisplay(preferred(file.file, file.text))
+        toast(
+          doc ? '새 버전 저장을 누르면 이전 파일과 함께 보관돼요.' : '문서 저장을 누르면 파일을 보관해요.',
+        )
+      }
     })
   const choose = (id: string) => {
     setAction('')
     setCompare(false)
     setPicked(id)
+    const version = id ? doc?.versions.find((v) => v.id === id) : current
+    setDisplay(!id && dirty ? 'edit' : preferred(version?.file, version?.text))
   }
   const restore = () => {
     if (!doc || !past || locked || deleted || conflict || dirty) return
@@ -604,6 +873,7 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
     clearDraft(doc.id)
     setDraft(draftOf(updated))
     choose('')
+    setDisplay(preferred(past.file, past.text))
     toast('이전 내용을 새 버전으로 복원했어요.')
   }
   const confirm = () => {
@@ -651,9 +921,9 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
     }
     setAction('')
   }
-  const download = (format: 'pdf' | 'markdown') =>
+  const download = (format: 'pdf' | 'markdown' | 'original') =>
     execute(async () => {
-      if (await window.moa.doc(format, { title: draft.title || draft.kind, text }))
+      if (await window.moa.doc(format, { title: draft.title || draft.kind, text, file: selectedFile }))
         toast('파일을 저장했어요.')
     })
   const confirmText = {
@@ -763,7 +1033,21 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
         <p className="mdoc-warning">이미 지원한 공고예요. 저장하면 제출본으로 잠겨요.</p>
       )}
       <div className="mdoc-layout">
-        <section className="panel mdoc-paper">
+        <section
+          className="panel mdoc-paper"
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes('Files')) {
+              e.preventDefault()
+              e.dataTransfer.dropEffect = readonly ? 'none' : 'copy'
+            }
+          }}
+          onDrop={(e) => {
+            if (e.dataTransfer.types.includes('Files')) {
+              e.preventDefault()
+              if (!readonly) void importVersion(Array.from(e.dataTransfer.files))
+            }
+          }}
+        >
           <div className="mdoc-meta">
             <select
               aria-label="문서 종류"
@@ -815,32 +1099,112 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
           {past && compare ? (
             <Changes before={past.text} after={current?.text || ''} />
           ) : (
-            <textarea
-              className="mdoc-body"
-              spellCheck={false}
-              maxLength={250000}
-              aria-label="문서 본문"
-              readOnly={readonly}
-              value={text}
-              placeholder={
-                selectedFile
-                  ? '원본 파일을 Finder에서 확인할 수 있어요.'
-                  : '여기에 글을 쓰세요. ## 으로 소제목을 만들고, - 로 목록을 만들 수 있어요.'
-              }
-              onChange={(e) => change({ text: e.target.value, file: undefined, warning: undefined })}
-            />
+            <>
+              <div className="mdoc-switch" role="group" aria-label="문서 보기 방식">
+                {visual(selectedFile) && (
+                  <button aria-pressed={view === 'original'} onClick={() => setDisplay('original')}>
+                    <ImageIcon size={14} />
+                    원본 보기
+                  </button>
+                )}
+                <button aria-pressed={view === 'preview'} onClick={() => setDisplay('preview')}>
+                  <Eye size={14} />
+                  미리보기
+                </button>
+                <button aria-pressed={view === 'edit'} onClick={() => setDisplay('edit')}>
+                  <Pencil size={14} />
+                  {readonly ? '본문 읽기' : '편집'}
+                </button>
+                <button aria-pressed={view === 'split'} onClick={() => setDisplay('split')}>
+                  <Columns2 size={14} />
+                  나란히
+                </button>
+              </div>
+              {view === 'original' && selectedFile && <Original key={selectedFile} file={selectedFile} />}
+              {showEditor && visual(selectedFile) && !readonly && (
+                <p className="mdoc-explain">
+                  본문을 수정하면 새 Markdown 버전으로 저장해요. 원본 파일은 기존 버전에서 볼 수 있어요.
+                </p>
+              )}
+              <div className={'mdoc-workspace ' + view}>
+                <div hidden={!showEditor}>
+                  {!readonly && (
+                    <div className="mdoc-format" aria-label="Markdown 서식">
+                      <button
+                        aria-label="소제목"
+                        title="소제목"
+                        onClick={() => insert('## ', '', '소제목')}
+                      >
+                        <Heading2 size={16} />
+                      </button>
+                      <button
+                        aria-label="굵게"
+                        title="굵게"
+                        onClick={() => insert('**', '**', '강조할 내용')}
+                      >
+                        <Bold size={15} />
+                      </button>
+                      <button aria-label="목록" title="목록" onClick={() => insert('- ', '', '목록 항목')}>
+                        <List size={16} />
+                      </button>
+                      <button
+                        aria-label="링크"
+                        title="링크"
+                        onClick={() => insert('[', '](https://)', '링크 이름')}
+                      >
+                        <Link2 size={15} />
+                      </button>
+                      <button aria-label="코드" title="코드" onClick={() => insert('`', '`', '코드')}>
+                        <Code2 size={16} />
+                      </button>
+                    </div>
+                  )}
+                  <textarea
+                    ref={editor}
+                    className="mdoc-body"
+                    spellCheck={false}
+                    maxLength={250000}
+                    aria-label="문서 본문"
+                    readOnly={readonly}
+                    value={text}
+                    placeholder={
+                      selectedFile
+                        ? '본문을 읽을 수 없으면 원본 파일을 확인하세요.'
+                        : 'Markdown으로 작성하세요. 위 서식 도구로 소제목과 목록을 넣을 수 있어요.'
+                    }
+                    onChange={(e) =>
+                      change({
+                        text: e.target.value,
+                        file: undefined,
+                        sha256: undefined,
+                        warning: undefined,
+                      })
+                    }
+                  />
+                </div>
+                {showPreview &&
+                  (text.trim() ? (
+                    <Markdown text={text} className="mdoc-render" />
+                  ) : (
+                    <p className="mdoc-no-text muted">
+                      {selectedFile
+                        ? '읽어 온 본문이 없어요. 원본 파일을 열어 확인하세요.'
+                        : '편집 화면에서 작성한 글이 여기에 표시돼요.'}
+                    </p>
+                  ))}
+              </div>
+            </>
           )}
           <div className="mdoc-bottom">
             <span>{Array.from(text).length.toLocaleString()}자</span>
             <span>공백 제외 {Array.from(text.replace(/\s/g, '')).length.toLocaleString()}자</span>
             {!readonly && (
               <button
-                onClick={importVersion}
-                disabled={dirty && !!draft.text.trim()}
-                title="작성한 글은 먼저 버전으로 저장해 주세요."
+                onClick={() => void importVersion()}
+                title="파일을 선택하거나 이 문서 위에 끌어 놓으세요."
               >
                 <Upload size={14} />
-                파일로 교체
+                {doc ? '새 파일로 교체' : '파일에서 가져오기'}
               </button>
             )}
           </div>
@@ -872,6 +1236,17 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
               파일
             </h3>
             {selectedFile && (
+              <small className="mdoc-filename" title={displayFile}>
+                {displayFile}
+              </small>
+            )}
+            {selectedFile && (
+              <button disabled={busy} onClick={() => download('original')}>
+                <FileDown size={14} />
+                원본 파일 저장
+              </button>
+            )}
+            {selectedFile && (
               <button
                 onClick={() =>
                   execute(async () => {
@@ -884,7 +1259,12 @@ function Editor({ doc, start, docs, jobs, onChange, toast, back, select }: Edito
                 <ArrowUpRight size={13} />
               </button>
             )}
-            {selectedFile && <small className="mdoc-filename">{selectedFile.split('/').at(-1)}</small>}
+            {!readonly && (
+              <button onClick={() => void importVersion()}>
+                <Paperclip size={14} />
+                {doc ? '새 버전 가져오기' : '파일 첨부'}
+              </button>
+            )}
             <button onClick={() => download('pdf')} disabled={busy || !text.trim()}>
               <FileText size={14} />
               본문을 A4 PDF로 저장

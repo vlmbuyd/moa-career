@@ -1,7 +1,7 @@
 {
   "name": "moa-career",
   "productName": "Moa",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "내 Mac에서 관리하는 지원 기록과 면접 연습",
   "author": "Moa",
@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@rollup/rollup-darwin-arm64": "4.69.3",
+    "@types/markdown-it": "^14.2.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "electron": "45.4.1",
@@ -26,7 +27,7 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "typescript": "5.9.3",
-    "vite": "7.3.1"
+    "vite": "7.3.8"
   },
   "build": {
     "appId": "page.moa.career",
@@ -52,5 +53,8 @@
     "directories": {
       "output": "release"
     }
+  },
+  "dependencies": {
+    "markdown-it": "^15.0.3"
   }
 }

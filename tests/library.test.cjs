@@ -45,3 +45,19 @@ test('로컬 저장 후 다시 열고 손상된 파일을 자동으로 덮어쓰
   assert.throws(() => library(root))
   assert.equal(fs.readFileSync(file, 'utf8'), '{bad')
 })
+
+test('periodic polling catches startup and wake-up without retry storms', () => {
+  const { scanDue } = require('../electron/schedule.cjs')
+  const s = initial(),
+    now = Date.parse('2026-12-11T07:40:00+09:00')
+  assert.equal(scanDue(s, now), true)
+  s.scan = { at: new Date(now - 61 * 60000).toISOString() }
+  assert.equal(scanDue(s, now), true)
+  s.scan.at = new Date(now - 59 * 60000).toISOString()
+  assert.equal(scanDue(s, now), false)
+  s.settings.scanInterval = 30
+  assert.equal(scanDue(s, now), true)
+  assert.equal(scanDue(s, now, now - 60000), false)
+  s.settings.auto = false
+  assert.equal(scanDue(s, now), false)
+})

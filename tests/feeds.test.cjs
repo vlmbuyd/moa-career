@@ -139,3 +139,288 @@ test('posting metadata prefers JSON-LD and preserves date precision in Korea', (
   assert.equal(parsePosting('<meta content="공고 소개" name="description">').notes, '공고 소개')
   assert.equal(plain('&lt;script&gt;test&lt;/script&gt;<p>채용</p>'), '채용')
 })
+
+const { scanSources } = require('../electron/feeds.cjs')
+const empty = { settings: { ...settings, feeds: '' }, jobs: [], dismissed: [] }
+const html = (s) => new Response(s, { headers: { 'content-type': 'text/html' } })
+const ld = (value) => '<script type="application/ld+json">' + JSON.stringify(value) + '</script>'
+const next = (pageProps) =>
+  '<script id="__NEXT_DATA__" type="application/json">' +
+  JSON.stringify({ props: { pageProps } }) +
+  '</script>'
+
+test('Daangn exposes the public detail page, Korean deadline and employment fields without unrelated metadata', async () => {
+  const row = {
+    id: 6338693003,
+    title: 'Software Engineer, Frontend (인턴) - 중고차',
+    absolute_url: 'https://about.daangn.com?gh_jid=6338693003',
+    updated_at: '2026-12-10T04:46:04-05:00',
+    first_published: '2025-01-25T06:58:29-05:00',
+    metadata: [
+      { name: 'Employment Type', value: '인턴' },
+      { name: 'Prior Experience', value: '신입/경력' },
+      { name: 'Other', value: 'do-not-import' },
+    ],
+    content:
+      '&lt;p&gt;프론트엔드: React, TypeScript&lt;/p&gt;서류는 12월 27일 일요일 23시 59분 마감 예정입니다.',
+  }
+  const [job] = await feed('greenhouse:daangn:당근', async () => Response.json({ jobs: [row] }))
+  assert.equal(job.url, 'https://careers.daangn.com/jobs/role/6338693003/')
+  assert.equal(key(job.url), key(row.absolute_url))
+  assert.equal(key(job.url), key('https://job-boards.greenhouse.io/daangn/jobs/6338693003'))
+  assert.equal(job.deadline, '2026-12-27')
+  assert.equal(job.time, '23:59')
+  assert.doesNotMatch(job.notes, /do-not-import/)
+  assert.ok(evaluate(job.role, job.notes, settings))
+})
+
+test('a new URL for the same role is offered once, refreshed every scan and suppressed by its canonical ID', async () => {
+  const job = {
+    id: 200,
+    title: 'Frontend Engineer',
+    content: 'ReactJS',
+    metadata: [{ name: 'Employment Type', value: 'Internship' }],
+  }
+  let calls = 0
+  const request = async () => {
+    calls++
+    return Response.json({ jobs: [job] })
+  }
+  const state = {
+    ...empty,
+    jobs: [{ company: '당근', role: job.title, url: 'https://about.daangn.com?gh_jid=100' }],
+  }
+  const first = await scan(state, request)
+  assert.equal(first.found.length, 1)
+  assert.equal(first.found[0].url, 'https://careers.daangn.com/jobs/role/200/')
+  job.content = 'ReactJS 코드 리뷰'
+  const second = await scan({ ...state, scan: first }, request)
+  assert.equal(second.found[0].id, first.found[0].id)
+  assert.equal(second.found[0].priority, '우선 지원')
+  assert.equal(
+    (await scan({ ...state, dismissed: ['https://about.daangn.com?gh_jid=200'] }, request)).found.length,
+    0,
+  )
+  assert.equal(calls, 3)
+})
+
+test('interests combine saved company names, directory aliases and ATS links without scanning private documents', () => {
+  const state = {
+    ...empty,
+    settings,
+    jobs: [
+      { company: '이전', archived: true, url: 'https://jobs.lever.co/former/some' },
+      { company: 'Another', url: 'https://jobs.ashbyhq.com/newfirm/123?ref=xyz' },
+      { company: '예시', url: 'https://job-boards.greenhouse.io/example/jobs/1' },
+      { company: '로컬', url: 'https://notion.site/secret' },
+      { company: '기타', url: 'https://docs.google.com/document/abc' },
+    ],
+    companies: {
+      'org:새회사': { name: '새 회사', careers: 'https://work.example.org/jobs?token=secret#section' },
+    },
+  }
+  const profiles = [
+    { company: '이름', aliases: ['로컬'], careers: 'https://jobs.lever.co/local' },
+    { company: '무관', careers: 'https://jobs.lever.co/no' },
+  ]
+  const sources = scanSources(state, profiles)
+  assert.deepEqual(sources.map((s) => s.slug).filter(Boolean), ['example', 'foo', 'newfirm', 'local'])
+  assert.equal(sources.find((s) => s.company === '새 회사').url, 'https://work.example.org/jobs')
+  assert.ok(sources.find((s) => s.company === '기타').error)
+  assert.doesNotMatch(JSON.stringify(sources), /secret|google|notion|former|무관/)
+  assert.equal(
+    scanSources({ ...state, settings: { ...settings, watchCompanies: false } }, profiles).length,
+    2,
+  )
+})
+
+test('public career lists follow a jobs index, parse Korean job cards and retain partial failures', async () => {
+  const url = 'https://demo.ninehire.site/'
+  const state = {
+    ...empty,
+    companies: { 'org:신규': { name: '신규', careers: url } },
+    scan: { found: [{ company: '신규', role: 'FE', url: url + 'job_posting/b', sourceUrl: url }] },
+  }
+  const pages = new Map([
+    [url, '<a href="/recruit">Open Positions</a>'],
+    [
+      url + 'recruit',
+      '<a href="/job_posting/a"><div>FE 인턴</div><div>신입</div></a><a href="/job_posting/b">Front End Intern</a><a href="/job_posting/c">Designer</a>',
+    ],
+    [
+      url + 'job_posting/a',
+      next({
+        jobPosting: { content: '<p>Next.js</p>' },
+        recruitment: { externalTitle: 'FE 인턴', endAt: '2099-09-01T16:00:00Z' },
+      }),
+    ],
+  ])
+  const calls = []
+  const result = await scan(state, async (link) => {
+    calls.push(link)
+    return pages.has(link) ? html(pages.get(link)) : new Response('', { status: 503 })
+  })
+  assert.equal(result.found.length, 2)
+  assert.equal(result.found[0].deadline, '2099-09-02')
+  assert.equal(result.found[0].time, '01:00')
+  assert.equal(result.failed, 1)
+  assert.equal(result.sources[0].total, 3)
+  assert.match(result.sources[0].error, /1건/)
+  assert.ok(!calls.includes(url + 'job_posting/c'))
+})
+
+test('a GreetingHR card keeps the actual description and an internship without a stated stack is flagged for review', async () => {
+  const state = {
+    ...empty,
+    jobs: [{ company: '예시', url: 'https://sample.career.greetinghr.com/ko/o/1' }],
+  }
+  const result = await scan(state, async (url) =>
+    url.endsWith('/ko/home')
+      ? html('<a href="/ko/o/2"><div>프론트엔드 인턴</div></a>')
+      : html(
+          '<meta name="description" content="공고"><body><p>웹 브라우저에서 일할 개발자를 찾아요.</p></body>',
+        ),
+  )
+  assert.equal(result.checked, 1)
+  assert.equal(result.found[0].priority, '조건 확인')
+  assert.match(result.found[0].notes, /웹 브라우저/)
+  assert.equal(evaluate('FE 인턴', 'React Native', settings), null)
+  assert.equal(evaluate('FE 인턴', 'React 경력 3년 이상', settings), null)
+})
+
+test('Toss family listings source each employer and position separately from one fresh shared index', async () => {
+  const state = {
+    ...empty,
+    companies: {
+      'org:토스': { careers: 'https://toss.im/career' },
+      'org:토스뱅크': { careers: 'https://toss.im/career/jobs' },
+    },
+  }
+  const groups = [
+    {
+      id: 111,
+      positions: ['토스', '토스뱅크', '토스증권'].map((company, i) => ({
+        id: 111 + i,
+        category: 'engineering',
+        company,
+        title: 'Frontend Developer (인턴)',
+        keywords: ['React'],
+      })),
+    },
+  ]
+  let indexes = 0
+  const result = await scan(state, async (link) => {
+    if (link.includes('/jobs?')) {
+      indexes++
+      return html(next({ dehydratedState: { queries: [{ state: { data: { listing: { groups } } } }] } }))
+    }
+    return html('<main>TypeScript</main>')
+  })
+  assert.equal(indexes, 1)
+  assert.deepEqual(
+    result.found.map((j) => j.company),
+    ['토스', '토스뱅크'],
+  )
+  assert.notEqual(key(result.found[0].url), key(result.found[1].url))
+})
+
+test('structured job lists skip expired postings and failing sites keep their last usable results without exposing error details', async () => {
+  const state = {
+    ...empty,
+    companies: {
+      'org:공개': { careers: 'https://jobs.example.org/' },
+      'org:비공개': { careers: 'https://unreadable.example.org/' },
+    },
+  }
+  const post = {
+    '@type': 'JobPosting',
+    title: 'Frontend Developer',
+    employmentType: 'INTERN',
+    description: 'React',
+  }
+  const page = ld({
+    '@type': 'ItemList',
+    itemListElement: [
+      { item: { ...post, url: '/jobs/1' } },
+      { item: { ...post, url: '/jobs/2', validThrough: '2000-01-01' } },
+    ],
+  })
+  const first = await scan(state, async (link) =>
+    link.includes('unreadable') ? html('<body>Enable JavaScript</body>') : html(page),
+  )
+  assert.equal(first.found.length, 1)
+  assert.equal(first.found[0].url, 'https://jobs.example.org/jobs/1')
+  assert.equal(first.failed, 1)
+  assert.match(first.sources[1].error, /읽지 못했어요/)
+  const failed = await scan({ ...state, scan: first }, async () => {
+    throw Error('personal-input-that-must-not-leak')
+  })
+  assert.deepEqual(failed.found, first.found)
+  assert.equal(failed.failed, 2)
+  assert.doesNotMatch(JSON.stringify(failed), /personal-input/)
+})
+
+test('a benefits link does not obscure the actual careers index, and script-only detail pages remain unconfirmed', async () => {
+  const base = 'https://company.example.org'
+  const state = { ...empty, companies: { 'org:예시': { careers: base + '/careers' } } }
+  const request = async (url) => {
+    if (url === base + '/careers')
+      return html('<a href="/careers/benefits">복지</a><a href="/jobs">채용 공고 보기</a>')
+    if (url === base + '/jobs') return html('<a href="/careers/1234">Frontend Intern</a>')
+    if (url === base + '/careers/1234') return html('<body>Please enable Javascript.</body>')
+    throw Error()
+  }
+  const result = await scan(state, request)
+  assert.equal(result.failed, 1)
+  assert.equal(result.sources[0].total, 1)
+  assert.match(result.sources[0].error, /상세/)
+  assert.equal(result.found.length, 0)
+  const retry = await scan(state, async (link) =>
+    link.endsWith('1234') ? html('<main>주니어 React</main>') : request(link),
+  )
+  assert.equal(retry.failed, 0)
+  assert.equal(retry.found[0].url, base + '/careers/1234')
+})
+
+test('a missing ATS description keeps the previous recommendation and reports an incomplete check', async () => {
+  const prev = { company: '예시', role: 'Frontend Engineer', url: 'https://example.org/job/1' }
+  const state = {
+    ...empty,
+    settings: { ...settings, feeds: 'greenhouse:example:예시' },
+    scan: { found: [prev] },
+  }
+  const result = await scan(state, async () =>
+    Response.json({
+      jobs: [
+        {
+          title: prev.role,
+          absolute_url: prev.url,
+          metadata: [{ name: 'Employment Type', value: '인턴' }],
+        },
+      ],
+    }),
+  )
+  assert.equal(result.failed, 1)
+  assert.match(result.sources[0].error, /상세/)
+  assert.deepEqual(result.found, [prev])
+})
+
+test('Daangn career cards still supply results when the public board API is temporarily unavailable', async () => {
+  const state = { ...empty, settings: { ...settings, feeds: 'greenhouse:daangn:당근' } }
+  const result = await scan(state, async (url) => {
+    if (url.includes('boards-api')) return new Response('', { status: 503 })
+    if (url.endsWith('/jobs/'))
+      return html(
+        '<a href="/jobs/role/1234/"><div>Software Engineer, Frontend (인턴)</div><div>New</div></a>',
+      )
+    return html(
+      ld({
+        '@type': 'JobPosting',
+        title: 'Software Engineer, Frontend (인턴)',
+        description: 'React, TypeScript',
+      }),
+    )
+  })
+  assert.equal(result.found[0].url, 'https://careers.daangn.com/jobs/role/1234/')
+  assert.equal(result.found[0].source, 'web')
+})

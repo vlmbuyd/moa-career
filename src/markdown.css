@@ -1,0 +1,122 @@
+.moa-markdown {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.78;
+  color: inherit;
+  font-size: inherit;
+  user-select: text;
+}
+.moa-markdown :is(h1, h2, h3, h4, h5, h6) {
+  color: inherit;
+  letter-spacing: -0.035em;
+  margin: 1.35em 0 0.55em;
+  font-weight: 680;
+  line-height: 1.42;
+}
+.moa-markdown h1 {
+  font-size: 1.6em;
+}
+.moa-markdown h2 {
+  font-size: 1.3em;
+}
+.moa-markdown h3 {
+  font-size: 1.12em;
+}
+.moa-markdown :is(h4, h5, h6) {
+  font-size: 1em;
+}
+.moa-markdown :is(p, blockquote, ul, ol, pre, table) {
+  margin: 0.75em 0;
+  white-space: normal;
+  color: inherit;
+  font: inherit;
+}
+.moa-markdown > :first-child,
+.moa-markdown blockquote > :first-child {
+  margin-top: 0;
+}
+.moa-markdown > :last-child,
+.moa-markdown blockquote > :last-child {
+  margin-bottom: 0;
+}
+.moa-markdown :is(ol, ul) {
+  padding-left: 1.55em;
+}
+.moa-markdown li {
+  margin: 0.25em 0;
+}
+.moa-markdown li :is(ul, ol, p) {
+  margin: 0.16em 0;
+}
+.moa-markdown li.check-item {
+  list-style: none;
+  margin-left: -1.28em;
+}
+.moa-markdown li::marker {
+  color: currentColor;
+}
+.moa-markdown a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.moa-markdown blockquote {
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--soft) 60%, transparent);
+  padding: 10px 14px;
+  border-radius: 0 8px 8px 0;
+}
+.moa-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.4em 0;
+}
+.moa-markdown code {
+  font:
+    0.9em/1.62 ui-monospace,
+    'SFMono-Regular',
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-radius: 5px;
+  padding: 0.12em 0.28em;
+}
+.moa-markdown pre {
+  white-space: pre;
+  overflow: auto;
+  max-width: 100%;
+  border-radius: 9px;
+  color: inherit;
+  border: 1px solid var(--line);
+  padding: 13px 16px;
+  background: var(--bg);
+  tab-size: 2;
+}
+.moa-markdown pre code {
+  white-space: pre;
+  background: none;
+  padding: 0;
+  word-break: normal;
+}
+.moa-markdown table {
+  display: block;
+  overflow: auto;
+  max-width: 100%;
+  border-collapse: collapse;
+  line-height: 1.6;
+  font-size: 0.94em;
+}
+.moa-markdown th {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  text-align: left;
+}
+.moa-markdown :is(th, td) {
+  padding: 0.5em 0.8em;
+  border: 1px solid var(--line);
+  min-width: 5.5em;
+  vertical-align: top;
+}
