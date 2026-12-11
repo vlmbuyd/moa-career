@@ -58,7 +58,10 @@ function createPostingReader(fetchPosting) {
         const restored = restoreNotes(notes, result.notes || '')
         return restored === null ? original : { notes: restored, restored: true }
       })
-      .catch(() => original)
+      .catch(() => {
+        if (cache.get(key)?.value === value) cache.delete(key)
+        return original
+      })
     cache.delete(key)
     cache.set(key, { at: Date.now(), value })
     if (cache.size > 100) cache.delete(cache.keys().next().value)

@@ -49,5 +49,7 @@ test('new Markdown postings and missing URLs skip fetching, while network failur
   assert.equal(calls, 0)
   assert.equal((await read({ url: 'https://example.org/job', notes: old })).notes, old)
   assert.equal(calls, 1)
+  assert.equal((await read({ url: 'https://example.org/job', notes: old })).notes, old)
+  assert.equal(calls, 2)
   await assert.rejects(read({ notes: 'x'.repeat(30001) }), /공고 내용/)
 })
