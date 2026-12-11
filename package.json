@@ -1,7 +1,7 @@
 {
   "name": "moa-career",
   "productName": "Moa",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "내 Mac에서 관리하는 지원 기록과 면접 연습",
   "author": "Moa",
@@ -55,6 +55,7 @@
     }
   },
   "dependencies": {
-    "markdown-it": "^15.0.3"
+    "markdown-it": "^15.0.3",
+    "parse5": "7.3.0"
   }
 }

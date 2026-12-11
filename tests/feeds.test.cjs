@@ -424,3 +424,141 @@ test('Daangn career cards still supply results when the public board API is temp
   assert.equal(result.found[0].url, 'https://careers.daangn.com/jobs/role/1234/')
   assert.equal(result.found[0].source, 'web')
 })
+
+const { postingMarkdown } = require('../electron/posting-markdown.cjs')
+const { readableText } = require('../electron/posting-reader.cjs')
+const md = new (require('markdown-it'))({ html: false, linkify: true, breaks: true })
+const asEntities = (value) =>
+  value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+
+test('escaped Greenhouse descriptions retain the employer’s own headings, emphasis, nested lists and deadline in both entry paths', async () => {
+  const source =
+    '<h3>팀을 소개합니다</h3><p>React와 <strong>TypeScript</strong>를 씁니다.</p><hr>' +
+    '<h4><strong>모집 절차</strong></h4><ul><li>서류는 <strong>12월 27일 일요일 23시 59분</strong> 마감입니다.' +
+    '<ol><li>지원서 준비</li><li><a href="/guide?role=web&amp;lang=ko">안내 읽기</a></li></ol></li><li>면접</li></ul>'
+  const row = {
+    title: 'Frontend Intern',
+    id: 1234,
+    content: asEntities(source),
+    updated_at: '2026-12-10T04:46:04-05:00',
+  }
+  const [board] = await feed('greenhouse:daangn:당근', async () => Response.json({ jobs: [row] }))
+  const direct = await fetchPosting(board.url, async () => JSON.stringify(row))
+  assert.equal(board.notesFormat, 'markdown')
+  assert.equal(direct.notesFormat, 'markdown')
+  assert.equal(board.notes, direct.notes)
+  assert.equal(direct.deadline, '2026-12-27')
+  assert.equal(direct.time, '23:59')
+  const rendered = md.render(direct.notes)
+  assert.match(rendered, /<h3>팀을 소개합니다<\/h3>/)
+  assert.match(rendered, /<h4><strong>모집 절차<\/strong><\/h4>/)
+  assert.match(rendered, /<strong>TypeScript<\/strong>를/)
+  assert.match(
+    rendered,
+    /<ul>\s*<li>서류는 <strong>12월 27일 일요일 23시 59분<\/strong> 마감입니다.\s*<ol>\s*<li>지원서 준비<\/li>/,
+  )
+  assert.match(rendered, /href="https:\/\/careers\.daangn\.com\/guide\?role=web&amp;lang=ko"/)
+  assert.equal(readableText(direct.notes).replace(/\s/g, ''), plain(row.content).replace(/\s/g, ''))
+})
+
+test('Lever uses formatted description, list sections and additional text instead of flattened fallbacks', async () => {
+  const hostedUrl = 'https://jobs.lever.co/zoyi/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+  const row = {
+    text: 'Frontend Intern',
+    hostedUrl,
+    description: '<h2>팀 소개</h2><p>웹과 <em>앱</em></p>',
+    descriptionPlain: 'flattened',
+    lists: [{ text: '자격 요건', content: '<li>React</li><li><b>TypeScript</b></li>' }],
+    additional: '<p><a href="https://example.org/join">지원 안내</a></p>',
+    additionalPlain: 'flattened',
+  }
+  const [board] = await feed('lever:zoyi:채널톡', async () => Response.json([row]))
+  const direct = await fetchPosting(hostedUrl, async () => JSON.stringify(row))
+  assert.equal(direct.notes, board.notes)
+  assert.doesNotMatch(direct.notes, /flattened/)
+  const rendered = md.render(direct.notes)
+  assert.match(rendered, /<h2>팀 소개<\/h2>/)
+  assert.match(rendered, /<em>앱<\/em>/)
+  assert.match(rendered, /<h3>자격 요건<\/h3>\s*<ul>\s*<li>React<\/li>\s*<li><strong>TypeScript<\/strong>/)
+  assert.match(rendered, /href="https:\/\/example.org\/join"/)
+})
+
+test('Ashby direct imports select the right job from the public board and preserve its rich text', async () => {
+  const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+  const jobUrl = 'https://jobs.ashbyhq.com/example/' + id
+  const row = {
+    id,
+    title: 'FE 인턴',
+    jobUrl,
+    descriptionHtml: '<h2>과제</h2><p><span style="font-weight: 700">React</span>로 구현</p>',
+  }
+  const data = {
+    jobs: [{ ...row, id: 'other', jobUrl: 'https://example.org/other', descriptionHtml: '다른 공고' }, row],
+  }
+  const direct = await fetchPosting(jobUrl + '/application', async (uri) => {
+    assert.equal(uri, 'https://api.ashbyhq.com/posting-api/job-board/example')
+    return JSON.stringify(data)
+  })
+  const board = await feed('ashby:example:예시', async () => Response.json(data))
+  assert.equal(direct.notes, board[1].notes)
+  assert.equal(direct.notesFormat, 'markdown')
+  assert.match(md.render(direct.notes), /<h2>과제<\/h2>\s*<p><strong>React<\/strong>로 구현/)
+})
+
+test('job text and link labels survive sanitization without scripts, unsafe links or remote images', () => {
+  const source =
+    '<script>badCode()</script><iframe>ignored</iframe><style>hidden{}</style>' +
+    '<p>1 &lt; 2 &amp; 3 &gt; 2. [문자](bad) **별표**</p>' +
+    '<a href="javas&#99;ript:alert(1)">설명</a> <a href="data:text/html,ignored">자료</a>' +
+    '<img src="https://tracking.example.org/img" onerror="badCode()">' +
+    '<a href="file:///tmp/sample">파일</a> <a href="http://127.0.0.1">내부 링크</a>' +
+    '<a href="https://u:p@example.org/">계정</a> <a href="../guide(1)">안내</a>'
+  const rendered = md.render(postingMarkdown(source, 'https://example.org/jobs/3'))
+  assert.doesNotMatch(
+    rendered,
+    /badCode|ignored|tracking|<img|<iframe|<script|<style|<strong>|javascript:|file:|127\.0\.0\.1|u:p@/,
+  )
+  assert.match(rendered, /1 &lt; 2 &amp; 3 &gt; 2. \[문자\]\(bad\) \*\*별표\*\*/)
+  assert.match(rendered, /설명 자료파일 내부 링크계정/)
+  assert.equal((rendered.match(/<a /g) || []).length, 1)
+  assert.match(rendered, /href="https:\/\/example.org\/guide%281%29"/)
+})
+
+test('career-page HTML and JSON-LD use the posting URL for links and return rich content even for short descriptions', async () => {
+  const base = 'https://work.example.org/jobs/'
+  const description = '<h2>지원 조건</h2><p>인턴 포지션<br><a href="./guide">가이드</a>와 <b>React</b></p>'
+  const item = { '@type': 'JobPosting', title: 'Frontend Engineer', url: '/jobs/1', description }
+  for (const content of [ld(item), '<article>' + description + '</article>']) {
+    const result = await fetchPosting(
+      base + '1',
+      async () => '<body><nav>탐색</nav>' + content + '<footer>바닥글</footer></body>',
+    )
+    assert.equal(result.notesFormat, 'markdown')
+    assert.match(result.notes, /^## 지원 조건/)
+    assert.match(result.notes, /\[가이드\]\(https:\/\/work.example.org\/jobs\/guide\)/)
+    assert.doesNotMatch(result.notes, /탐색|바닥글/)
+  }
+  const result = await scan({ ...empty, companies: { 'org:예시': { careers: base } } }, async () =>
+    html(ld(item)),
+  )
+  assert.equal(result.found[0].notesFormat, 'markdown')
+  assert.match(result.found[0].notes, /## 지원 조건/)
+})
+
+test('formatting inside a minimum experience requirement and technology names in URLs do not distort filtering', async () => {
+  const rows = [
+    '<p>React, 경력 <b>3년</b> 이상</p>',
+    '<p><a href="https://example.org/React">웹</a> 신입</p>',
+    '<p>React와 코드 <strong>리뷰</strong>, 신입</p>',
+  ].map((content, id) => ({ title: role, content, absolute_url: 'https://example.org/jobs/' + id }))
+  const result = await scan(
+    { ...empty, settings: { ...settings, feeds: 'greenhouse:example:예시' } },
+    async () => Response.json({ jobs: rows }),
+  )
+  assert.deepEqual(
+    result.found.map((j) => j.url),
+    ['https://example.org/jobs/2'],
+  )
+  assert.equal(result.found[0].priority, '우선 지원')
+  assert.match(md.render(result.found[0].notes), /<strong>리뷰<\/strong>/)
+})

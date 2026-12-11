@@ -4,6 +4,7 @@ export interface Job {
   role: string
   stage: string
   notes: string
+  notesFormat?: 'markdown'
   url: string
   deadline: string
   time?: string

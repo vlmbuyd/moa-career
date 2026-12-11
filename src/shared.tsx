@@ -90,12 +90,14 @@ export function Modal({
   title,
   company,
   wide = false,
+  className = '',
 }: {
   children: ReactNode
   close: () => void
   title: string
   company?: Job
   wide?: boolean
+  className?: string
 }) {
   return (
     <div
@@ -104,7 +106,12 @@ export function Modal({
         if (e.target === e.currentTarget) close()
       }}
     >
-      <div className={'modal ' + (wide ? 'wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
+      <div
+        className={'modal ' + (wide ? 'wide ' : '') + className}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <div className="modal-head">
           <h2>
             {company && <Mark job={company} />}

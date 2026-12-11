@@ -3,15 +3,13 @@
   color: var(--ink);
   line-height: 1.6;
 }
-.coach :is(p, h2, h3) {
-  margin: 0;
-}
-.coach h2 {
+:is(.co-empty, .co-setup, .co-practice, .co-row) > h2 {
   font-size: 19px;
   letter-spacing: -0.55px;
   line-height: 1.45;
 }
-.coach h3 {
+.co-box > h3,
+.co-row > h3 {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -350,7 +348,7 @@
   text-align: center;
   padding: 10px 0;
 }
-.co-empty p {
+.co-empty > p {
   font-size: 13px;
   color: var(--muted);
   margin: 7px 0 25px;
@@ -412,12 +410,14 @@
   height: 32px;
 }
 .co-exchange,
-.co-feedback,
-.co-answer p {
-  white-space: pre-wrap;
+.co-answer > p {
   font-size: 14px;
   line-height: 1.8;
   overflow-wrap: anywhere;
+}
+.co-you,
+.co-answer > p {
+  white-space: pre-wrap;
 }
 .co-you {
   background: var(--soft);
@@ -437,7 +437,11 @@
   gap: 11px;
   margin-bottom: 30px;
 }
-.co-response svg {
+.co-response > div {
+  flex: 1;
+  min-width: 0;
+}
+.co-response > svg {
   color: var(--accent);
   flex: none;
   margin-top: 4px;
@@ -456,7 +460,7 @@
 .co-track .filled {
   background: var(--accent);
 }
-.co-practice h2 {
+.co-practice > h2 {
   font-size: 22px;
   margin: 21px 0 24px;
   line-height: 1.55;
@@ -475,7 +479,7 @@
   border-top: 1px solid var(--line);
   margin-top: 14px;
 }
-.co-answer strong {
+.co-answer > strong {
   display: block;
   margin: 12px 0 6px;
   font-size: 15px;
@@ -493,6 +497,8 @@
   margin-top: 12px;
   background: var(--bg);
   border-radius: 9px;
+}
+.co-tip {
   font-size: 13px;
 }
 @container (max-width: 820px) {

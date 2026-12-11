@@ -46,6 +46,19 @@ test('reveal accepts version files only, including MCP versions', async (t) => {
   await assert.rejects(resolveVersion(root, link))
 })
 
+test('PDF title uses the first rendered h1 in both ATX and Setext syntax', () => {
+  const body = (text) => printHTML('파일 제목', text).split('<body>')[1]
+  for (const text of ['# 이름\n\n본문', '\n이름\n===\n\n본문', '  # 이름\n\n본문']) {
+    const result = body(text)
+    assert.equal(result.match(/<h1>/g)?.length, 1)
+    assert.match(result, /^<h1>이름<\/h1>/)
+    assert.ok(!result.includes('파일 제목'))
+  }
+  for (const text of ['소개\n---', '## 소개', '    # 코드 예시', '<h1>본문 예시</h1>']) {
+    assert.match(body(text), /^<h1>파일 제목<\/h1>/)
+  }
+})
+
 test('A4 export renders headings and escapes imported markup', async () => {
   const html = printHTML('제목', '## 소개\n- <img src=x>\n**결과**')
   assert.match(html, /<h2>소개<\/h2>/)

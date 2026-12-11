@@ -1,5 +1,5 @@
 import './discovery.css'
-import Markdown from './Markdown'
+import PostingBody from './PostingBody'
 import { Mark, CompanyActions, companyKey, useBrand } from './Company'
 import { useState } from 'react'
 import {
@@ -345,12 +345,18 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
         )}
       </section>
       {preview && (
-        <Modal title={preview.company} company={preview} close={() => setPreview(undefined)} wide>
+        <Modal
+          title={preview.company}
+          company={preview}
+          close={() => setPreview(undefined)}
+          wide
+          className="posting-preview"
+        >
           <h3>{preview.role}</h3>
           <div className="preview-links">
             <CompanyActions job={preview} />
           </div>
-          <Markdown className="notes" text={preview.notes} />
+          <PostingBody job={preview} />
           <div className="modal-foot">
             <button className="btn primary" onClick={() => take(preview, true)}>
               관심 기업에 추가
@@ -418,6 +424,7 @@ export function JobDialog({
         deadline: j.deadline || result.deadline || '',
         time: j.time || (!j.deadline && result.time) || '',
         notes: j.notes || result.notes || '',
+        notesFormat: j.notes ? j.notesFormat : result.notesFormat,
       }))
       toast('불러온 내용과 마감일을 원문에서 확인해 주세요.')
     } catch (e) {
@@ -727,7 +734,7 @@ export function JobDialog({
           {job.source} {job.checked && '　확인일 ' + job.checked}
         </small>
       </div>
-      <Markdown className="notes" text={job.notes || '아직 작성한 메모가 없어요.'} />
+      <PostingBody job={job} />
       {!!job.history?.length && (
         <details className="history">
           <summary>지원 단계 변경 기록</summary>

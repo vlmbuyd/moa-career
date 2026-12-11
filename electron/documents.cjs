@@ -110,6 +110,8 @@ function printHTML(title, text) {
       /<li>(<p>)?\[([ xX])\]\s/g,
       (_, p, check) => '<li class="check-item">' + (p || '') + (check === ' ' ? '☐ ' : '☑ '),
     )
+  // Both "# Title" and an underlined Setext title render an h1. Code samples do not.
+  const heading = markup.trimStart().startsWith('<h1>') ? '' : '<h1>' + escapeHTML(title) + '</h1>'
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
     <title>${escapeHTML(title)}</title><style>
@@ -124,7 +126,7 @@ function printHTML(title, text) {
       pre,blockquote{margin:8pt 0;padding:7pt 10pt}pre{white-space:pre-wrap;word-break:break-word}
       blockquote{border-left:2pt solid #5e7d79}table{border-collapse:collapse;font-size:9.5pt}
       th,td{border:1px solid #d9e0df;text-align:left;padding:4pt 6pt}th{background:#f3f5f6}tr{break-inside:avoid}
-    </style></head><body>${/^#\s/.test(text.trimStart()) ? '' : '<h1>' + escapeHTML(title) + '</h1>'}${markup}</body></html>`
+    </style></head><body>${heading}${markup}</body></html>`
 }
 
 async function renderPDF(BrowserWindow, title, text) {

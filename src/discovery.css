@@ -43,6 +43,27 @@
 .notes.moa-markdown {
   white-space: normal;
 }
+.posting-preview {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.posting-preview > :not(.notes) {
+  flex-shrink: 0;
+}
+.posting-preview > .notes {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 22px 12px 16px 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.posting-preview > .modal-foot {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
 .co-response .moa-markdown {
   white-space: normal;
 }

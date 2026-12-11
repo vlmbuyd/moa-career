@@ -47,6 +47,7 @@ import type { Job, State } from './types'
 import logo from '../assets/mark.svg'
 import './theme.css'
 import BrowserPane from './BrowserPane'
+import Markdown from './Markdown'
 const nav = [
   { id: 'today', name: '오늘', icon: SunMedium },
   { id: 'planner', name: '일정과 루틴', icon: CalendarDays },
@@ -461,7 +462,7 @@ function App({ meta }: { meta: any }) {
                 ))}
               </select>
             </label>
-            <div className="notes">{answer.text}</div>
+            <Markdown className="notes" text={answer.text} />
             <div className="modal-foot">
               <button className="btn" onClick={() => setAnswer(undefined)}>
                 취소

@@ -23,6 +23,7 @@ const { daru } = require('./daru.cjs'),
   { documentAction } = require('./documents.cjs'),
   { coachAction } = require('./coach.cjs'),
   feeds = require('./feeds.cjs')
+const readPosting = require('./posting-reader.cjs').createPostingReader(feeds.fetchPosting)
 const smoke = process.argv.includes('--smoke')
 const hidden = smoke || process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin
 app.setPath(
@@ -244,6 +245,8 @@ function setupIPC() {
         return companies.lookup(p)
       case 'fetch':
         return feeds.fetchPosting(p.url)
+      case 'postingRead':
+        return readPosting(p)
       case 'open':
         return browser.open(p.url)
       case 'browserState':

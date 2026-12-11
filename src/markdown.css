@@ -1,98 +1,153 @@
+/* All rich text comes through this reader, including replies and imported job posts. */
 .moa-markdown {
   min-width: 0;
+  max-width: 100%;
+  color: color-mix(in srgb, var(--ink) 85%, var(--muted));
+  font-size: 15px;
+  font-weight: 400;
+  font-synthesis: weight style;
+  line-height: 1.8;
+  letter-spacing: -0.01em;
   white-space: normal;
+  word-break: keep-all;
   overflow-wrap: anywhere;
-  line-height: 1.78;
-  color: inherit;
-  font-size: inherit;
   user-select: text;
 }
+.moa-markdown > :is(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote) {
+  max-width: 78ch;
+}
 .moa-markdown :is(h1, h2, h3, h4, h5, h6) {
-  color: inherit;
-  letter-spacing: -0.035em;
-  margin: 1.35em 0 0.55em;
-  font-weight: 680;
-  line-height: 1.42;
+  color: var(--ink);
+  margin: 1.55em 0 0.5em;
+  font-weight: 730;
+  line-height: 1.44;
+  letter-spacing: -0.028em;
+  text-wrap: pretty;
 }
 .moa-markdown h1 {
   font-size: 1.6em;
+  line-height: 1.36;
 }
 .moa-markdown h2 {
-  font-size: 1.3em;
+  font-size: 1.34em;
 }
 .moa-markdown h3 {
-  font-size: 1.12em;
+  font-size: 1.16em;
 }
-.moa-markdown :is(h4, h5, h6) {
+.moa-markdown h4 {
+  font-size: 1.06em;
+}
+.moa-markdown :is(h5, h6) {
   font-size: 1em;
 }
-.moa-markdown :is(p, blockquote, ul, ol, pre, table) {
-  margin: 0.75em 0;
-  white-space: normal;
-  color: inherit;
-  font: inherit;
+.moa-markdown :is(h1, h2, h3, h4, h5) + :is(h2, h3, h4, h5, h6) {
+  margin-top: 0.7em;
 }
-.moa-markdown > :first-child,
-.moa-markdown blockquote > :first-child {
+.moa-markdown :is(strong, b) {
+  color: var(--ink);
+  font-weight: 750;
+}
+.moa-markdown :is(p, blockquote, ul, ol, pre, table) {
+  margin: 0.85em 0;
+}
+.moa-markdown :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, blockquote) {
   margin-top: 0;
 }
-.moa-markdown > :last-child,
-.moa-markdown blockquote > :last-child {
-  margin-bottom: 0;
-}
 .moa-markdown :is(ol, ul) {
-  padding-left: 1.55em;
+  padding-inline-start: 1.6em;
+  list-style-position: outside;
+}
+.moa-markdown ol {
+  padding-inline-start: 1.9em;
+}
+.moa-markdown ul {
+  list-style-type: disc;
+}
+.moa-markdown li ul {
+  list-style-type: circle;
+}
+.moa-markdown li li ul {
+  list-style-type: square;
 }
 .moa-markdown li {
-  margin: 0.25em 0;
+  margin-block: 0.38em;
+  padding-inline-start: 0.18em;
 }
-.moa-markdown li :is(ul, ol, p) {
-  margin: 0.16em 0;
+.moa-markdown li :is(ul, ol) {
+  margin: 0.32em 0 0.52em;
+  padding-inline-start: 1.4em;
+}
+.moa-markdown li ol {
+  padding-inline-start: 1.75em;
+}
+.moa-markdown li p {
+  margin: 0.38em 0;
+}
+.moa-markdown li::marker {
+  color: var(--accent);
+  font-weight: 650;
+}
+.moa-markdown li li::marker {
+  color: var(--muted);
 }
 .moa-markdown li.check-item {
   list-style: none;
-  margin-left: -1.28em;
+  text-indent: -1.36em;
 }
-.moa-markdown li::marker {
-  color: currentColor;
+.moa-markdown li.check-item > :not(p:first-child) {
+  text-indent: 0;
 }
 .moa-markdown a {
   color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 65%, transparent);
+  text-underline-offset: 0.2em;
   cursor: pointer;
 }
+.moa-markdown a :is(strong, b) {
+  color: inherit;
+}
+.moa-markdown a:hover {
+  text-decoration-color: currentColor;
+}
+.moa-markdown a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
 .moa-markdown blockquote {
-  border-left: 3px solid var(--accent);
-  background: color-mix(in srgb, var(--soft) 60%, transparent);
-  padding: 10px 14px;
-  border-radius: 0 8px 8px 0;
+  border-inline-start: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--soft) 55%, transparent);
+  color: inherit;
+  padding: 0.72em 1em;
+  border-radius: 0 7px 7px 0;
 }
 .moa-markdown hr {
   border: 0;
-  border-top: 1px solid var(--line);
-  margin: 1.4em 0;
+  border-top: 1px solid var(--control-line);
+  margin: 1.7em 0;
 }
 .moa-markdown code {
-  font:
-    0.9em/1.62 ui-monospace,
-    'SFMono-Regular',
-    Menlo,
-    monospace;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 0.92em;
+  letter-spacing: 0;
   white-space: pre-wrap;
-  word-break: break-word;
+  word-break: normal;
   background: color-mix(in srgb, currentColor 8%, transparent);
-  border-radius: 5px;
-  padding: 0.12em 0.28em;
+  border-radius: 4px;
+  padding: 0.13em 0.32em;
+  box-decoration-break: clone;
+}
+.moa-markdown :is(pre, table) {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  line-height: 1.65;
 }
 .moa-markdown pre {
   white-space: pre;
-  overflow: auto;
-  max-width: 100%;
-  border-radius: 9px;
-  color: inherit;
+  border-radius: 8px;
   border: 1px solid var(--line);
-  padding: 13px 16px;
+  padding: 0.85em 1em;
   background: var(--bg);
   tab-size: 2;
 }
@@ -100,23 +155,30 @@
   white-space: pre;
   background: none;
   padding: 0;
-  word-break: normal;
+  overflow-wrap: normal;
 }
 .moa-markdown table {
   display: block;
-  overflow: auto;
-  max-width: 100%;
   border-collapse: collapse;
-  line-height: 1.6;
-  font-size: 0.94em;
+  font-size: 0.95em;
 }
 .moa-markdown th {
-  background: color-mix(in srgb, currentColor 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+  font-weight: 700;
   text-align: left;
 }
 .moa-markdown :is(th, td) {
-  padding: 0.5em 0.8em;
-  border: 1px solid var(--line);
-  min-width: 5.5em;
+  padding: 0.56em 0.85em;
+  border: 1px solid var(--control-line);
+  min-width: 6em;
   vertical-align: top;
+}
+.moa-markdown > :first-child,
+.moa-markdown :is(blockquote, li) > :first-child:not(ul, ol) {
+  margin-top: 0;
+}
+.moa-markdown > :last-child,
+.moa-markdown :is(blockquote, li) > :last-child {
+  margin-bottom: 0;
 }

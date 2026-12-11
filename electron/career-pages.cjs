@@ -12,6 +12,7 @@ const {
 } = require('./feeds.cjs')
 const { normal, listing } = require('./companies.cjs')
 const brands = require('./brands.cjs')
+const { postingMarkdown } = require('./posting-markdown.cjs')
 const boards = {
   당근: 'greenhouse:daangn',
   센드버드: 'greenhouse:sendbird',
@@ -196,7 +197,11 @@ function listPage(html, base) {
           add({
             role,
             url: item.url || item['@id'],
-            notes: plain(item.description || ''),
+            notes: postingMarkdown(
+              item.description,
+              publicUrl(item.url || item['@id'], base)?.href || base,
+            ),
+            notesFormat: 'markdown',
             summary: item.employmentType === 'INTERN' ? '고용 형태 인턴' : '',
             ...validity(item.validThrough),
           })
@@ -251,8 +256,8 @@ function listPage(html, base) {
   }
   return { rows: [...jobs.values()], indexes: [...indexes] }
 }
-function detail(html) {
-  const parsed = parsePosting(html)
+function detail(html, base) {
+  const parsed = parsePosting(html, base)
   const props = nextProps(html)
   const posting = props?.jobPosting
   const info = props?.recruitment
@@ -262,12 +267,17 @@ function detail(html) {
     return {
       ...parsed,
       role: info.externalTitle || parsed.role,
-      notes: [career, plain(posting.content || ''), parsed.notes].join('\n'),
+      notes: [career, postingMarkdown(posting.content, base), parsed.notes]
+        .filter(Boolean)
+        .join('\n\n')
+        .slice(0, 24000),
       ...validity(info.endAt),
     }
   }
-  const body = plain(html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] || '')
-  if (parsed.notes.length < 150 && body.length > parsed.notes.length) parsed.notes = body.slice(0, 24000)
+  if (parsed.notes.length < 150 && !/<(?:main|article)\b|["']JobPosting["']/i.test(html)) {
+    const body = postingMarkdown(html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1], base)
+    if (body.length > parsed.notes.length) parsed.notes = body.slice(0, 24000)
+  }
   return parsed
 }
 async function publicPage(url, request, signal) {
@@ -307,8 +317,8 @@ async function readCareers(source, settings, request, cache = new Map()) {
     }
     const batch = await Promise.allSettled(
       wanted.slice(i, i + 3).map(async (row) => {
-        const parsed = row.notes ? row : detail(await read(row.url))
-        const notes = [row.summary, parsed.notes].filter(Boolean).join('\n')
+        const parsed = row.notes ? row : detail(await read(row.url), row.url)
+        const notes = [postingMarkdown(row.summary, row.url), parsed.notes].filter(Boolean).join('\n\n')
         if (
           !parsed.notes?.trim() ||
           /(?:enable|activate|turn on)\s+javascript|javascript\s+(?:is\s+)?(?:required|disabled)|자바스크립트.{0,10}(?:허용|활성화)|just a moment\.\.\./i.test(
@@ -322,6 +332,7 @@ async function readCareers(source, settings, request, cache = new Map()) {
           role: row.role,
           url: row.url,
           notes,
+          notesFormat: 'markdown',
           deadline: parsed.deadline || '',
           time: parsed.time,
         }

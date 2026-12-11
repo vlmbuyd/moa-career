@@ -166,7 +166,7 @@ summary:focus-visible {
   ),
 .moa-settings .ms-text textarea,
 .mpl .mpl-aside strong,
-.coach :is(select, textarea, .co-kinds strong, .co-tip, .co-feedback) {
+.coach :is(select, textarea, .co-kinds strong, .co-tip) {
   font-size: 14px;
 }
 .mdoc .mdoc-workspace :is(.mdoc-render, .mdoc-body) {

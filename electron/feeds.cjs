@@ -2,6 +2,8 @@ const { randomUUID } = require('node:crypto')
 const https = require('node:https')
 const dns = require('node:dns')
 const net = require('node:net')
+const { postingMarkdown } = require('./posting-markdown.cjs')
+const { readableText } = require('./posting-reader.cjs')
 function plain(html = '') {
   return decode(String(html))
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
@@ -139,13 +141,16 @@ function closingDate(notes, updatedAt) {
   if (h && (hour > 23 || Number(m) > 59)) return {}
   return validity(date + (h ? 'T' + pad(hour) + ':' + m : ''))
 }
-function jobData(j, provider, slug, company) {
+function jobData(j, provider, slug, company, fallbackURL, settings) {
   const role = plain(j.title || j.text || '')
   const daangn = provider === 'greenhouse' && slug === 'daangn'
   const url =
     daangn && /^\d+$/.test(j.id)
       ? 'https://careers.daangn.com/jobs/role/' + j.id + '/'
-      : j.absolute_url || j.hostedUrl || j.jobUrl
+      : j.absolute_url || j.hostedUrl || j.jobUrl || fallbackURL
+  // A large board can have thousands of unrelated roles. Count them without
+  // parsing every description on Electron's main thread during a scheduled scan.
+  if (settings && !roleMatches(role, settings)) return { role, url, company, source: provider }
   const fields = []
   for (const m of Array.isArray(j.metadata) ? j.metadata : []) {
     if (typeof m?.value !== 'string') continue
@@ -155,26 +160,43 @@ function jobData(j, provider, slug, company) {
   }
   const employment = j.employmentType || j.categories?.commitment
   if (typeof employment === 'string') fields.push('고용 형태 ' + employment)
+  const format = (value) => postingMarkdown(value, url)
   const body = [
-    plain(j.content || j.descriptionPlain || j.descriptionHtml || j.description || ''),
-    ...(j.lists || []).map((x) => plain(x.text) + '\n' + plain(x.content)),
-    plain(j.additionalPlain || j.additional || ''),
+    format(j.content || j.descriptionHtml || j.description) || format(j.descriptionPlain),
+    ...(j.lists || []).map((section) => {
+      // Lever separates section names and gives the list items without a surrounding ul.
+      const label = format(section.text)
+      const content = section.content || ''
+      return [
+        label ? '### ' + label : '',
+        format(/^\s*<li\b/i.test(content) ? '<ul>' + content + '</ul>' : content),
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    }),
+    format(j.additional) || format(j.additionalPlain),
   ]
     .filter(Boolean)
-    .join('\n')
-  const notes = [...fields, body].filter(Boolean).join('\n')
+    .join('\n\n')
+  const notes = [fields.map(format).join('\n'), body].filter(Boolean).join('\n\n')
   const deadline = validity(j.application_deadline || j.validThrough)
   return {
     role,
     url,
     company,
     notes,
+    notesFormat: 'markdown',
     ...(!body.trim() ? { missingBody: true } : {}),
     source: provider,
-    ...(deadline.deadline ? deadline : closingDate(notes, j.updated_at || j.publishedAt)),
+    ...(deadline.deadline
+      ? deadline
+      : closingDate(
+          plain(j.content || j.descriptionHtml || j.description || j.descriptionPlain || ''),
+          j.updated_at || j.publishedAt,
+        )),
   }
 }
-async function feed(line, request = fetch) {
+async function feed(line, request = fetch, settings) {
   const { provider, slug, company, error } = require('./career-pages.cjs').boardSpec(line)
   if (error) throw Error(error)
   const uri = {
@@ -189,7 +211,7 @@ async function feed(line, request = fetch) {
   if (!Array.isArray(rows)) throw Error('목록 형식 변경')
   const jobs = rows
     .filter((j) => j && j.isListed !== false)
-    .map((j) => jobData(j, provider, slug, company))
+    .map((j) => jobData(j, provider, slug, company, undefined, settings))
     .filter((j) => {
       try {
         return !!j.role && !!checkURL(j.url)
@@ -226,7 +248,11 @@ async function scan(s, request, directory = []) {
       try {
         if (source.error) results[i] = { rows: [], error: source.error }
         else if (source.slug) {
-          const rows = await feed([source.provider, source.slug, source.company].join(':'), request)
+          const rows = await feed(
+            [source.provider, source.slug, source.company].join(':'),
+            request,
+            s.settings,
+          )
           const missing = rows.filter((j) => j.missingBody && roleMatches(j.role, s.settings)).length
           results[i] = {
             rows: rows.filter((j) => !j.missingBody),
@@ -254,7 +280,8 @@ async function scan(s, request, directory = []) {
     let matched = 0
     for (const job of rows) {
       if (job.deadline && job.deadline + 'T' + (job.time || '23:59') < nowKST) continue
-      const score = evaluate(job.role, job.notes, s.settings)
+      if (!roleMatches(job.role, s.settings)) continue
+      const score = evaluate(job.role, readableText(job.notes), s.settings)
       if (!score) continue
       matched++
       const id = key(job.url)
@@ -435,7 +462,7 @@ function validity(value) {
   const kst = new Date(+date + 9 * 3600000).toISOString()
   return { deadline: kst.slice(0, 10), time: kst.slice(11, 16) }
 }
-function parsePosting(html) {
+function parsePosting(html, base) {
   const meta = {}
   for (const [tag] of html.matchAll(/<meta\s+[^>]{1,16000}>/gi)) {
     const attrs = {}
@@ -460,20 +487,22 @@ function parsePosting(html) {
   const role =
     clean(post.title) || meta['og:title'] || clean(html.match(/<title\b[^>]*>([^<]*)<\/title>/i)?.[1]) || ''
   const article = html.match(/<(?:article|main)\b[^>]*>([\s\S]*?)<\/(?:article|main)>/i)?.[1]
+  const format = (value) => postingMarkdown(value, base || post.url)
   const notes =
-    clean(post.description) ||
-    clean(article) ||
-    meta['og:description'] ||
-    meta.description ||
-    clean(html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1])
+    format(post.description) ||
+    format(article) ||
+    format(meta['og:description']) ||
+    format(meta.description) ||
+    format(html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1])
   return {
     company: company.slice(0, 120),
     role: role.slice(0, 240),
     notes: notes.slice(0, 24000),
+    notesFormat: 'markdown',
     ...validity(post.validThrough),
   }
 }
-async function fetchPosting(raw) {
+async function fetchPosting(raw, read = readPage) {
   const url = checkURL(raw)
   let result
   const gh =
@@ -485,46 +514,40 @@ async function fetchPosting(raw) {
   const lever =
     url.hostname === 'jobs.lever.co' &&
     url.pathname.match(/^\/([a-z0-9_-]+)\/([a-f0-9-]{36})(?:\/apply)?\/?$/i)
+  const ashby =
+    url.hostname === 'jobs.ashbyhq.com' &&
+    url.pathname.match(/^\/([a-z0-9_-]+)\/([a-f0-9-]{36})(?:\/application)?\/?$/i)
+  let job
   if (gh || (daangn && /^\d+$/.test(daangn))) {
+    const slug = gh ? gh[1] : 'daangn'
+    const id = gh ? gh[2] : daangn
     const data = JSON.parse(
-      await readPage(
-        'https://boards-api.greenhouse.io/v1/boards/' +
-          (gh ? gh[1] : 'daangn') +
-          '/jobs/' +
-          (gh ? gh[2] : daangn),
-      ),
+      await read('https://boards-api.greenhouse.io/v1/boards/' + slug + '/jobs/' + id),
     )
-    const job = jobData(
-      data,
-      'greenhouse',
-      daangn ? 'daangn' : gh[1],
-      daangn ? '당근' : plain(data.company_name),
+    job = jobData(data, 'greenhouse', slug, slug === 'daangn' ? '당근' : plain(data.company_name), url.href)
+  } else if (lever) {
+    const data = JSON.parse(
+      await read('https://api.lever.co/v0/postings/' + lever[1] + '/' + lever[2] + '?mode=json'),
     )
+    job = jobData(data, 'lever', lever[1], lever[1] === 'zoyi' ? '채널톡' : '', url.href)
+  } else if (ashby) {
+    // The public board supplies the full description when the job detail is a client-rendered shell.
+    try {
+      const data = JSON.parse(await read('https://api.ashbyhq.com/posting-api/job-board/' + ashby[1]))
+      const row = data.jobs?.find((j) => j.id === ashby[2] || key(j.jobUrl) === ashby[2])
+      if (row) job = jobData(row, 'ashby', ashby[1], plain(row.companyName), url.href)
+    } catch {}
+  }
+  if (job && !job.missingBody) {
     result = {
       role: job.role,
       company: job.company,
       notes: job.notes.slice(0, 24000),
+      notesFormat: job.notesFormat,
       deadline: job.deadline,
       time: job.time,
     }
-  } else if (lever) {
-    const data = JSON.parse(
-      await readPage('https://api.lever.co/v0/postings/' + lever[1] + '/' + lever[2] + '?mode=json'),
-    )
-    result = {
-      role: plain(data.text),
-      company: lever[1] === 'zoyi' ? '채널톡' : '',
-      notes: [
-        data.descriptionPlain,
-        ...(data.lists || []).map((v) => v.text + '\n' + v.content),
-        data.additionalPlain,
-      ]
-        .map(plain)
-        .join('\n')
-        .trim()
-        .slice(0, 24000),
-    }
-  } else result = require('./career-pages.cjs').detail(await readPage(url.href))
+  } else result = require('./career-pages.cjs').detail(await read(url.href), url.href)
   if (!result.notes && !result.role)
     throw Error('공고 정보를 찾지 못했습니다. 본문을 직접 붙여 넣어 주세요.')
   return result
