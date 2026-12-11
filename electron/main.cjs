@@ -35,6 +35,7 @@ let win,
   db,
   updater,
   companies,
+  browser,
   exiting = false,
   checking,
   scanning,
@@ -243,12 +244,12 @@ function setupIPC() {
         return companies.lookup(p)
       case 'fetch':
         return feeds.fetchPosting(p.url)
-      case 'open': {
-        const u = new URL(p.url)
-        if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password)
-          throw Error('웹 주소를 확인해 주세요.')
-        return shell.openExternal(u.href)
-      }
+      case 'open':
+        return browser.open(p.url)
+      case 'browserState':
+        return browser.action('state')
+      case 'browser':
+        return browser.action(p.action, p)
       case 'folder':
         return shell.openPath(root)
       case 'backup': {
@@ -314,6 +315,8 @@ function buildWindow() {
       nodeIntegration: false,
     },
   })
+  browser = require('./browser.cjs').createBrowser(win, (state) => send({ browser: state }))
+  win.on('closed', () => browser?.destroy())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   win.webContents.session.setPermissionRequestHandler((wc, perm, respond) => respond(false))
@@ -429,6 +432,7 @@ else {
   })
   app.on('before-quit', () => {
     exiting = true
+    browser?.destroy()
   })
   app.on('activate', () => {
     if (!smoke && win && !win.webContents.isLoading()) show()

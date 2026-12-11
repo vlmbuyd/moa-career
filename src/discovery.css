@@ -75,3 +75,25 @@
   font-size: 13px;
   padding: 6px 0 18px;
 }
+
+.preferences summary {
+  cursor: pointer;
+}
+.preferences summary::marker {
+  color: var(--muted);
+}
+.preferences:not([open]) {
+  padding-block: 15px;
+}
+.preferences[open] summary {
+  margin-bottom: 16px;
+}
+.mdoc-template-picker > summary {
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  margin: 5px 0 14px;
+}
+.mdoc-template-picker[open] > summary {
+  margin-bottom: 12px;
+}

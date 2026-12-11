@@ -424,20 +424,23 @@ export default function Documents(props: Props) {
         </div>
       )}
       {!trash && !draft && (
-        <div className="mdoc-templates">
-          {templates.slice(0, 4).map((t) => (
-            <button key={t.kind} onClick={() => openNew(t)}>
-              <span className="mdoc-symbol">
-                <t.icon size={19} />
-              </span>
-              <span>
-                <strong>{t.kind}</strong>
-                <small>{t.help}</small>
-              </span>
-              <Plus size={14} />
-            </button>
-          ))}
-        </div>
+        <details className="mdoc-template-picker" open={!docs.some((d) => !d.trashedAt)}>
+          <summary>양식으로 새 문서 시작하기</summary>
+          <div className="mdoc-templates">
+            {templates.slice(0, 4).map((t) => (
+              <button key={t.kind} onClick={() => openNew(t)}>
+                <span className="mdoc-symbol">
+                  <t.icon size={19} />
+                </span>
+                <span>
+                  <strong>{t.kind}</strong>
+                  <small>{t.help}</small>
+                </span>
+                <Plus size={14} />
+              </button>
+            ))}
+          </div>
+        </details>
       )}
       {!trash && draft && (
         <button className="mdoc-resume" onClick={() => openNew()}>

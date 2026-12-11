@@ -99,3 +99,465 @@ summary:focus-visible {
 .moa-settings .ms-switch[aria-checked='true'] span {
   background: var(--on-accent);
 }
+
+/* Keep secondary text legible in tables, editors and schedule controls. */
+.company-actions button,
+.job-stage small,
+.scan-source,
+.watch-companies button,
+.moa-settings
+  :is(.ms-ver, .ms-state, .ms-path, .ms-note, .ms-error, .ms-add label, .ms-copy > div, .ms-text > small),
+.mdoc
+  :is(
+    small,
+    kbd,
+    .mdoc-row,
+    .mdoc-bottom,
+    .mdoc-bottom button,
+    .mdoc-note,
+    .mdoc-side button,
+    .mdoc-state,
+    .mdoc-meta select,
+    .mdoc-pick,
+    .mdoc-format button,
+    .mdoc-switch button,
+    .mdoc-preview-controls,
+    .mdoc-explain,
+    .mdoc-reset
+  ),
+.mpl
+  :is(
+    .mpl-cell,
+    .mpl-top .btn,
+    .mpl-weekday,
+    .mpl-aside small,
+    .mpl-chip,
+    .mpl-cell small,
+    .mpl-legend,
+    .mpl-progress,
+    .mpl-empty,
+    .mpl-form p
+  ),
+.coach
+  :is(
+    .co-faint,
+    .co-note,
+    .co-instructions p,
+    .co-pick label,
+    .co-tags button:not(.btn),
+    .co-step,
+    .co-kinds small,
+    .co-link small,
+    .co-you small,
+    .co-count button:not(.btn),
+    details
+  ) {
+  font-size: 13px;
+}
+.mdoc
+  :is(
+    .mdoc-row strong,
+    .mdoc-templates strong,
+    .mdoc-drop b,
+    .mdoc-search input,
+    .mdoc-search select,
+    .mdoc-tabs button,
+    .mdoc-side h3
+  ),
+.moa-settings .ms-text textarea,
+.mpl .mpl-aside strong,
+.coach :is(select, textarea, .co-kinds strong, .co-tip, .co-feedback) {
+  font-size: 14px;
+}
+.mdoc .mdoc-workspace :is(.mdoc-render, .mdoc-body) {
+  font-size: 15px;
+  line-height: 1.8;
+}
+.mdoc .mdoc-workspace.split :is(.mdoc-body, .mdoc-render) {
+  font-size: 14px;
+}
+.co-box {
+  border-radius: 12px;
+}
+.mdoc .mdoc-templates button,
+.mdoc .mdoc-resume,
+.mdoc .mdoc-drop {
+  border-radius: 9px;
+}
+.mdoc .mdoc-templates button {
+  gap: 9px;
+  padding: 12px;
+}
+.mdoc .mdoc-templates small {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.mdoc .mdoc-side .panel {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  padding: 12px 4px;
+}
+.mdoc .mdoc-side .panel + .panel {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.mdoc .mdoc-table .mdoc-label {
+  background: color-mix(in srgb, var(--card) 50%, var(--bg));
+}
+.mdoc .mdoc-row {
+  border-color: var(--faint-line);
+}
+.mpl .mpl-cell {
+  padding: 5px 4px;
+  height: clamp(85px, 11vh, 120px);
+}
+.mpl .mpl-chip {
+  line-height: 19px;
+  min-height: 19px;
+}
+.mpl .mpl-chip.due {
+  display: block;
+  min-width: 0;
+}
+.preferences.panel {
+  padding-inline: 0;
+}
+.preferences summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+  margin: 0 5px 3px;
+}
+.preferences[open] summary::after {
+  transform: rotate(225deg);
+  margin-bottom: -3px;
+}
+.preferences summary .tag {
+  margin-left: auto;
+}
+.scan-sources.panel {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.scan-sources summary {
+  color: var(--body);
+  font-size: 14px;
+  padding: 4px 0;
+}
+.scan-sources[open] > div {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.scan-source {
+  padding: 12px 0;
+  line-height: 1.6;
+}
+.scan-source small {
+  margin-top: 3px;
+}
+.scan-source b {
+  font-size: 14px;
+}
+.scan-note {
+  line-height: 1.65;
+}
+/* In split view, give the website space without squeezing the main navigation. */
+.browser-open .shell {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+.browser-open .rail {
+  padding: 55px 10px 16px;
+}
+.browser-open .rail :is(.brand, .search-box, .nav-item, .vault) {
+  justify-content: center;
+  gap: 0;
+  padding-inline: 0;
+  margin-inline: 0;
+  position: relative;
+}
+.browser-open .rail :is(.brand, .search-box) {
+  font-size: 0;
+  letter-spacing: 0;
+}
+.browser-open .rail .brand {
+  margin-bottom: 16px;
+}
+.browser-open .rail .search-box {
+  min-height: 38px;
+}
+.browser-open .rail :is(.nav-label, .search-box span, .vault span, .vault svg:last-child) {
+  display: none;
+}
+.browser-open .rail .group-name {
+  font-size: 0;
+  margin: 13px 7px;
+  border-top: 1px solid var(--line);
+}
+.browser-open .rail :is(.search-box, .nav-item, .vault) > svg {
+  width: 19px;
+  height: 19px;
+}
+.browser-open .rail :is(.counter, .dot) {
+  position: absolute;
+  width: 7px;
+  min-width: 0;
+  height: 7px;
+  padding: 0;
+  top: 5px;
+  right: 5px;
+  font-size: 0;
+}
+.browser-open .rail .counter {
+  background: var(--accent);
+}
+.browser-open .toolbar {
+  padding-inline: 34px 16px;
+}
+.browser-open .content {
+  padding: 17px 21px 34px;
+}
+/* The usable width depends on the panel divider, not the screen size. */
+@container workspace (max-width: 760px) {
+  .home-grid,
+  .mpl .mpl-columns,
+  .mdoc .mdoc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mdoc .mdoc-side,
+  .mdoc .mdoc-templates,
+  .mpl .mpl-aside {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .mdoc .mdoc-paper,
+  .block {
+    padding: 17px;
+  }
+  .mdoc .mdoc-heading,
+  .mdoc .mdoc-confirm,
+  .page-head,
+  .page-head .actions,
+  .mpl .mpl-actions,
+  .modal-foot {
+    flex-wrap: wrap;
+  }
+  .page-head {
+    gap: 13px;
+    margin-bottom: 18px;
+  }
+  .page-head h1 {
+    font-size: 24px;
+  }
+  .page-head p {
+    max-width: 46ch;
+  }
+  .mdoc .mdoc-tabs,
+  .tabs {
+    gap: 15px;
+  }
+  .mdoc .mdoc-tabs {
+    row-gap: 3px;
+  }
+  .filters {
+    flex-wrap: wrap;
+  }
+  .filters .search-input {
+    flex-basis: 100%;
+  }
+  .filters select {
+    flex: 1;
+    max-width: none;
+  }
+  .mdoc .mdoc-row {
+    gap: 7px;
+    padding-inline: 12px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 40px 112px 14px;
+  }
+  .mdoc .mdoc-workspace.split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .mdoc .mdoc-workspace.split .mdoc-render {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 16px 0 0;
+  }
+  .moa-settings {
+    --ms-pad: 16px;
+  }
+  .moa-settings .ms-row {
+    gap: 16px;
+  }
+  .moa-settings .ms-add,
+  .watch-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .watch-form label:nth-child(2) {
+    grid-column: 1/-1;
+  }
+  .moa-settings .ms-source {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 12px;
+  }
+  .moa-settings .ms-tabs {
+    gap: 15px;
+    row-gap: 4px;
+  }
+  .moa-settings .ms-box > header {
+    flex-wrap: wrap;
+  }
+  .jobline.company-row,
+  .jobline.labels {
+    grid-template-columns: minmax(0, 1fr) 83px 91px 85px 14px;
+    gap: 8px;
+    padding-inline: 14px;
+  }
+  .found {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .found .company {
+    min-width: calc(100% - 102px);
+  }
+  .found .btn {
+    margin-left: auto;
+  }
+}
+@container workspace (max-width: 625px) {
+  .jobline.labels {
+    display: flex;
+  }
+  .jobline.labels > span:not(:first-child) {
+    display: none;
+  }
+  .jobline.company-row {
+    grid-template-columns: minmax(0, 1fr) auto 15px;
+    grid-template-areas: 'company links arrow' 'meta date date';
+    gap: 10px 8px;
+  }
+  .company-row .company {
+    grid-area: company;
+    gap: 10px;
+  }
+  .company-row .col-links {
+    grid-area: links;
+  }
+  .company-row > svg {
+    grid-area: arrow;
+  }
+  .company-row .job-stage {
+    grid-area: meta;
+    padding-left: 47px;
+  }
+  .company-row .jobdate {
+    grid-area: date;
+    text-align: right;
+  }
+  .company-row :is(.job-stage, .jobdate) {
+    font-size: 13px;
+    color: var(--body);
+  }
+  .company-row :is(.job-stage, .jobdate) small {
+    display: inline;
+    margin-left: 7px;
+  }
+  .company-row .jobdate::before {
+    content: '마감 ';
+    color: var(--muted);
+  }
+  .company-row .company-title {
+    margin-bottom: 2px;
+  }
+  .focus-banner {
+    gap: 10px;
+    padding: 16px;
+    min-height: 154px;
+  }
+  .focus-content {
+    gap: 13px;
+  }
+  .countdown {
+    width: 115px;
+  }
+  .focus-banner .focus-org h2 {
+    font-size: 21px;
+  }
+  .focus-org {
+    gap: 10px;
+  }
+  .metrics button {
+    padding-left: 12px;
+  }
+  .metrics span {
+    gap: 5px;
+  }
+  .metrics b {
+    font-size: 24px;
+  }
+  .mdoc .mdoc-templates button {
+    padding: 10px;
+  }
+  .mdoc .mdoc-row {
+    grid-template-columns: minmax(0, 1fr) 38px 112px 14px;
+  }
+  .mdoc button.mdoc-row strong {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+  }
+  .mdoc .mdoc-row > :first-child {
+    grid-area: 1 / 1;
+  }
+  .mdoc .mdoc-row > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-left: 43px;
+  }
+  .mdoc .mdoc-row > :nth-child(n + 3) {
+    grid-row: 1;
+  }
+  .mdoc .mdoc-row.mdoc-label > :nth-child(2) {
+    display: none;
+  }
+  .mdoc .mdoc-row > .doc-company {
+    font-size: 13px;
+  }
+  .mdoc .mdoc-side,
+  .mpl .mpl-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .moa-settings .ms-row:has(.ms-control :is(.actions, select, .btn)) {
+    flex-direction: column;
+    align-items: start;
+    gap: 10px;
+  }
+  .moa-settings .ms-control {
+    max-width: 100%;
+  }
+  .moa-settings .ms-control .actions {
+    justify-content: start;
+  }
+  .moa-settings .ms-text textarea {
+    min-height: 92px;
+  }
+  .mpl .mpl-legend {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .mpl .mpl-top {
+    padding-inline: 12px;
+  }
+  .scan-source {
+    gap: 10px;
+  }
+}

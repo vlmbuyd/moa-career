@@ -1,0 +1,197 @@
+body.browser-open {
+  --moa-workspace-width: calc(100vw - var(--browser-width));
+}
+body.browser-open .shell {
+  width: var(--moa-workspace-width);
+}
+/* Keep application dialogs on the left, including the job dialog that launched the page. */
+body.browser-open .shell .overlay {
+  left: 0;
+  right: auto;
+  width: var(--moa-workspace-width);
+  padding: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+body.browser-open .shell .modal {
+  width: min(560px, 100%);
+  max-width: 100%;
+  min-width: 0;
+  padding: 22px;
+}
+body.browser-open .shell .modal.wide {
+  width: min(710px, 100%);
+}
+body.browser-open .shell .modal-foot {
+  flex-wrap: wrap;
+}
+body.browser-open .shell .modal .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+body.browser-open .shell .modal .modal-head h2 {
+  min-width: 0;
+}
+body.browser-open .shell .toast {
+  left: calc(var(--moa-workspace-width) / 2);
+  width: max-content;
+  max-width: min(620px, calc(var(--moa-workspace-width) - 48px));
+  overflow-wrap: anywhere;
+}
+
+.mb-pane {
+  position: fixed;
+  z-index: 25;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--browser-width);
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: var(--bg);
+  border-left: 1px solid var(--control-line);
+  box-shadow: -5px 0 18px #0000000c;
+  -webkit-app-region: no-drag;
+  user-select: none;
+}
+.mb-pane .mb-divider {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: -7px;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+.mb-pane .mb-divider:before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 4px;
+  width: 3px;
+  transition: background-color 0.14s;
+}
+.mb-pane .mb-divider:after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 20px);
+  left: 3px;
+  height: 40px;
+  width: 5px;
+  border-radius: 4px;
+  background: var(--control-line);
+  box-shadow: 0 0 0 1px var(--bg);
+}
+.mb-pane .mb-divider:hover:before,
+.mb-pane .mb-divider:focus-visible:before,
+.mb-pane.mb-dragging .mb-divider:before,
+.mb-pane .mb-divider:hover:after,
+.mb-pane .mb-divider:focus-visible:after,
+.mb-pane.mb-dragging .mb-divider:after {
+  background: var(--accent);
+}
+.mb-pane .mb-divider:focus-visible {
+  outline: 0;
+}
+.mb-pane .mb-tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  flex: none;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  background: var(--rail);
+  padding: 0 10px 0 12px;
+  -webkit-app-region: drag;
+}
+.mb-pane .mb-tools .icon-btn {
+  color: var(--body);
+  width: 30px;
+  height: 30px;
+}
+.mb-pane .mb-tools .icon-btn:disabled {
+  color: var(--hint);
+}
+.mb-pane .mb-location {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 7px;
+  margin: 0 3px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+.mb-pane .mb-location > div {
+  min-width: 0;
+}
+.mb-pane .mb-location strong,
+.mb-pane .mb-location span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mb-pane .mb-location strong {
+  font-weight: 620;
+  font-size: 13px;
+  color: var(--ink);
+  letter-spacing: 0;
+}
+.mb-pane .mb-location span {
+  margin-top: 2px;
+  font-size: 11.5px;
+}
+.mb-pane .mb-surface {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  background: var(--bg);
+}
+.mb-pane .mb-size {
+  font:
+    12px ui-monospace,
+    Menlo,
+    monospace;
+  color: var(--muted);
+}
+.mb-pane .mb-warning {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--amber);
+  background: var(--amber-soft);
+  padding: 9px 15px;
+  overflow-wrap: anywhere;
+}
+.mb-pane .mb-fallback {
+  max-width: min(96%, 455px);
+  text-align: center;
+  padding: 24px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.mb-pane .mb-fallback h3 {
+  margin: 12px 0 6px;
+  color: var(--ink);
+  font-size: 17px;
+}
+.mb-pane .mb-fallback p {
+  font-size: 13px;
+  margin: 0 0 20px;
+  overflow-wrap: anywhere;
+}
+.mb-pane .mb-fallback .actions {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mb-pane .mb-divider:before {
+    transition: none;
+  }
+}

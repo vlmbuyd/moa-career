@@ -46,6 +46,7 @@ import {
 import type { Job, State } from './types'
 import logo from '../assets/mark.svg'
 import './theme.css'
+import BrowserPane from './BrowserPane'
 const nav = [
   { id: 'today', name: '오늘', icon: SunMedium },
   { id: 'planner', name: '일정과 루틴', icon: CalendarDays },
@@ -254,7 +255,7 @@ function App({ meta }: { meta: any }) {
             <img src={logo} width="34" height="34" alt="" />
             Moa
           </div>
-          <button className="search-box" onClick={() => searchFor('')}>
+          <button className="search-box" title="검색 (⌘K)" aria-label="검색" onClick={() => searchFor('')}>
             <Search size={15} />
             검색
             <span>
@@ -272,10 +273,11 @@ function App({ meta }: { meta: any }) {
                 <button
                   onClick={() => go(t.id)}
                   className={'nav-item ' + (page === t.id ? 'selected' : '')}
-                  title={'⌘' + (i + 1)}
+                  title={t.name + ' (⌘' + (i + 1) + ')'}
+                  aria-label={t.name}
                 >
                   <t.icon size={17} />
-                  {t.name}
+                  <span className="nav-label">{t.name}</span>
                   {t.id === 'discover' && !!state.scan?.found.length && (
                     <span className="counter">{state.scan.found.length}</span>
                   )}
@@ -287,11 +289,19 @@ function App({ meta }: { meta: any }) {
             <button
               className={'nav-item ' + (page === 'settings' ? 'selected' : '')}
               onClick={() => go('settings')}
+              title="설정"
+              aria-label="설정"
             >
               <Cog size={17} />
-              설정{update?.status === 'ready' && <i className="dot" />}
+              <span className="nav-label">설정</span>
+              {update?.status === 'ready' && <i className="dot" />}
             </button>
-            <button className="vault" onClick={() => call('folder')}>
+            <button
+              className="vault"
+              title="로컬 보관함"
+              aria-label="로컬 보관함"
+              onClick={() => call('folder')}
+            >
               <HardDrive size={16} />
               <span>
                 {error ? '저장 상태 확인' : '내 Mac에 저장'}
@@ -473,6 +483,7 @@ function App({ meta }: { meta: any }) {
           </button>
         )}
       </div>
+      <BrowserPane />
     </Companies>
   )
 }

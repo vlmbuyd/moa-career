@@ -91,7 +91,7 @@
 }
 .jobline.company-row,
 .jobline.labels {
-  grid-template-columns: minmax(0, 1fr) 88px 82px 76px 90px 87px 15px;
+  grid-template-columns: minmax(0, 1fr) 100px 105px 100px 15px;
 }
 .jobline.company-row {
   position: relative;
@@ -162,7 +162,7 @@
 @media (max-width: 1190px) {
   .jobline.company-row,
   .jobline.labels {
-    grid-template-columns: minmax(0, 1fr) 70px 65px 60px 82px 80px 12px;
+    grid-template-columns: minmax(0, 1fr) 90px 94px 85px 12px;
     gap: 7px;
   }
   .company-actions.quick button {
@@ -171,4 +171,25 @@
   .company-row .company {
     gap: 8px;
   }
+}
+
+.company-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 5px;
+}
+.company-title .tag {
+  flex: none;
+}
+.company-title b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.job-stage small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 5px;
 }

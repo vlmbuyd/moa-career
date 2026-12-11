@@ -14,8 +14,8 @@
   --control-line: #3a3d40;
   --ink: #f3f2ed;
   --body: #ced0d1;
-  --muted: #a0a6ac;
-  --hint: #90969e;
+  --muted: #adb3b8;
+  --hint: #9ba2a9;
   --accent: #8cdec3;
   --accent-hover: #a0e9d1;
   --on-accent: #102e24;
@@ -40,11 +40,11 @@
   color: var(--ink);
   background: var(--bg);
   font:
-    14px/1.55 -apple-system,
+    15px/1.58 -apple-system,
     BlinkMacSystemFont,
     'Apple SD Gothic Neo',
     sans-serif;
-  letter-spacing: -0.021em;
+  letter-spacing: -0.015em;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
@@ -62,8 +62,8 @@
   --control-line: #d6dbd8;
   --ink: #202524;
   --body: #424b49;
-  --muted: #67706f;
-  --hint: #707a78;
+  --muted: #596663;
+  --hint: #677370;
   --accent: #0a6c55;
   --accent-hover: #065941;
   --on-accent: white;
@@ -154,10 +154,10 @@ textarea {
   display: block;
   background: var(--input);
   border: 1px solid var(--control-line);
-  border-radius: 9px;
+  border-radius: 8px;
   padding: 9px 12px;
   width: 100%;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.5;
 }
@@ -176,7 +176,7 @@ textarea {
   color: var(--hint);
 }
 small {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .muted {
@@ -228,10 +228,10 @@ small {
   white-space: nowrap;
   min-height: 37px;
   border: 1px solid var(--control-line);
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--layer);
   padding: 8px 14px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   gap: 6px;
   box-shadow: 0 1px 2px #162e2906;
@@ -269,7 +269,7 @@ small {
 .text-link {
   display: inline-flex;
   gap: 4px;
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
   color: var(--muted);
   font-weight: 500;
@@ -285,7 +285,7 @@ small {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   min-width: 0;
 }
@@ -340,16 +340,16 @@ small {
 .search-box {
   border: 1px solid var(--control-line);
   background: var(--card);
-  border-radius: 9px;
+  border-radius: 8px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   padding: 8px 11px;
   gap: 8px;
   margin: 0 2px;
 }
 .search-box span {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 13px;
   gap: 3px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -357,19 +357,19 @@ small {
   color: var(--muted);
 }
 .group-name {
-  margin: 26px 13px 8px;
+  margin: 23px 13px 7px;
   color: var(--muted);
   font-weight: 570;
-  font-size: 11.5px;
+  font-size: 13px;
 }
 .nav-item {
   width: 100%;
   gap: 11px;
   text-align: left;
   color: var(--body);
-  border-radius: 9px;
+  border-radius: 8px;
   font-weight: 500;
-  padding: 10px 13px;
+  padding: 9px 13px;
   margin-top: 3px;
   min-height: 40px;
   transition:
@@ -390,7 +390,7 @@ small {
 }
 .counter,
 .number {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--accent);
   background: var(--soft);
   font-weight: 650;
@@ -420,14 +420,14 @@ small {
   width: 100%;
   color: var(--body);
   text-align: left;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 .vault span {
   flex: 1;
 }
 .vault small {
-  font-size: 11px;
+  font-size: 13px;
   display: block;
   font-weight: 400;
   color: var(--muted);
@@ -455,7 +455,7 @@ small {
   align-items: center;
   gap: 9px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .crumb b {
   color: var(--body);
@@ -471,7 +471,7 @@ small {
   width: 7px;
   height: 7px;
   border: 1px solid var(--bg);
-  border-radius: 9px;
+  border-radius: 8px;
   top: 4px;
   right: 5px;
 }
@@ -487,6 +487,7 @@ main {
   overscroll-behavior: contain;
 }
 .content {
+  container: workspace / inline-size;
   max-width: 1380px;
   margin: 0 auto;
   padding: 25px clamp(25px, 3vw, 50px) 46px;
@@ -496,13 +497,13 @@ main {
 }
 .page-head p,
 .coach .page-head p {
-  font-size: 13px;
+  font-size: 14px;
   margin-top: 5px;
 }
 .panel {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: 12px;
   box-shadow: var(--shadow);
   min-width: 0;
 }
@@ -514,6 +515,14 @@ main {
   grid-template-columns: minmax(0, 1.61fr) minmax(320px, 1fr);
   align-items: start;
   gap: 18px;
+}
+.home-grid > .focus-banner,
+.home-grid > .overview {
+  grid-column: 1 / -1;
+}
+.today .new-jobs {
+  margin-right: 9px;
+  font-size: 14px;
 }
 .stack {
   display: grid;
@@ -536,7 +545,7 @@ main {
   position: relative;
   overflow: hidden;
   border: 1px solid var(--focus-line);
-  border-radius: 15px;
+  border-radius: 12px;
   background:
     radial-gradient(
       ellipse 58% 142% at 88% 17%,
@@ -564,7 +573,7 @@ main {
   max-width: 100%;
   align-items: center;
   color: var(--body);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   gap: 8px;
   font-variant-numeric: tabular-nums;
@@ -605,7 +614,7 @@ main {
 }
 .focus-banner p {
   color: var(--muted);
-  font-size: 13.5px;
+  font-size: 14px;
   margin: 3px 0 0;
 }
 .banner-link {
@@ -644,7 +653,7 @@ main {
   margin-top: 3px;
 }
 .dial-text small {
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.3;
   font-weight: 500;
   color: var(--body);
@@ -682,7 +691,7 @@ main {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--body);
 }
 .metrics b {
@@ -714,10 +723,7 @@ main {
 .company,
 .related,
 .found,
-.task,
-.today-plan,
-.shortcut-list button,
-.no-plans {
+.today-plan {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -734,7 +740,6 @@ main {
 }
 .jrow + .jrow,
 .jobline + .jobline,
-.shortcut-list button + button,
 .found + .found {
   border-top: 1px solid var(--faint-line);
 }
@@ -742,17 +747,15 @@ main {
 .jobline:hover .stretch b,
 .related:hover,
 .company:hover b,
-.shortcut-list button:hover b {
+.today-plan:hover {
   color: var(--accent);
 }
 .jrow > svg,
 .jobline > svg,
-.shortcut-list button > svg,
 .related > svg:last-child {
   color: var(--muted);
 }
-.mark,
-.tile {
+.mark {
   display: grid;
   place-items: center;
   width: 37px;
@@ -762,13 +765,11 @@ main {
   font-weight: 700;
   font-size: 16px;
 }
-.mark0,
-.tile.interview {
+.mark0 {
   background: var(--amber-soft);
   color: var(--amber);
 }
-.mark1,
-.tile.chat {
+.mark1 {
   background: var(--purple-soft);
   color: var(--purple);
 }
@@ -776,8 +777,7 @@ main {
   background: var(--pink-soft);
   color: var(--pink);
 }
-.mark3,
-.tile.discover {
+.mark3 {
   background: var(--soft);
   color: var(--accent);
 }
@@ -794,7 +794,7 @@ main {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 550;
   white-space: nowrap;
   border-radius: 6px;
@@ -808,7 +808,7 @@ main {
   background: transparent;
   font-weight: 650;
   min-width: 40px;
-  font-size: 12.5px;
+  font-size: 13px;
   padding: 2px 0;
 }
 .urgent {
@@ -826,108 +826,23 @@ main {
   color: var(--amber);
   background: var(--amber-soft);
 }
-.progress {
-  font-size: 12px;
-  color: var(--muted);
-  margin: 16px 0 13px;
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-.progress b {
-  color: var(--accent);
-  font-size: 15px;
-}
-.progressbar {
-  flex: 1;
-  height: 5px;
-  background: var(--control-line);
-  border-radius: 10px;
-  overflow: hidden;
-}
-.progressbar div {
-  background: var(--accent);
-  transition: width 0.3s;
-  height: 100%;
-  border-radius: 10px;
-}
-.task {
-  width: 100%;
-  padding: 11px 0;
-  font-size: 13.5px;
-  font-weight: 500;
-  gap: 10px;
-}
-.task span:nth-child(2) {
-  overflow-wrap: anywhere;
-}
-.task small {
-  flex: none;
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-.task .tick {
-  width: 18px;
-  height: 18px;
-  border-radius: 6px;
-  border: 1.4px solid color-mix(in srgb, var(--muted) 45%, var(--control-line));
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-}
-.task:hover .tick {
-  border-color: var(--accent);
-}
-.task.checked .tick {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent);
-}
-.task.checked span:nth-child(2),
 .finished {
   color: var(--muted);
   text-decoration: line-through;
 }
-.routine-box {
-  padding-bottom: 17px;
-}
-.today-plan,
-.no-plans {
-  font-size: 13px;
+.today-plan {
+  font-size: 14px;
   padding: 14px 0 4px;
   width: 100%;
   word-break: break-word;
 }
 .today-plan b {
   color: var(--accent);
-  font-size: 12px;
+  font-size: 13px;
 }
-.no-plans {
-  justify-content: center;
-  color: var(--muted);
-  background: color-mix(in srgb, var(--bg) 66%, var(--card));
-  margin-top: 13px;
-  border-radius: 11px;
-  padding: 21px 8px;
-}
-.no-plans svg {
-  color: var(--muted);
-}
-.shortcut-list {
-  padding: 3px 23px;
-}
-.shortcut-list button {
-  width: 100%;
-  padding: 18px 0;
-}
-.shortcut-list .stretch b,
 .jrow b,
 .jobline b {
   font-weight: 620;
-}
-.shortcut-list .stretch small {
-  margin-top: 2px;
 }
 .tabs {
   display: flex;
@@ -939,7 +854,7 @@ main {
 }
 .tabs button {
   padding: 9px 2px 12px;
-  font-size: 13.5px;
+  font-size: 14px;
   white-space: nowrap;
   color: var(--muted);
   border-bottom: 2px solid transparent;
@@ -971,7 +886,7 @@ main {
   border: 1px solid var(--control-line);
   background: var(--input);
   padding: 0 13px;
-  border-radius: 9px;
+  border-radius: 8px;
   color: var(--muted);
 }
 .search-input input:not([type]) {
@@ -996,16 +911,17 @@ main {
   align-items: center;
   gap: 12px;
   padding: 16px 23px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .jobline:hover:not(.labels) {
   background: var(--hover);
 }
 .jobline b {
-  font-size: 14px;
+  font-size: 15px;
 }
 .labels {
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 550;
   color: var(--muted);
   background: color-mix(in srgb, var(--card) 50%, var(--bg));
   padding-block: 13px;
@@ -1015,20 +931,24 @@ main {
 }
 .jobdate small {
   display: block;
-  font-size: 11px;
+  font-size: 13px;
 }
 .preferences {
-  background: var(--focus-bg);
-  border-color: var(--focus-line);
-  margin-bottom: 20px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0 0 18px;
+  box-shadow: none;
+  margin-bottom: 18px;
 }
 .preferences p {
   margin: 12px 0 7px;
-  max-width: 760px;
-  line-height: 1.75;
+  max-width: 68ch;
+  line-height: 1.7;
 }
 .scan-note {
-  font-size: 12px;
+  font-size: 13px;
   margin: 14px 0;
   color: var(--muted);
 }
@@ -1052,7 +972,7 @@ main {
   width: min(560px, 95vw);
   max-height: 88vh;
   overflow: auto;
-  border-radius: 16px;
+  border-radius: 13px;
   background: var(--card);
   padding: 26px;
   box-shadow: 0 20px 90px #0004;
@@ -1081,7 +1001,7 @@ main {
   gap: 13px;
   flex-wrap: wrap;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   margin: 14px 0 20px;
 }
 .job-links {
@@ -1095,17 +1015,16 @@ main {
   overflow-wrap: anywhere;
   max-height: 40vh;
   overflow: auto;
-  padding: 18px 20px;
-  background: var(--bg);
-  border-radius: 12px;
-  font-size: 13px;
-  line-height: 1.85;
+  padding: 18px 4px 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  line-height: 1.78;
 }
 .related {
   width: 100%;
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 .related svg:last-child {
@@ -1118,7 +1037,7 @@ main {
   max-width: 45%;
 }
 .history {
-  font-size: 13px;
+  font-size: 14px;
   margin: 18px 0 10px;
   color: var(--body);
 }
@@ -1135,7 +1054,7 @@ main {
   text-align: center;
   gap: 12px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 .empty h3 {
   color: var(--ink);
@@ -1161,7 +1080,7 @@ main {
   padding: 13px 19px;
   box-shadow: 0 6px 26px #173c3321;
   border-radius: 13px;
-  font-size: 13px;
+  font-size: 14px;
   white-space: pre-line;
   text-align: left;
   word-break: keep-all;
@@ -1224,9 +1143,6 @@ main {
   }
   .focus-banner .focus-org h2 {
     font-size: 22px;
-  }
-  .task {
-    font-size: 13px;
   }
 }
 @media (max-height: 760px) {

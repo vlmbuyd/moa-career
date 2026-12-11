@@ -87,8 +87,7 @@ async function verify() {
     await page.locator('.focus-banner img').waitFor()
     assert.ok(await page.locator('.focus-banner img').evaluate((i) => i.complete && i.naturalWidth === 32))
     await capture('today')
-    await page.locator('.task').first().click()
-    assert.equal(await page.locator('.task.checked').count(), 1)
+    assert.equal(await page.locator('.routine-box,.shortcut-list,.no-plans').count(), 0)
     await page.locator('.focus-banner').click()
     await capture('detail')
     const detail = page.getByRole('dialog')
@@ -179,9 +178,7 @@ async function verify() {
     await page.locator('.results button').first().click()
     await page.getByRole('dialog', { name: '테스트 기업' }).waitFor()
     assert.deepEqual(errors, [])
-    console.log(
-      'Desktop flows OK: create, edit, filter, search, routine, interview, preferences, 8 pages x 2 sizes',
-    )
+    console.log('Desktop flows OK: create, edit, filter, search, interview, preferences, 8 pages x 2 sizes')
   } finally {
     await browser.close()
   }

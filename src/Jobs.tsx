@@ -141,9 +141,7 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
       <section className="panel table">
         <div className="jobline labels">
           <span>기업과 직무　{list.length}</span>
-          <span>추천</span>
           <span>지원 단계</span>
-          <span>접수</span>
           <span>마감일</span>
           <span className="col-links">바로가기</span>
           <span />
@@ -153,15 +151,17 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
             <button className="company" onClick={() => openJob(j.id)}>
               <Mark job={j} />
               <span className="stretch">
-                <b>{j.company}</b>
+                <span className="company-title">
+                  <b>{j.company}</b>
+                  <Tag text={j.priority} />
+                </span>
                 <small>{j.role}</small>
               </span>
             </button>
-            <span>
-              <Tag text={j.priority} />
+            <span className="job-stage">
+              {j.stage}
+              <small>{j.status || '접수 미확인'}</small>
             </span>
-            <span>{j.stage}</span>
-            <span className="muted">{j.status || '미확인'}</span>
             <span className="jobdate">
               {j.deadline ? (
                 <>
@@ -189,11 +189,6 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
   const [busy, setBusy] = useState(false),
     [preview, setPreview] = useState<Job>()
   const found = s.scan?.found || []
-  const saved = s.jobs
-    .filter(
-      (j) => active(j) && j.stage === '관심 기업' && j.priority === '우선 지원' && j.status === '모집 중',
-    )
-    .sort(sortJobs)
   async function scan() {
     setBusy(true)
     try {
@@ -239,44 +234,26 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
           </button>
         </div>
       </div>
-      <section className="panel block preferences">
-        <div className="between">
-          <h2>찾고 있는 팀</h2>
+      <details className="panel block preferences">
+        <summary className="between">
+          <b>공고 검색 조건</b>
           <span className="tag">
             {s.scan?.sources?.length ?? s.settings.feeds.split('\n').filter(Boolean).length}개 채용 목록
           </span>
-        </div>
+        </summary>
         <p>{s.settings.goal}</p>
         <small>
           신입, 인턴, 주니어, 경력 무관 등 조건이 드러난 공고를 골라요. 지원 전 원문에서 자격과 접수 여부를
           확인하세요.
         </small>
-      </section>
-      {!!saved.length && (
-        <section className="panel block" style={{ marginBottom: 18 }}>
-          <div className="between">
-            <h2>
-              관심 기업 중 우선 지원 <span className="number">{saved.length}</span>
-            </h2>
-            <button className="sub-link" onClick={() => go('jobs', { filter: '관심 기업' })}>
-              관심 기업 전체
-              <ChevronRight size={14} />
-            </button>
-          </div>
-          <div className="rows">
-            {saved.map((j) => (
-              <Row key={j.id} job={j} onClick={() => openJob(j.id)} />
-            ))}
-          </div>
-        </section>
-      )}
+      </details>
       {s.scan && (
         <div className="scan-note">
           {new Date(s.scan.at).toLocaleString('ko-KR')}　{s.scan.message}
         </div>
       )}
       {!!s.scan?.sources?.length && (
-        <details className="panel scan-sources" open={!!s.scan.failed}>
+        <details className="panel scan-sources">
           <summary>
             회사별 확인 결과{' '}
             <span>
