@@ -117,21 +117,8 @@ async function syncDaru() {
   syncing = true
   lastSync = Date.now()
   try {
-    const now = Date.now()
-    const rows = await daru('list', {
-      from: day(new Date(now - 7 * 86400000)),
-      to: day(new Date(now + 60 * 86400000)),
-    })
-    const s = db.get()
-    if (!s.settings.daru) return
-    const events = [...s.events]
-    for (const row of rows) {
-      const i = events.findIndex((e) => e.daruId === row.daruId)
-      if (i === -1) events.push(row)
-      else if (!events[i].dirty) events[i] = { ...events[i], ...row, id: events[i].id }
-    }
-    if (JSON.stringify(events) !== JSON.stringify(s.events)) push({ events })
-    send({ daruStatus: '취업 일정을 가져왔어요. ' + time(new Date()) })
+    const status = await daru('status');
+    send({daruStatus: status.available ? '다루가 15분마다 7일 이내 채용 마감을 가져와요.' : '다루를 설치하면 임박한 채용 마감을 연결할 수 있어요.'});
   } catch {
     send({ daruStatus: '다루에 연결하지 못했어요. 일정 화면에서 다시 시도해 주세요.' })
   } finally {

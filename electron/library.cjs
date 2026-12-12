@@ -12,6 +12,7 @@ const routine = (title, at, days = [1, 2, 3, 4, 5, 6, 0]) => ({
   done: [],
 })
 const initial = () => ({
+  daruOutboundV1:true,
   jobs: [],
   events: [],
   docs: [],
@@ -60,6 +61,11 @@ function library(root) {
     if (!Array.isArray(raw.jobs) || !Array.isArray(raw.docs) || !Array.isArray(raw.events))
       throw Error('보관함 형식을 확인해 주세요.')
     state = { ...state, ...raw, settings: { ...state.settings, ...raw.settings } }
+    if (!raw.daruOutboundV1) {
+      save(path.join(backup, 'before-daru-outbound.json'), state)
+      state = {...state, daruOutboundV1:true, events:state.events.filter(e => e.id !== 'daru-' + e.daruId || e.dirty || e.jobId)}
+      save(file,state)
+    }
     const copy = path.join(backup, day() + '.json')
     if (!fs.existsSync(copy)) save(copy, state)
     for (const name of fs

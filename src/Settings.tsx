@@ -452,9 +452,8 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
       const status = await window.moa.daru('status')
       setDaru(status.available)
       if (!status.available) throw Error('응용 프로그램 폴더에 Daru.app을 설치해 주세요.')
-      const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
-      await window.moa.daru('list', { from: date, to: date })
-      toast('다루에서 취업 일정을 읽을 수 있어요.')
+
+      toast('다루에서 모아의 임박한 채용 마감을 확인할 수 있어요.')
     })
   const hasWatchedCompanies =
     prefs.watchCompanies !== false &&
@@ -765,17 +764,16 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
             }
           >
             <Row
-              name="취업 일정 자동으로 가져오기"
+              name="채용 마감을 다루에 연결하기"
               action={
                 <Toggle
-                  label="다루 취업 일정 자동으로 가져오기"
+                  label="채용 마감을 다루에 연결하기"
                   checked={prefs.daru}
                   set={(daru) => save({ daru })}
                 />
               }
             >
-              10분마다 지난 7일부터 앞으로 60일까지 ‘취업’으로 분류한 일정과 할 일을 가져와요. 모아에서
-              수정하고 아직 보내지 않은 항목은 건너뛰어요.
+              다루가 15분마다 앞으로 7일 이내에 마감하는 공고를 확인해요. 관심 기업과 서류 작성 단계의 공고만 연결하며, 다루의 개인 할 일은 가져오지 않아요. 다루 0.23.0 이상에서 사용할 수 있어요.
             </Row>
             <Row
               name="다루로 일정 보내기"
@@ -905,7 +903,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 </button>
               }
             >
-              연결한 AI가 읽은 자료는 서비스에 전달될 수 있어요. 다루와는 자동으로 가져올 취업 일정과 직접
+              연결한 AI가 읽은 자료는 서비스에 전달될 수 있어요. 다루에는 임박한 채용 마감과 직접
               보낼 일정을 구분해요.
             </Row>
           </Section>

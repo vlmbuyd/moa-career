@@ -118,45 +118,8 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
     if (busy) return
     setBusy(true)
     try {
-      const rows: Plan[] = await window.moa.daru('list', { from: ymd(first), to: ymd(last) })
-      const result = [...current.current.events]
-      let added = 0,
-        changed = 0,
-        paused = 0
-      for (const row of rows) {
-        if (!row.daruId) continue
-        const index = result.findIndex((e) => e.daruId === row.daruId)
-        if (index < 0) {
-          result.push(row)
-          added++
-          continue
-        }
-        const local = result[index]
-        if (local.dirty) {
-          paused++
-          continue
-        }
-        if (
-          local.title !== row.title ||
-          local.date !== row.date ||
-          local.time !== row.time ||
-          local.done !== row.done
-        ) {
-          result[index] = { ...row, id: local.id, jobId: local.jobId }
-          changed++
-        }
-      }
-      if (added || changed) patch({ events: result })
-      setSummary(
-        month +
-          1 +
-          '월에 다루에서 ' +
-          added +
-          '개를 가져오고 ' +
-          changed +
-          '개를 수정했어요.' +
-          (paused ? ' 아직 보내지 않은 일정 ' + paused + '개는 건너뛰었어요.' : ''),
-      )
+      const status = await window.moa.daru('status')
+      setSummary(status.available ? '다루가 모아의 7일 이내 채용 마감을 자동으로 가져와요. 다루의 개인 할 일은 모아에 가져오지 않아요.' : '다루 설치 상태를 확인해 주세요.')
     } catch (error) {
       setSummary(messageOf(error))
     } finally {
@@ -247,7 +210,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
       event &&
       window.confirm(
         event.daruId
-          ? '모아에서만 삭제할까요? 다루에 일정이 남아 있으면 다음에 다시 가져와요.'
+          ? '모아에서만 삭제할까요? 다루에 저장된 원본은 유지돼요.'
           : '모아에서 일정을 삭제할까요?',
       )
     ) {
@@ -268,7 +231,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
         <div className="mpl-actions">
           <button className="btn" onClick={pull} disabled={busy}>
             <RefreshCw size={15} />
-            {busy ? '다루 연결 중…' : '다루에서 가져오기'}
+            {busy ? '다루 연결 중…' : '다루 연동 안내'}
           </button>
           <button className="btn primary" disabled={busy} onClick={() => setEvent(planFor(date))}>
             <Plus size={16} />
@@ -573,7 +536,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
                 <p className="muted">
                   {event.daruId
                     ? "다루에 연결한 일정이에요. 편집한 날짜나 제목을 다루에 반영하려면 '다루에도 저장'을 선택하세요."
-                    : '다루에 보내면 취업 카테고리에 일정 이름, 날짜, 시간과 완료 여부를 저장해요.'}
+                    : '다루에 보내면 일·프로젝트 분류에 일정 이름, 날짜, 시간과 완료 여부를 저장해요.'}
                 </p>
               </div>
             )}
