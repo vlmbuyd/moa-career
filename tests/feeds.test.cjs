@@ -55,7 +55,7 @@ test('job keys and rejected listings survive query variation and reruns', async 
   const result = await scan(state, request)
   assert.equal(result.found.length, 2)
   assert.equal(result.found[0].priority, '우선 지원')
-  assert.match(result.message, /확인 실패/)
+  assert.match(result.message, /수집 실패/)
   assert.deepEqual(result.found[1], prev)
   assert.equal((await scan({ ...state, dismissed: [fixture.absolute_url] }, request)).found.length, 1)
   assert.equal(

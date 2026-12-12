@@ -41,3 +41,15 @@ test('CLI errors explain account recovery without exposing private logs', () => 
   assert.doesNotMatch(modelError('codex', '401 XYZ').message, /XYZ/)
   assert.match(modelError('codex', 'HTTP 429').message, /한도/)
 })
+
+test('public company research uses only web tools and keeps the normal chat offline', () => {
+  const codex = argsFor('codex', 'reply.txt', true)
+  assert.ok(codex.includes('web_search="live"') && codex.includes('read-only'))
+  for (const flag of ['shell_tool', 'unified_exec', 'multi_agent', 'apps', 'plugins', 'hooks'])
+    assert.equal(codex[codex.indexOf(flag) - 1], '--disable')
+  assert.ok(argsFor('codex', 'reply.txt').includes('web_search="disabled"'))
+  const claude = argsFor('claude', null, true)
+  assert.equal(claude[claude.indexOf('--tools') + 1], 'WebSearch,WebFetch')
+  assert.equal(claude[claude.indexOf('--allowedTools') + 1], 'WebSearch,WebFetch')
+  assert.ok(claude.includes('--strict-mcp-config') && claude.includes('--safe-mode'))
+})

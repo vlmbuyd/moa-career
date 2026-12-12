@@ -19,6 +19,9 @@ import {
   Settings as Cog,
   BriefcaseBusiness,
   SunMedium,
+  Download,
+  RefreshCw,
+  UserRound,
   X,
   ChevronLeft,
 } from 'lucide-react'
@@ -27,6 +30,9 @@ import { Companies, Mark } from './Company'
 import Today from './Today'
 import Documents from './Documents'
 import Coach from './Coach'
+import InterviewRecords from './InterviewRecords'
+import Profile from './Profile'
+import './workspace.css'
 import Planner from './Planner'
 import Settings from './Settings'
 import { Discover, Jobs, JobDialog } from './Jobs'
@@ -49,13 +55,16 @@ import './theme.css'
 import BrowserPane from './BrowserPane'
 import Markdown from './Markdown'
 const nav = [
-  { id: 'today', name: '오늘', icon: SunMedium },
-  { id: 'planner', name: '일정과 루틴', icon: CalendarDays },
+  { id: 'today', name: '홈', icon: LayoutDashboard },
   { id: 'jobs', name: '지원 관리', icon: BriefcaseBusiness },
   { id: 'discover', name: '맞춤 공고', icon: ScanSearch },
-  { id: 'docs', name: '문서함', icon: FolderOpen },
-  { id: 'interview', name: '모의 면접', icon: Mic },
+  { id: 'docs', name: '자료함', icon: FolderOpen },
+  { id: 'interview', name: '면접', icon: Mic },
   { id: 'chat', name: 'AI 코치', icon: MessageCircle },
+] as const
+const secondary = [
+  { id: 'planner', name: '지원 일정', icon: CalendarDays },
+  { id: 'profile', name: '내 지원 기준', icon: UserRound },
   { id: 'settings', name: '설정', icon: Cog },
 ] as const
 type Location = { page: Page; target?: Target; key: number }
@@ -67,10 +76,13 @@ function App({ meta }: { meta: any }) {
     [search, searchFor] = useState<string>(),
     [message, setMessage] = useState(''),
     [error, setError] = useState(''),
-    [update, setUpdate] = useState<any>(),
+    [update, setUpdate] = useState<any>(meta.update),
+    [updating, setUpdating] = useState(false),
     [sync, setSync] = useState(''),
     [alerts, setAlerts] = useState(false),
     [, clock] = useState(0)
+  const currentState = useRef(state)
+  currentState.current = state
   const timer = useRef(0),
     main = useRef<HTMLElement>(null),
     history = useRef<Location[]>([]),
@@ -101,24 +113,41 @@ function App({ meta }: { meta: any }) {
       const { file } = await window.moa.doc('snapshot', answer)
       const createdAt = new Date().toISOString(),
         id = crypto.randomUUID()
-      const job = state.jobs.find((j) => j.id === answer.jobId)
+      const job = currentState.current.jobs.find((j) => j.id === answer.jobId)
       const linked = job && ['관심 기업', '서류 작성'].includes(job.stage) && !job.archived
       const doc = {
         id,
         title: answer.title.trim(),
         kind: answer.kind,
         jobId: linked ? answer.jobId : undefined,
+        company: job?.company,
         updatedAt: createdAt,
         versions: [{ id: crypto.randomUUID(), text: answer.text, createdAt, label: 'AI 코치 초안', file }],
       }
-      patch({ docs: [doc, ...state.docs] })
+      patch({ docs: [doc, ...currentState.current.docs] })
       setAnswer(undefined)
       go('docs', { focusId: id })
-      toast('문서함에 새 초안을 저장했어요.')
+      toast('자료함에 새 초안을 저장했어요.')
     } catch (e) {
       toast(err(e))
     } finally {
       setSaving(false)
+    }
+  }
+  async function updateApp() {
+    if (updating) return
+    setUpdating(true)
+    try {
+      if (update?.status === 'ready') await call('restart')
+      else {
+        const value = await call('update')
+        setUpdate(value)
+        toast(value.message)
+      }
+    } catch (e) {
+      toast(err(e))
+    } finally {
+      setUpdating(false)
     }
   }
   function toast(msg: string) {
@@ -163,6 +192,12 @@ function App({ meta }: { meta: any }) {
     if (last) go(last.page, last.target, true)
   }
   useEffect(() => {
+    if (meta.importedHistory?.imported || meta.importedHistory?.updated)
+      toast(
+        `노션에서 관심 공고 ${meta.importedHistory.imported}개를 가져오고 과거 결과 ${meta.importedHistory.updated}개를 보완했어요.`,
+      )
+    if (meta.importedHistory?.errors?.length)
+      toast('일부 노션 기록을 가져오지 못했어요. 보관함의 imports 폴더에 원본을 보존했습니다.')
     if (meta.failedSubmissions)
       toast('연결하지 못한 제출본이 있어요. 보관함의 Submissions 폴더를 확인해 주세요.')
     const unsub = window.moa.subscribe((msg) => {
@@ -188,7 +223,7 @@ function App({ meta }: { meta: any }) {
         openJob()
       }
       if (e.key === '[') previous()
-      if (/^[1-7]$/.test(e.key)) go(nav[Number(e.key) - 1].id)
+      if (/^[1-6]$/.test(e.key)) go(nav[Number(e.key) - 1].id)
     }
     const fail = (e: PromiseRejectionEvent) => toast(err(e.reason))
     window.addEventListener('unhandledrejection', fail)
@@ -216,7 +251,13 @@ function App({ meta }: { meta: any }) {
     other: string
     job?: Job
   }[] = [
-    ...nav.map((t) => ({ label: t.name, desc: '메뉴', icon: t.icon, click: () => go(t.id), other: '' })),
+    ...[...nav, ...secondary].map((t) => ({
+      label: t.name,
+      desc: '메뉴',
+      icon: t.icon,
+      click: () => go(t.id),
+      other: '',
+    })),
     ...jobs.map((j) => ({
       job: j,
       label: j.company,
@@ -264,13 +305,8 @@ function App({ meta }: { meta: any }) {
             </span>
           </button>
           <nav>
-            {nav.slice(0, -1).map((t, i) => (
+            {nav.map((t, i) => (
               <div key={t.id}>
-                {[0, 2, 5].includes(i) && (
-                  <div className="group-name">
-                    {i === 0 ? '내 하루' : i === 2 ? '취업 준비' : '연습과 피드백'}
-                  </div>
-                )}
                 <button
                   onClick={() => go(t.id)}
                   className={'nav-item ' + (page === t.id ? 'selected' : '')}
@@ -287,14 +323,33 @@ function App({ meta }: { meta: any }) {
             ))}
           </nav>
           <div className="rail-foot">
+            {secondary.map((t) => (
+              <button
+                key={t.id}
+                className={'nav-item ' + (page === t.id ? 'selected' : '')}
+                onClick={() => go(t.id)}
+                title={t.name}
+                aria-label={t.name}
+              >
+                <t.icon size={17} />
+                <span className="nav-label">{t.name}</span>
+              </button>
+            ))}
             <button
-              className={'nav-item ' + (page === 'settings' ? 'selected' : '')}
-              onClick={() => go('settings')}
-              title="설정"
-              aria-label="설정"
+              className={'nav-item update-action ' + (update?.status === 'ready' ? 'available' : '')}
+              disabled={updating}
+              onClick={updateApp}
+              aria-label={update?.status === 'ready' ? '업데이트 설치하고 재시작' : '앱 업데이트 확인'}
+              title={update?.status === 'ready' ? '업데이트 설치하고 재시작' : '앱 업데이트 확인'}
             >
-              <Cog size={17} />
-              <span className="nav-label">설정</span>
+              {updating ? <RefreshCw size={17} className="spin" /> : <Download size={17} />}
+              <span className="nav-label">
+                {updating
+                  ? '업데이트 확인 중…'
+                  : update?.status === 'ready'
+                    ? '업데이트하고 재시작'
+                    : '업데이트 확인'}
+              </span>
               {update?.status === 'ready' && <i className="dot" />}
             </button>
             <button
@@ -323,12 +378,13 @@ function App({ meta }: { meta: any }) {
               <ChevronLeft size={17} />
             </button>
             <span className="crumb">
-              내 작업 공간 <ChevronRight size={13} /> <b>{nav.find((x) => x.id === page)?.name}</b>
+              내 작업 공간 <ChevronRight size={13} />{' '}
+              <b>{[...nav, ...secondary].find((x) => x.id === page)?.name}</b>
             </span>
             <span className="grow" />
             {update?.status === 'ready' && (
-              <button className="text-link" onClick={() => go('settings')}>
-                업데이트 준비 완료
+              <button className="text-link" onClick={updateApp}>
+                업데이트하고 재시작
               </button>
             )}
             <button className="icon-btn bell" aria-label="알림" onClick={() => setAlerts(true)}>
@@ -353,13 +409,17 @@ function App({ meta }: { meta: any }) {
                 <Documents
                   docs={state.docs}
                   jobs={state.jobs}
+                  folders={state.documentFolders || []}
+                  onFoldersChange={(documentFolders) => patch({ documentFolders })}
                   onChange={(docs) => patch({ docs })}
                   toast={toast}
                   {...target}
                 />
               )}
               {page === 'planner' && <Planner {...tools} initial={target} />}
-              {(page === 'interview' || page === 'chat') && (
+              {page === 'interview' && <InterviewRecords {...tools} jobId={target?.jobId} />}
+              {page === 'profile' && <Profile {...tools} />}
+              {page === 'chat' && (
                 <Coach
                   mode={page}
                   jobs={jobs}
@@ -368,7 +428,12 @@ function App({ meta }: { meta: any }) {
                   onChange={(coach) => patch({ coach })}
                   toast={toast}
                   jobId={target?.jobId}
-                  goal={state.settings.goal}
+                  goal={[
+                    state.settings.goal,
+                    ...Object.entries(state.profile || {})
+                      .filter(([k]) => k !== 'updatedAt')
+                      .map(([k, v]) => k + ': ' + v),
+                  ].join('\n')}
                   saveAnswer={(text, jobId) =>
                     setAnswer({
                       text,

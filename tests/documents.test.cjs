@@ -176,11 +176,11 @@ test(
   import Planner from './src/Planner'
   const jobs=[{id:'a',company:'테스트 기업',role:'웹 개발자',stage:'서류 작성',deadline:'2026-12-15'}]
   function App() {
-   const [s,set]=useState({docs:[],jobs,events:[],routines:[]})
+   const [s,set]=useState({docs:[],documentFolders:[],jobs,events:[],routines:[]})
    const [screen,go]=useState('docs')
    const patch=values=>set(s=>({...s,...values}))
    const toast=console.log
-   window.inspectMoa=s;window.switchScreen=go
+   window.inspectMoa=s;window.switchScreen=go;window.seed=patch
    const sample={title:'샘플 이력서',file:'Documents/X/test.md',text:'# 소개\\n\\n- **강점**\\n- [회사](https://example.org)'}
    window.moa={call:async(a,p)=>{window.lastLink=p.url},dropDocuments:async(files)=>({files:[sample],errors:[]}),doc:async(action)=>{
      if(action==='import-many')return {files:[sample,{...sample,title:'두 번째 자료'}],errors:['누락.pdf 파일을 읽을 수 없어요.']}
@@ -188,12 +188,14 @@ test(
      if(action==='preview-page')return {page:1,pages:1,image:'data:image/png;base64,iVBORw0KGgo='}
      return {file:'Documents/X/X.md'}
    },daru: async(action,payload)=>{
+     if(action==='list' && window.daruMode==='error')throw Error('테스트 연결 오류')
+     if(action==='list' && window.daruMode==='empty')return []
      if(action==='list')return [{id:'daru-z',daruId:'z',title:'다루 세션',date:'2026-12-09',time:'10:00',done:false}]
      window.sendCount=(window.sendCount||0)+1
      if(action==='save'&&!payload.confirm)return {saved:false,message:'다루에서 같은 시간에 다른 일정을 찾았어요.'}
      return {saved:true,event:{...payload.event,daruId:'z'}}
    }}
-   return screen==='docs'?<Documents docs={s.docs} onChange={docs=>patch({docs})} jobs={jobs} toast={toast}/>:<Planner state={s} patch={patch} toast={toast} openJob={console.log}/>
+   return screen==='docs'?<Documents docs={s.docs} folders={s.documentFolders} onFoldersChange={documentFolders=>patch({documentFolders})} onChange={docs=>patch({docs})} jobs={s.jobs} toast={toast}/>:<Planner state={s} patch={patch} toast={toast} openJob={console.log}/>
   }
   createRoot(document.getElementById('root')).render(<App/>)
   `
@@ -240,6 +242,7 @@ test(
       await label('문서 본문').fill('첫 번째 내용')
       await page.keyboard.press('Control+s')
       await txt('v1 저장됨').waitFor()
+      await click('편집')
       await label('문서 본문').fill('수정 내용')
       await page.keyboard.press('Control+s')
       await txt('v2 저장됨').waitFor()
@@ -253,6 +256,7 @@ test(
       await click('복사')
       assert.equal((await data()).docs.length, 2)
       assert.equal((await data()).docs[0].jobId, 'a')
+      await click('편집')
       await label('문서 본문').fill('기업용 수정')
       await page.keyboard.press('Control+s')
       await txt('v2 저장됨').waitFor()
@@ -262,12 +266,12 @@ test(
       assert.equal((await data()).docs[1].versions.at(-1).text, '첫 번째 내용')
       await click('휴지통으로 이동')
       await page.locator('.mdoc-confirm .primary').click()
-      await page.locator('.mdoc-tabs button').last().click()
+      await page.locator('.mdoc-trash-link').click()
       await page.locator('button.mdoc-row').first().click()
       await click('문서 복원')
       assert.equal((await data()).docs[0].trashedAt, undefined)
       assert.deepEqual(errors, [])
-      await click('전체')
+      await page.locator('.mdoc-crumb button').click()
       await click('파일 가져오기')
       await txt('누락.pdf 파일을 읽을 수 없어요.').waitFor()
       assert.equal((await data()).docs.length, 4)
@@ -297,13 +301,139 @@ test(
       })
       await page.locator('.mdoc-render h1').waitFor()
       assert.equal((await data()).docs.length, 5)
+      // A folder persists even before adding files, including after leaving the screen.
+      const folder = (name) => page.getByRole('button', { name: name + ' 폴더 열기', exact: true })
+      const rootFolders = async () => page.locator('.mdoc-crumb button').click()
+      await page.locator('.mdoc-back').click()
+      await rootFolders()
+      await click('회사 폴더 만들기')
+      await label('회사 이름').fill('아침 스튜디오')
+      await click('만들기')
+      await page.getByRole('heading', { name: '아침 스튜디오', exact: true }).waitFor()
+      assert.equal((await data()).documentFolders.length, 1)
       await page.evaluate(() => window.switchScreen('planner'))
-      await click('다루에서 가져오기')
+      await page.locator('.mpl').first().waitFor()
+      await page.evaluate(() => window.switchScreen('docs'))
+      await folder('아침 스튜디오').click()
+      await click('새 문서')
+      assert.equal(await label('보관 폴더').inputValue(), 'org:아침스튜디오')
+      await label('문서 제목').fill('지원 동기 정리')
+      await label('문서 종류').selectOption('자기소개서')
+      await label('문서 본문').fill('팀 문화와 피드백')
+      await page.keyboard.press('Control+s')
+      await txt('v1 저장됨').waitFor()
+      assert.equal((await data()).docs[0].company, '아침 스튜디오')
+      assert.equal((await data()).docs[0].jobId, undefined)
+      await page.locator('.mdoc-back').click()
+      await label('문서 검색').fill('기업용 수정')
+      const cross = page.locator('button.mdoc-row')
+      assert.equal(await cross.count(), 1)
+      assert.match(await cross.innerText(), /테스트 기업/)
+      await cross.click()
+      assert.equal(await label('보관 폴더').isEnabled(), false)
+      await page.locator('.mdoc-back').click()
+      assert.equal(await label('문서 검색').inputValue(), '기업용 수정')
+      await label('검색 지우기').click()
+      await txt('지원 동기 정리').waitFor()
+      await rootFolders()
+      const beforeDrop = (await data()).docs
+      await folder('아침 스튜디오').evaluate((el) => {
+        const dt = new DataTransfer()
+        dt.items.add(new File(['test'], '이력서.md'))
+        el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
+      })
+      await page.locator('.mdoc-render').waitFor()
+      const withDrop = (await data()).docs
+      assert.equal(withDrop[0].company, '아침 스튜디오')
+      assert.equal(withDrop[0].versions[0].file, 'Documents/X/test.md')
+      assert.deepEqual(withDrop.slice(1), beforeDrop)
+      await page.locator('.mdoc-back').click()
+      await click('필터 · 정렬')
+      await label('문서 종류').selectOption('자기소개서')
+      assert.equal(await page.locator('button.mdoc-row').count(), 1)
+      await label('정렬').selectOption('이름순')
+      await click('필터 닫기')
+      assert.equal(await page.locator('button.mdoc-row').count(), 1)
+      await rootFolders()
+      await click('회사 폴더 만들기')
+      await label('회사 이름').fill('아침스튜디오')
+      await click('만들기')
+      assert.equal((await data()).documentFolders.length, 1)
+      await rootFolders()
+      // Former versions had jobId only. All roles at this company still group together,
+      // and opening/searching/reading the folder doesn't mutate any records.
+      await page.evaluate(() => {
+        const old = window.inspectMoa,
+          other = {
+            ...old.jobs[0],
+            id: 'old-role',
+            company: '테스트기업',
+            role: '서버 개발자',
+            appliedAt: '2026-09-29',
+            stage: '지원 완료',
+            history: [{ at: '2026-10-01T05:00:00.000Z', stage: '지원 완료' }],
+          }
+        const doc = {
+          id: 'legacy',
+          jobId: other.id,
+          title: '예전 제출본',
+          kind: '이력서',
+          locked: true,
+          updatedAt: '2026-10-02T01:00:00.000Z',
+          versions: [
+            { id: 'old-v1', text: '보관한 원본', file: 'Documents/old/resume.md', createdAt: '2026-09-21' },
+          ],
+        }
+        localStorage.setItem(
+          'moa:document:legacy',
+          JSON.stringify({
+            title: '저장하지 않은 초안',
+            text: '제출 전 변경',
+            kind: '이력서',
+            jobId: other.id,
+            note: '',
+            base: 'old-v1',
+          }),
+        )
+        const unknownDate = {
+          ...other,
+          id: 'unknown-date',
+          appliedAt: undefined,
+          history: [{ at: '2026-12-09T00:00:00Z', stage: '지원 완료', beforeChange: true }],
+        }
+        const snapshot = { ...doc, id: 'unknown-doc', jobId: unknownDate.id, title: '날짜를 모르는 지원서' }
+        window.seed({ docs: [doc, snapshot, ...old.docs], jobs: [...old.jobs, other, unknownDate] })
+      })
+      await page.waitForFunction(() => window.inspectMoa.docs.some((d) => d.id === 'legacy'))
+      const intact = (await data()).docs
+      await folder('테스트 기업').click()
+      assert.equal(await page.locator('button.mdoc-row').count(), 3)
+      const dateCell = page
+        .locator('button.mdoc-row')
+        .filter({ hasText: '날짜를 모르는 지원서' })
+        .locator('.mdoc-cell-date')
+      assert.match(await dateCell.innerText(), /2026.*10.*2/)
+      assert.match(await dateCell.innerText(), /수정/)
+      assert.doesNotMatch(await dateCell.innerText(), /지원|12월/)
+      const legacy = page.locator('button.mdoc-row').filter({ hasText: '예전 제출본' })
+      assert.match(await legacy.innerText(), /서버 개발자/)
+      assert.match(await legacy.innerText(), /2026.*9.*29/)
+      await legacy.click()
+      assert.equal(await label('문서 제목').inputValue(), '예전 제출본')
+      assert.equal(await page.locator('.mdoc-render').innerText(), '보관한 원본')
+      assert.deepEqual((await data()).docs, intact)
+      await page.locator('.mdoc-back').click()
+      await rootFolders()
+      await page.setViewportSize({ width: 460, height: 780 })
+      assert.ok(await page.locator('.mdoc-library').evaluate((e) => e.scrollWidth <= e.clientWidth + 1))
+      await page.setViewportSize({ width: 1080, height: 800 })
+      await page.evaluate(() => window.switchScreen('planner'))
+      await click('다루 취업 일정 불러오기')
       await txt('다루 세션').first().waitFor()
       await page.locator('.mpl-detail').first().click()
       await label('일정 이름').fill('모아에서 변경')
       await click('모아에 저장')
-      await click('다루에서 가져오기')
+      await click('다루 취업 일정 불러오기')
       assert.equal((await data()).events[0].title, '모아에서 변경')
       await page.locator('.mpl-detail').first().click()
       await click('다루에도 저장')
@@ -312,13 +442,21 @@ test(
       await label('모아에서 변경 완료').click()
       await page.waitForFunction(() => window.sendCount === 3)
       assert.equal((await data()).events[0].done, true)
-      await label('루틴 추가').click()
-      await label('루틴 이름').fill('테스트 준비')
-      await click('평일')
-      await click('저장')
-      await label('테스트 준비 완료').click()
-      assert.deepEqual((await data()).routines[0].done, ['2026-12-09'])
-      assert.equal((await data()).routines[0].days.length, 5)
+      assert.equal(await page.getByRole('button', { name: '루틴 추가' }).count(), 0)
+      const existingEvents = (await data()).events
+      await page.evaluate(() => {
+        window.daruMode = 'empty'
+      })
+      await click('다루 취업 일정 불러오기')
+      await page.getByRole('status').filter({ hasText: '취업 분류에 등록된 일정이 없어요' }).waitFor()
+      assert.deepEqual((await data()).events, existingEvents)
+      await page.evaluate(() => {
+        window.daruMode = 'error'
+      })
+      await click('다루 취업 일정 불러오기')
+      await page.getByRole('status').filter({ hasText: '다루 취업 일정을 가져오지 못했어요' }).waitFor()
+      assert.match(await page.getByRole('status').innerText(), /테스트 연결 오류/)
+      assert.deepEqual((await data()).events, existingEvents)
       await page.locator('.mpl-cell').filter({ hasText: '마감' }).first().click()
       await page.locator('.mpl-deadline').waitFor()
       assert.deepEqual(errors, [])

@@ -503,7 +503,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
             title="알림과 시작"
             action={
               <button className="text-link" onClick={() => go('planner')}>
-                루틴 관리
+                지원 일정
                 <ChevronRight size={15} />
               </button>
             }
@@ -538,7 +538,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                   </button>
                 }
               >
-                새 맞춤 공고와 루틴도 알려 드려요. 알림에 회사 이름과 일정 제목이 표시될 수 있어요.
+                새 맞춤 공고도 알려 드려요. 알림에 회사 이름과 일정 제목이 표시될 수 있어요.
               </Row>
             )}
             <Row
@@ -604,10 +604,23 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 }
               >
                 <RefreshCw size={15} />
-                {busy.scan ? '검색 중…' : '지금 검색'}
+                {busy.scan ? '검색 중…' : '새 공고 불러오기'}
               </button>
             }
           >
+            <Row
+              name="회사 공식 정보 매일 갱신"
+              action={
+                <Toggle
+                  label="회사 공식 정보 매일 갱신"
+                  checked={prefs.researchAuto !== false}
+                  set={(researchAuto) => save({ researchAuto })}
+                />
+              }
+            >
+              공고 자동 수집을 켜 두면 관심 회사의 공식 소개를 하루마다 갱신해요. AI를 이용한 문화와 공개
+              평판 조사는 회사 정보에서 직접 실행할 수 있어요.
+            </Row>
             <Row
               name="새 공고 주기적으로 확인"
               action={

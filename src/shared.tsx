@@ -31,7 +31,16 @@ export const err = (e: unknown) =>
     '',
   )
 export const call = window.moa.call
-export type Page = 'today' | 'jobs' | 'discover' | 'docs' | 'planner' | 'chat' | 'interview' | 'settings'
+export type Page =
+  | 'today'
+  | 'jobs'
+  | 'discover'
+  | 'docs'
+  | 'planner'
+  | 'chat'
+  | 'interview'
+  | 'settings'
+  | 'profile'
 export type Target = {
   eventId?: string
   jobId?: string

@@ -21,6 +21,11 @@ function tool(name, description, properties, required = [], readOnlyHint = true)
   }
 }
 const tools = [
+  tool(
+    'moa_read_profile',
+    '사용자가 저장한 지원 목표, 팀 문화 선호, 강점과 배운 점을 읽습니다. 이력서 본문이나 연락처는 포함하지 않습니다.',
+    {},
+  ),
   tool('moa_list', '지원 공고와 문서 목록을 읽습니다. 본문과 파일 경로는 제외합니다.', { search: str }),
   tool('moa_read_job', '선택한 채용 공고의 메모와 지원 정보를 읽습니다.', { id: str }, ['id']),
   tool(
@@ -38,6 +43,26 @@ const tools = [
     '모아에 일정을 추가하거나 기존 ID의 일정을 수정하도록 요청합니다. 새 일정은 제목과 날짜가 필요합니다. 다루에 자동으로 보내지 않습니다.',
     { id: str, title: str, date, time, done: { type: 'boolean' }, jobId: str },
     [],
+    false,
+  ),
+  tool(
+    'moa_record_interview',
+    '완료한 면접의 질문, 답변, 피드백과 다음 준비 사항을 모아 보관함에 저장하도록 요청합니다. text에는 기록 원문을 넣고 연결할 지원 공고가 있을 때 jobId를 넣으세요. 모아가 실행되면 회사 문서와 면접 기록에 반영됩니다.',
+    {
+      text: { type: 'string', minLength: 1, maxLength: 150000 },
+      jobId: str,
+      company: { type: 'string', minLength: 1, maxLength: 120 },
+      title: str,
+      kind: { type: 'string', enum: ['이력서', '기술', '컬처핏', '과제', '종합'] },
+      provider: { type: 'string', enum: ['ChatGPT', 'Claude', '기타'] },
+      feedback: { type: 'string', maxLength: 30000 },
+      nextSteps: {
+        type: 'string',
+        maxLength: 20000,
+        description: '다음에 준비할 일을 한 줄에 하나씩 입력합니다.',
+      },
+    },
+    ['text'],
     false,
   ),
   tool(
@@ -60,6 +85,7 @@ function validate(spec, args) {
     if (
       typeof value !== rule.type ||
       (rule.minLength && !value.trim()) ||
+      (rule.enum && !rule.enum.includes(value)) ||
       (rule.maxLength && value.length > rule.maxLength) ||
       (rule.pattern && !new RegExp(rule.pattern).test(value)) ||
       (rule === date &&
@@ -99,7 +125,7 @@ function execute(root, name, args = {}) {
   const state = readState(root)
   const jobs = state.jobs.filter((job) => !job.archived)
   const docs = state.docs.filter((doc) => !doc.trashedAt)
-  const jobSummary = ({ id, company, role, stage, deadline, time, priority, status }) => ({
+  const jobSummary = ({
     id,
     company,
     role,
@@ -108,18 +134,39 @@ function execute(root, name, args = {}) {
     time,
     priority,
     status,
+    appliedAt,
+    closedAt,
+    resultStage,
+    resultNote,
+  }) => ({
+    id,
+    company,
+    role,
+    stage,
+    deadline,
+    time,
+    priority,
+    status,
+    appliedAt,
+    closedAt,
+    resultStage,
+    resultNote,
   })
-  const docSummary = ({ id, title, kind, jobId, locked, versions, updatedAt }) => ({
+  const docSummary = ({ id, title, kind, jobId, company, submittedAt, locked, versions, updatedAt }) => ({
     id,
     title,
     kind,
     jobId,
+    company,
+    submittedAt,
     locked: !!locked,
     updatedAt,
     versions: versions.map(({ id, createdAt, label }) => ({ id, createdAt, label })),
   })
   const matches = (s) => s.toLocaleLowerCase().includes((args.search || '').trim().toLocaleLowerCase())
   switch (name) {
+    case 'moa_read_profile':
+      return { goal: state.settings?.goal || '', profile: state.profile || {} }
     case 'moa_list':
       return {
         jobs: jobs.filter((x) => matches(x.company + ' ' + x.role)).map(jobSummary),
@@ -155,6 +202,10 @@ function execute(root, name, args = {}) {
       event.title = event.title.trim()
       if (previous?.daruId) event.dirty = true
       return { ...enqueue(root, { type: 'event', event }), id: event.id }
+    }
+    case 'moa_record_interview': {
+      if (args.jobId && !jobs.some((j) => j.id === args.jobId)) throw Error('연결할 공고를 찾지 못했어요.')
+      return enqueue(root, { type: 'interview', data: args })
     }
     case 'moa_add_version': {
       const doc = docs.find((d) => d.id === args.docId)

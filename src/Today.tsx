@@ -1,227 +1,240 @@
-import {
-  ArrowRight,
-  CalendarDays,
-  ChevronRight,
-  Clock3,
-  FileText,
-  Plus,
-  CalendarClock,
-  BriefcaseBusiness,
-} from 'lucide-react'
+import { ArrowRight, CalendarDays, ChevronRight, FileText, Plus, Search, Clock3 } from 'lucide-react'
 import { Mark } from './Company'
-import { active, iso, nice, dday, gap, sortJobs, Row, stages, type Tools } from './shared'
-
-// Four ticks represent each of the last fourteen days.
-function DeadlineDial({ date }: { date?: string }) {
-  if (!date)
-    return (
-      <span className="countdown" aria-hidden="true">
-        <svg viewBox="0 0 144 144" fill="none">
-          <circle cx="72" cy="72" r="62" stroke="var(--dial-track)" strokeDasharray="1.5 5" />
-          <circle cx="72" cy="72" r="49" stroke="var(--dial-track)" strokeWidth="1" />
-          <path d="M98 46 80 80 64 64Z" fill="currentColor" />
-          <path d="M46 98 80 80 64 64Z" fill="var(--dial-track)" />
-          <circle cx="72" cy="72" r="4" fill="var(--focus-bg)" />
-        </svg>
-      </span>
-    )
-  const days = Math.max(0, gap(date))
-  const windowDays = 14
-  const lit = Math.min(days, windowDays)
-  return (
-    <span
-      className={'countdown' + (days <= 1 ? ' last-call' : '')}
-      title={days ? '마감 14일 전부터 하루에 네 칸씩 줄어들어요.' : '오늘 마감해요.'}
-    >
-      <svg viewBox="0 0 144 144" aria-hidden="true" fill="none">
-        {Array.from({ length: windowDays * 4 }, (_, i) => (
-          <line
-            key={i}
-            x1="72"
-            x2="72"
-            y1="8"
-            y2={i % 4 === 0 ? 20 : 16}
-            strokeLinecap="round"
-            stroke={days === 0 || i < lit * 4 ? 'currentColor' : 'var(--dial-track)'}
-            strokeWidth={i % 4 === 0 ? 2.6 : 2}
-            transform={'rotate(' + (i * 360) / (windowDays * 4) + ' 72 72)'}
-          />
-        ))}
-      </svg>
-      <span className="dial-text">
-        <small>마감까지</small>
-        <strong className={days > 99 || !days ? 'long' : ''}>{dday(date)}</strong>
-      </span>
-    </span>
-  )
-}
+import { active, iso, nice, dday, gap, type Tools } from './shared'
+import { workflowGroup, workflowGroups, stageLabel } from './workflow'
 export default function Today({ state: s, go, openJob }: Tools) {
-  const now = new Date(),
-    today = iso(),
-    jobs = s.jobs.filter((j) => !j.archived),
-    pending = jobs.filter(active),
-    due = pending
-      .filter((j) => j.deadline)
-      .sort((a, b) => (a.deadline + (a.time || '24')).localeCompare(b.deadline + (b.time || '24')))
-  const focus = due[0] || [...pending].sort(sortJobs)[0]
-  const events = s.events.filter((e) => e.date === today).sort((a, b) => a.time.localeCompare(b.time))
-  const newJobs = s.scan?.found.length || 0
-  const groups = [
-    { name: '관심 기업', stages: [stages[0]] },
-    { name: '서류 작성', stages: [stages[1]] },
-    { name: '전형 진행', stages: stages.slice(2, 5) },
-    { name: '합격', stages: [stages[5]] },
-  ]
-  const recent = s.docs
+  const jobs = s.jobs.filter((j) => !j.archived),
+    writing = jobs.filter((j) => workflowGroup(j.stage) === '작성 중'),
+    ongoing = jobs.filter((j) => workflowGroup(j.stage) === '제출·전형')
+  const due = jobs
+    .filter((j) => active(j) && j.deadline)
+    .sort((a, b) => (a.deadline + (a.time || '24')).localeCompare(b.deadline + (b.time || '24')))
+  const focus = due[0]
+  const events = s.events
+    .filter((e) => !e.done && e.date >= iso())
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+    .slice(0, 4)
+  const docs = s.docs
     .filter((d) => !d.trashedAt)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, 3)
-  const hasAside = events.length > 0 || recent.length > 0
+    .slice(0, 4)
   return (
-    <div className="today">
+    <div className="home-page">
       <header className="page-head">
         <div>
-          <h1>오늘의 준비</h1>
-          <p className="muted">
-            {now.toLocaleDateString('ko-KR', {
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric',
-              weekday: 'long',
-            })}
+          <p className="home-date">
+            {new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}
           </p>
+          <h1>이어서 준비하기</h1>
         </div>
         <div className="actions">
-          {newJobs > 0 && (
-            <button className="text-link new-jobs" onClick={() => go('discover')}>
-              새 공고 {newJobs}건 <ChevronRight size={14} />
-            </button>
-          )}
-          <button className="btn" onClick={() => go('planner', { date: today })}>
-            <CalendarDays size={16} />
-            일정 추가
+          <button className="btn" onClick={() => go('discover')}>
+            <Search size={15} />
+            맞춤 공고 보기
           </button>
           <button className="btn primary" onClick={() => openJob()}>
-            <Plus size={17} />
+            <Plus size={16} />
             공고 추가
           </button>
         </div>
       </header>
-      <div className={due.length > 0 && hasAside ? 'home-grid' : 'stack'}>
-        <button className="focus-banner" onClick={() => (focus ? openJob(focus.id) : go('discover'))}>
-          <div className="focus-content">
-            <div className="focus-kicker">
-              {focus?.deadline ? (
-                <>
-                  <CalendarClock size={15} />
-                  <time dateTime={focus.deadline + (focus.time ? 'T' + focus.time : '')}>
-                    {nice(focus.deadline)}
-                    {focus.time && ' ' + focus.time} 마감
-                  </time>
-                </>
-              ) : (
-                <>
-                  <BriefcaseBusiness size={15} />
-                  {focus ? '지원할 기업' : '맞춤 공고'}
-                </>
-              )}
-            </div>
-            <div className="focus-org">
-              {focus && <Mark job={focus} />}
-              <div>
-                <h2 title={focus?.company}>{focus?.company || '지원할 팀을 찾아보세요'}</h2>
-                <p title={focus?.role}>
-                  {focus ? focus.role || '직무 미정' : '원하는 직무와 근무 조건으로 공고를 모아요.'}
-                </p>
-              </div>
-            </div>
-            <span className="banner-link">
-              {focus ? '공고 살펴보기' : '맞춤 공고 찾기'}
-              <ArrowRight size={15} />
+      <section className="home-stages" aria-label="지원 현황">
+        {workflowGroups.map((g, i) => (
+          <button key={g} onClick={() => go('jobs', { filter: g })}>
+            <span>
+              <i>{String(i + 1).padStart(2, '0')}</i>
+              {g}
             </span>
-          </div>
-          <DeadlineDial date={focus?.deadline} />
-        </button>
-        <section className="panel block overview">
-          <div className="between">
-            <h2>지원 현황</h2>
-            <button className="sub-link" onClick={() => go('jobs')}>
-              전체 보기
-              <ChevronRight size={14} />
-            </button>
-          </div>
-          <div className="metrics">
-            {groups.map((g, i) => (
-              <button key={g.name} onClick={() => go('jobs', { filter: g.name })}>
-                <span>
-                  <i className={'bullet c' + i} />
-                  {g.name}
-                </span>
-                <b>{jobs.filter((j) => g.stages.includes(j.stage)).length}</b>
+            <strong>{jobs.filter((j) => workflowGroup(j.stage) === g).length}</strong>
+            <ChevronRight size={16} />
+          </button>
+        ))}
+      </section>
+      <div className="home-columns">
+        <div className="stack">
+          <section className="panel home-section">
+            <header>
+              <div>
+                <h2>작성 중인 지원서</h2>
+                <p>지원하기로 정한 공고와 준비 자료를 이어서 확인하세요.</p>
+              </div>
+              <button className="text-link" onClick={() => go('jobs', { filter: '작성 중' })}>
+                모두 보기 <ChevronRight size={14} />
               </button>
-            ))}
-          </div>
-        </section>
-        {due.length > 0 && (
-          <section className="panel block">
-            <div className="between">
-              <h2>
-                다가오는 마감 <span className="number">{due.length}</span>
-              </h2>
-              <button className="sub-link" onClick={() => go('planner')}>
-                달력 보기
-                <ChevronRight size={14} />
-              </button>
-            </div>
-            <div className="rows">
-              {due.slice(0, 5).map((j) => (
-                <Row key={j.id} job={j} onClick={() => openJob(j.id)} />
-              ))}
-            </div>
+            </header>
+            {writing.length ? (
+              writing
+                .slice()
+                .sort((a, b) => (a.deadline || 'z').localeCompare(b.deadline || 'z'))
+                .slice(0, 5)
+                .map((j) => (
+                  <button className="home-job" key={j.id} onClick={() => openJob(j.id)}>
+                    <Mark job={j} />
+                    <span>
+                      <b>{j.company}</b>
+                      <small>{j.role}</small>
+                    </span>
+                    <em className={j.deadline && gap(j.deadline) <= 3 ? 'urgent' : ''}>
+                      {j.deadline ? dday(j.deadline) : '작성 중'}
+                    </em>
+                    <ArrowRight size={16} />
+                  </button>
+                ))
+            ) : (
+              <div className="home-empty">
+                <p>아직 작성 중인 지원서가 없어요.</p>
+                <p>관심 공고에서 ‘지원 준비 시작’을 누르면 여기에 모입니다.</p>
+                <button className="btn" onClick={() => go('jobs', { filter: '관심 공고' })}>
+                  관심 공고에서 선택하기 <ArrowRight size={14} />
+                </button>
+              </div>
+            )}
           </section>
-        )}
-        {hasAside && (
-          <div className="stack">
-            {events.length > 0 && (
-              <section className="panel block">
-                <div className="between">
-                  <h2>
-                    오늘 일정 <span className="number">{events.length}</span>
-                  </h2>
-                  <button
-                    className="icon-btn"
-                    aria-label="오늘 일정 추가"
-                    onClick={() => go('planner', { date: today })}
-                  >
-                    <Plus size={17} />
-                  </button>
+          {ongoing.length > 0 && (
+            <section className="panel home-section">
+              <header>
+                <h2>제출 후 진행 상황</h2>
+                <button className="text-link" onClick={() => go('jobs', { filter: '제출·전형' })}>
+                  모두 보기 <ChevronRight size={14} />
+                </button>
+              </header>
+              {ongoing.slice(0, 4).map((j) => (
+                <button className="home-job" key={j.id} onClick={() => openJob(j.id)}>
+                  <Mark job={j} />
+                  <span>
+                    <b>{j.company}</b>
+                    <small>{j.role}</small>
+                  </span>
+                  <em>{stageLabel(j.stage)}</em>
+                  <ChevronRight size={15} />
+                </button>
+              ))}
+            </section>
+          )}
+          <section className="panel home-section">
+            <header>
+              <h2>최근 자료</h2>
+              <button className="text-link" onClick={() => go('docs')}>
+                자료함 <ChevronRight size={14} />
+              </button>
+            </header>
+            {docs.length ? (
+              docs.map((d) => (
+                <button className="home-doc" key={d.id} onClick={() => go('docs', { focusId: d.id })}>
+                  <FileText size={18} />
+                  <span>
+                    <b>{d.title}</b>
+                    <small>
+                      {d.company || jobs.find((j) => j.id === d.jobId)?.company || '공통 자료'} · {d.kind}
+                      {d.locked ? ' · 제출본' : ''}
+                    </small>
+                  </span>
+                  <ChevronRight size={14} />
+                </button>
+              ))
+            ) : (
+              <p className="home-empty">자료함에 이력서나 이전 자기소개서를 추가해 주세요.</p>
+            )}
+          </section>
+        </div>
+        <aside className="stack home-aside">
+          {focus && (
+            <button className="focus-banner home-deadline" onClick={() => openJob(focus.id)}>
+              <span className="home-deadline-top">
+                가장 가까운 지원 마감 <b>{dday(focus.deadline)}</b>
+              </span>
+              <div className="focus-org">
+                <Mark job={focus} />
+                <div>
+                  <h2>{focus.company}</h2>
+                  <p>{focus.role}</p>
                 </div>
-                {events.map((e) => (
-                  <button
-                    className={'today-plan ' + (e.done ? 'finished' : '')}
-                    key={e.id}
-                    onClick={() => go('planner', { eventId: e.id })}
-                  >
-                    <Clock3 size={14} />
-                    <b>{e.time || '종일'}</b>
+              </div>
+              <span>
+                {nice(focus.deadline)} {focus.time}
+              </span>
+              <span className="banner-link">
+                공고와 준비 자료 열기 <ArrowRight size={15} />
+              </span>
+            </button>
+          )}
+          {due.length > 1 && (
+            <section className="panel home-section">
+              <header>
+                <h2>다음 마감</h2>
+                <button className="icon-btn" aria-label="지원 일정 보기" onClick={() => go('planner')}>
+                  <CalendarDays size={16} />
+                </button>
+              </header>
+              {due
+                .filter((j) => j.id !== focus?.id)
+                .slice(0, 3)
+                .map((j) => (
+                  <button className="home-small-row" key={j.id} onClick={() => openJob(j.id)}>
+                    <span>
+                      {j.company}
+                      <small>{nice(j.deadline)}</small>
+                    </span>
+                    <b>{dday(j.deadline)}</b>
+                  </button>
+                ))}
+            </section>
+          )}
+          {events.length > 0 && (
+            <section className="panel home-section">
+              <header>
+                <h2>예정된 지원 일정</h2>
+                <button
+                  className="icon-btn"
+                  aria-label="일정 추가"
+                  onClick={() => go('planner', { date: iso() })}
+                >
+                  <Plus size={16} />
+                </button>
+              </header>
+              {events.map((e) => (
+                <button
+                  className="home-small-row"
+                  key={e.id}
+                  onClick={() => go('planner', { eventId: e.id })}
+                >
+                  <Clock3 size={15} />
+                  <span>
                     {e.title}
-                  </button>
-                ))}
-              </section>
+                    <small>
+                      {nice(e.date)} {e.time || '종일'}
+                    </small>
+                  </span>
+                </button>
+              ))}
+            </section>
+          )}
+          <section className="panel home-section home-scan">
+            <h2>새 공고 확인</h2>
+            <p>
+              {s.scan
+                ? `${s.scan.checked || 0}개 채용 페이지 확인 · 후보 ${s.scan.found.length}건`
+                : '관심 회사의 공고를 정기적으로 확인합니다.'}
+            </p>
+            {s.scan?.at && (
+              <small>
+                최근 수집{' '}
+                {new Date(s.scan.at).toLocaleString('ko-KR', {
+                  month: 'numeric',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </small>
             )}
-            {recent.length > 0 && (
-              <section className="panel block">
-                <h2>최근 문서</h2>
-                {recent.map((d) => (
-                  <button className="today-plan" key={d.id} onClick={() => go('docs', { focusId: d.id })}>
-                    <FileText size={16} />
-                    {d.title}
-                  </button>
-                ))}
-              </section>
+            {!!s.scan?.failed && (
+              <p>{s.scan.failed}개 회사는 수집되지 않았어요. 맞춤 공고에서 사유를 확인할 수 있습니다.</p>
             )}
-          </div>
-        )}
+            <button className="btn" onClick={() => go('discover')}>
+              공고 목록과 수집 상태 <ArrowRight size={14} />
+            </button>
+          </section>
+        </aside>
       </div>
     </div>
   )

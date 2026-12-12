@@ -232,15 +232,49 @@ function failure(error) {
   if (error instanceof SyntaxError || error?.message === '목록 형식 변경')
     return '공고 목록 형식이 바뀌었어요.'
   if (error?.message?.startsWith('공개된 공고 목록')) return error.message
-  return '채용 페이지에 연결하지 못했어요. 잠시 후 다시 확인해 주세요.'
+  return '채용 페이지에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'
 }
-async function scan(s, request, directory = []) {
+function scanSummary(run) {
+  return [
+    (run.mode === 'retry' ? '재수집 ' : '전체 수집 ') + run.attempted + '곳',
+    '성공 ' + run.succeeded + '곳',
+    ...(run.failed ? ['수집 실패 ' + run.failed + '곳'] : []),
+    '새 공고 ' + run.added + '건',
+  ].join(' · ')
+}
+function sourceKey(source) {
+  return JSON.stringify([source.company, source.provider, source.url])
+}
+function belongsTo(job, source, statuses) {
+  if (!job.sourceUrl) return job.company === source.company
+  if (job.sourceUrl !== source.url) return false
+  const shared = statuses.filter((x) => x.url === source.url)
+  return shared.length < 2 || job.company === source.company
+}
+async function scan(s, request, directory = [], { retryFailed = false, onProgress } = {}) {
   const { readCareers } = require('./career-pages.cjs')
-  const sources = scanSources(s, directory)
+  const all = scanSources(s, directory)
+  const previousStatus = s.scan?.sources || []
+  const currentKeys = new Set(all.map(sourceKey))
+  const priorKeys = new Set(previousStatus.map(sourceKey))
+  const failedKeys = new Set(previousStatus.filter((x) => !x.ok).map(sourceKey))
+  // A corrected careers URL replaces the failed address for the same company.
+  const replaced = previousStatus.filter((x) => !x.ok && !currentKeys.has(sourceKey(x)))
+  const sources = retryFailed
+    ? all.filter(
+        (x) =>
+          failedKeys.has(sourceKey(x)) ||
+          (!priorKeys.has(sourceKey(x)) && replaced.some((old) => old.company === x.company)),
+      )
+    : all
+  if (retryFailed && !sources.length)
+    throw Error('다시 수집할 실패 목록이 없어요. 전체 공고를 다시 불러오면 수집 내역이 갱신돼요.')
   if (!sources.length) throw Error('채용 목록이나 관심 기업의 채용 페이지를 등록해 주세요.')
   const results = [],
     cache = new Map()
-  let cursor = 0
+  let cursor = 0,
+    completed = 0
+  onProgress?.({ total: sources.length, completed })
   async function worker() {
     while (cursor < sources.length) {
       const i = cursor++,
@@ -266,6 +300,9 @@ async function scan(s, request, directory = []) {
           try {
             results[i] = await readCareers({ ...source, provider: 'web' }, s.settings, request, cache)
           } catch {}
+      } finally {
+        results[i].at = new Date().toISOString()
+        onProgress?.({ total: sources.length, completed: ++completed })
       }
     }
   }
@@ -275,7 +312,7 @@ async function scan(s, request, directory = []) {
   const found = []
   const at = new Date().toISOString()
   const nowKST = new Date(Date.parse(at) + 9 * 3600000).toISOString().slice(0, 16)
-  const status = sources.map(({ company, url, provider }, i) => {
+  const fresh = sources.map(({ company, url, provider }, i) => {
     const { rows, total = rows.length, error } = results[i]
     let matched = 0
     for (const job of rows) {
@@ -305,29 +342,56 @@ async function scan(s, request, directory = []) {
           .slice(0, 24000),
       })
     }
-    return { company, url, provider, ok: !error, total, matched, ...(error ? { error } : {}) }
+    return {
+      company,
+      url,
+      provider,
+      at: results[i].at,
+      ok: !error,
+      total,
+      matched,
+      ...(error ? { error } : {}),
+    }
   })
+  const freshKeys = new Set(fresh.map(sourceKey))
+  const replacedBy = (old) => replaced.includes(old) && fresh.some((x) => x.company === old.company)
+  const untouched = retryFailed
+    ? previousStatus.filter((x) => !freshKeys.has(sourceKey(x)) && !replacedBy(x))
+    : []
+  const status = [...untouched.map((x) => ({ ...x, at: x.at || s.scan?.at })), ...fresh]
+  const freshFailed = fresh.filter((x) => !x.ok)
   const failed = status.filter((x) => !x.ok)
-  for (const [id, prev] of previous)
-    if (
-      !seen.has(id) &&
-      failed.some((x) => (prev.sourceUrl ? x.url === prev.sourceUrl : x.company === prev.company))
+  for (const [id, prev] of previous) {
+    if (seen.has(id)) continue
+    const wasRetried = [...sources, ...replaced.filter(replacedBy)].some((x) =>
+      belongsTo(prev, x, previousStatus.length ? previousStatus : sources),
     )
-      found.push(prev)
-  const total = status.reduce((sum, item) => sum + item.total, 0)
-  const checked = sources.length - failed.length
+    const failedAgain =
+      freshFailed.some((x) => belongsTo(prev, x, status)) ||
+      replaced.some(
+        (old) => belongsTo(prev, old, previousStatus) && freshFailed.some((x) => x.company === old.company),
+      )
+    if ((retryFailed && !wasRetried) || failedAgain) found.push(prev)
+  }
+  const checked = status.length - failed.length
+  const added = found.filter((j) => !previous.has(key(j.url))).length
+  const lastRun = {
+    mode: retryFailed ? 'retry' : 'all',
+    at,
+    attempted: fresh.length,
+    succeeded: fresh.length - freshFailed.length,
+    failed: freshFailed.length,
+    added,
+  }
   return {
     at,
+    fullAt: (retryFailed && (s.scan?.fullAt || s.scan?.at)) || at,
+    lastRun,
     sources: status,
     checked,
     failed: failed.length,
     found,
-    message:
-      checked +
-      '곳에서 공고 ' +
-      total +
-      '건을 확인했어요.' +
-      (failed.length ? ' 확인 실패 ' + failed.length + '곳은 아래에서 확인해 주세요.' : ''),
+    message: scanSummary(lastRun),
   }
 }
 
@@ -390,8 +454,9 @@ function lookup(host, _options, callback) {
     else callback(null, records[0].address, 4)
   })
 }
-async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000), image = false) {
+async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000), image = false, allowURL = () => true) {
   const url = checkURL(raw)
+  if (!allowURL(url.href)) throw Error('공개 회사 자료에 사용할 수 없는 주소입니다.')
   if (redirects > 4) throw Error('채용 페이지의 주소 이동이 너무 많습니다.')
   return new Promise((resolve, reject) => {
     const req = https.get(
@@ -414,7 +479,7 @@ async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000),
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.destroy()
           try {
-            resolve(readPage(new URL(res.headers.location, url).href, redirects + 1, signal, image))
+            resolve(readPage(new URL(res.headers.location, url).href, redirects + 1, signal, image, allowURL))
           } catch (e) {
             reject(e)
           }
@@ -553,6 +618,7 @@ async function fetchPosting(raw, read = readPage) {
   return result
 }
 module.exports = {
+  scanSummary,
   scanSources,
   roleMatches,
   validity,

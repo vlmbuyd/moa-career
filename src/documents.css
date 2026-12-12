@@ -261,8 +261,8 @@
   font-size: 12px;
   padding: 7px 9px;
 }
-.mdoc .mdoc-meta select:first-child {
-  max-width: 35%;
+.mdoc .mdoc-meta > label:first-child select {
+  max-width: 100%;
   flex-shrink: 0;
   color: var(--accent);
   background: var(--soft);
@@ -371,7 +371,27 @@
   overflow: hidden;
 }
 .mdoc .mdoc-confirm,
-.mdoc .mdoc-old,
+.mdoc .mdoc-old {
+  background: var(--soft);
+  border-radius: 9px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  gap: 8px 12px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.mdoc .mdoc-confirm > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.mdoc .mdoc-old button {
+  color: var(--accent);
+  font-size: 13px;
+  padding: 3px 6px;
+}
+.mdoc .mdoc-old button:first-of-type {
+  margin-left: auto;
+}
 .mdoc .mdoc-changes {
   min-height: 300px;
   max-height: 55vh;
@@ -645,4 +665,350 @@
   .mdoc .mdoc-drop {
     padding: 11px 13px;
   }
+}
+
+.mdoc-library {
+  container: mdoc-library / inline-size;
+}
+.mdoc .mdoc-crumb,
+.mdoc .mdoc-crumb button,
+.mdoc-toolbar,
+.mdoc-searchbox,
+.mdoc-searchbox button,
+.mdoc-trash-link,
+.mdoc-section-head,
+.mdoc-card-top,
+.mdoc-folder-count,
+.mdoc-folder-count > span,
+.mdoc-common-folder,
+.mdoc-directory-empty,
+.mdoc-show-empty,
+.mdoc-filters,
+.mdoc-folder-form,
+.mdoc .mdoc-folder-card .mdoc-card-icon,
+.mdoc .mdoc-folder-symbol,
+.mdoc-row small em {
+  display: flex;
+  align-items: center;
+}
+.mdoc .mdoc-crumb,
+.mdoc .mdoc-crumb button {
+  gap: 7px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mdoc .mdoc-crumb {
+  margin: 0 0 13px;
+}
+.mdoc .mdoc-crumb span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mdoc .mdoc-crumb button,
+.mdoc .mdoc-trash-link,
+.mdoc .mdoc-show-empty,
+.mdoc .mdoc-searchbox button {
+  background: transparent;
+  border: 0;
+  padding: 4px 0;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.mdoc .mdoc-crumb button:hover,
+.mdoc .mdoc-show-empty:hover,
+.mdoc .mdoc-trash-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mdoc .mdoc-toolbar {
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 20px;
+}
+.mdoc .mdoc-searchbox {
+  gap: 8px;
+  flex: 1 1 180px;
+  max-width: 440px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 9px;
+  padding: 0 12px;
+  color: var(--muted);
+  min-width: 0;
+}
+.mdoc .mdoc-searchbox:focus-within {
+  border-color: var(--accent);
+}
+.mdoc .mdoc-searchbox input {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  outline: 0;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.mdoc .mdoc-trash-link {
+  gap: 6px;
+  font-size: 13px;
+  margin-left: auto;
+  padding: 7px;
+}
+.mdoc .mdoc-trash-link span,
+.mdoc-section-head h2 span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-weight: 500;
+}
+.mdoc .mdoc-common-folder,
+.mdoc .mdoc-folder-card {
+  min-width: 0;
+  text-align: left;
+  color: var(--ink);
+  font: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.mdoc .mdoc-common-folder:hover,
+.mdoc .mdoc-folder-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--soft) 38%, var(--card));
+}
+.mdoc .mdoc-common-folder {
+  width: 100%;
+  gap: 15px;
+  padding: 19px 20px;
+  background: color-mix(in srgb, var(--soft) 35%, var(--card));
+}
+.mdoc .mdoc-folder-symbol,
+.mdoc .mdoc-folder-card .mdoc-card-icon {
+  flex-shrink: 0;
+  justify-content: center;
+  color: var(--accent);
+  background: var(--soft);
+  border-radius: 8px;
+}
+.mdoc .mdoc-folder-symbol {
+  width: 43px;
+  height: 43px;
+}
+.mdoc .mdoc-common-folder strong,
+.mdoc .mdoc-card-top strong {
+  display: block;
+  color: var(--ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  font-weight: 650;
+}
+.mdoc .mdoc-common-folder b {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.mdoc .mdoc-common-folder > svg,
+.mdoc-card-top > svg:last-child {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.mdoc .mdoc-folder-section {
+  margin: 26px 0;
+}
+.mdoc .mdoc-section-head {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+.mdoc .mdoc-section-head h2 {
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.mdoc .mdoc-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(226px, 100%), 1fr));
+  gap: 11px;
+}
+.mdoc .mdoc-folder-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  padding: 15px 16px;
+}
+.mdoc .mdoc-card-top {
+  gap: 10px;
+}
+.mdoc .mdoc-folder-card .mdoc-card-icon {
+  width: 27px;
+  height: 27px;
+}
+.mdoc .mdoc-card-top strong {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+}
+.mdoc .mdoc-role-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mdoc .mdoc-folder-count {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  gap: 6px;
+  color: var(--muted);
+}
+.mdoc .mdoc-folder-count > span {
+  margin-left: auto;
+  gap: 4px;
+  color: var(--accent);
+}
+.mdoc .drop-here {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+  background: var(--soft);
+}
+.mdoc .mdoc-directory-empty {
+  color: var(--muted);
+  gap: 10px;
+  padding: 22px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.mdoc .mdoc-directory-empty p {
+  margin: 0;
+}
+.mdoc .mdoc-show-empty {
+  font-size: 13px;
+  margin-top: 11px;
+}
+.mdoc .mdoc-filters,
+.mdoc .mdoc-folder-form {
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  align-items: end;
+}
+.mdoc .mdoc-filters label,
+.mdoc .mdoc-folder-form label,
+.mdoc .mdoc-meta label,
+.mdoc .mdoc-location-pickers label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  min-width: 0;
+}
+.mdoc .mdoc-folder-form label {
+  flex: 1 1 180px;
+}
+.mdoc .mdoc-folder-form p {
+  font-size: 13px;
+  color: var(--danger, var(--ink));
+  width: 100%;
+  margin: 0;
+}
+.mdoc .mdoc-filters select,
+.mdoc .mdoc-folder-form input,
+.mdoc .mdoc-meta select,
+.mdoc .mdoc-location-pickers select {
+  font-size: 14px;
+  color: var(--ink);
+  min-width: 0;
+  max-width: 100%;
+}
+.mdoc .mdoc-library .mdoc-empty,
+.mdoc-library .mdoc-empty {
+  min-height: 155px;
+}
+.mdoc-library .mdoc-drop {
+  margin: 14px 0;
+}
+.mdoc .mdoc-table .mdoc-row small em {
+  display: inline-flex;
+  font-style: normal;
+  color: var(--accent);
+  align-items: center;
+  gap: 3px;
+  margin-left: 7px;
+  vertical-align: baseline;
+}
+.mdoc .mdoc-cell-role b {
+  display: block;
+  font-weight: 550;
+  color: var(--ink);
+}
+.mdoc .mdoc-cell-date small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.mdoc .mdoc-meta,
+.mdoc .mdoc-location-pickers {
+  display: grid;
+  grid-template-columns: minmax(84px, 0.7fr) minmax(113px, 1fr) minmax(125px, 1.25fr);
+  gap: 10px;
+  align-items: end;
+}
+.mdoc .mdoc-location-pickers {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 10px;
+}
+.mdoc .mdoc-meta select {
+  width: 100%;
+}
+@container workspace (max-width:610px) {
+  .mdoc .mdoc-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mdoc .mdoc-meta > label:last-child {
+    grid-column: 1/-1;
+  }
+}
+@container mdoc-library (max-width:540px) {
+  .mdoc .mdoc-common-folder {
+    padding: 12px;
+    gap: 10px;
+  }
+  .mdoc .mdoc-common-folder b {
+    white-space: nowrap;
+  }
+  .mdoc .mdoc-folder-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr));
+  }
+  .mdoc .mdoc-crumb {
+    margin-bottom: 10px;
+  }
+}
+.mdoc .mdoc-folder-matches {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 15px;
 }

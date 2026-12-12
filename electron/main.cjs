@@ -15,10 +15,11 @@ const fs = require('node:fs'),
   path = require('node:path'),
   os = require('node:os')
 const { library, day, time, save, reminders } = require('./library.cjs')
-const { directory } = require('./companies.cjs')
+const { directory, normal } = require('./companies.cjs')
 const { scanDue } = require('./schedule.cjs')
 const { stageSubmission, attachSubmission, pendingSubmissions } = require('./submissions.cjs')
-let failedSubmissions = 0
+let failedSubmissions = 0,
+  importedHistory = null
 const { daru } = require('./daru.cjs'),
   { documentAction } = require('./documents.cjs'),
   { coachAction } = require('./coach.cjs'),
@@ -36,15 +37,16 @@ let win,
   db,
   updater,
   companies,
+  research,
   browser,
   exiting = false,
   checking,
-  scanning,
   lastSync = 0,
   syncing = false,
   lastUpdate = 0,
-  notified = {},
-  lastAttempt = 0
+  lastResearch = 0,
+  researching = false,
+  notified = {}
 function show() {
   if (win && !win.isDestroyed()) {
     if (win.isMinimized()) win.restore()
@@ -75,30 +77,13 @@ function companyDirectory() {
   } catch {}
   return Array.isArray(directory) ? directory : []
 }
-function doScan() {
-  if (!scanning) {
-    lastAttempt = Date.now()
-    scanning = feeds
-      .scan(db.get(), undefined, companyDirectory())
-      .then((result) => {
-        const s = db.get(),
-          was = new Set([...(s.scan?.found || []), ...s.jobs].map((x) => feeds.key(x.url)))
-        result.found = result.found.filter(
-          (j) =>
-            !s.dismissed.some((u) => feeds.key(u) === feeds.key(j.url)) &&
-            !s.jobs.some((x) => feeds.key(x.url) === feeds.key(j.url)),
-        )
-        push({ scan: result })
-        const count = result.found.filter((j) => !was.has(feeds.key(j.url))).length
-        if (count) notify('새 맞춤 공고 ' + count + '건', '지원 조건을 확인해 보세요.', 'discover')
-        return result
-      })
-      .finally(() => {
-        scanning = undefined
-      })
-  }
-  return scanning
-}
+const scanner = require('./scan-runner.cjs').createScanner({
+  getState: () => db.get(),
+  getDirectory: companyDirectory,
+  save: (scan) => push({ scan }),
+  broadcast: (scanStatus) => send({ scanStatus }),
+  notifyNew: (count) => notify('새 맞춤 공고 ' + count + '건', '맞춤 공고에서 열어 보세요.', 'discover'),
+})
 function check() {
   if (!checking)
     checking = updater
@@ -131,11 +116,48 @@ async function syncDaru() {
       else if (!events[i].dirty) events[i] = { ...events[i], ...row, id: events[i].id }
     }
     if (JSON.stringify(events) !== JSON.stringify(s.events)) push({ events })
-    send({ daruStatus: '취업 일정을 가져왔어요. ' + time(new Date()) })
+    send({
+      daruStatus: rows.length
+        ? '다루 취업 일정 ' + rows.length + '개를 확인했어요. ' + time(new Date())
+        : '다루 연결 완료. 지난 7일부터 앞으로 60일까지 취업 일정이 없어요. ' + time(new Date()),
+    })
   } catch {
     send({ daruStatus: '다루에 연결하지 못했어요. 일정 화면에서 다시 시도해 주세요.' })
   } finally {
     syncing = false
+  }
+}
+async function warmResearch() {
+  if (researching) return
+  researching = true
+  lastResearch = Date.now()
+  try {
+    const s = db.get(),
+      seen = new Set()
+    for (const job of s.jobs.filter((j) => !j.archived && !['합격', '불합격', '포기'].includes(j.stage))) {
+      if (!db.get().settings.auto || db.get().settings.researchAuto === false) break
+      const key = 'org:' + normal(job.company)
+      if (seen.has(key)) continue
+      seen.add(key)
+      try {
+        const brand = await companies.lookup({
+          company: job.company,
+          url: job.url,
+          manual: s.companies?.[key],
+        })
+        if (brand.website)
+          await research.run({
+            company: job.company,
+            url: job.url,
+            website: brand.website,
+            careers: brand.careers,
+          })
+      } catch {
+        /* Existing research remains available; source errors are shown in the company view. */
+      }
+    }
+  } finally {
+    researching = false
   }
 }
 function tick() {
@@ -143,7 +165,7 @@ function tick() {
     s = db.get(),
     today = day(now)
   if (s.settings.notify) {
-    const due = reminders(s, now).filter((n) => !notified[n.id])
+    const due = reminders({ ...s, routines: [] }, now).filter((n) => !notified[n.id])
     if (due.length > 2)
       notify(
         '오늘 확인할 항목 ' + due.length + '개',
@@ -159,9 +181,11 @@ function tick() {
       save(alerts, notified)
     }
   }
-  if (scanDue(s, Date.now(), lastAttempt)) {
-    doScan().catch((e) => send({ error: e.message }))
+  if (scanner.status().state !== 'running' && scanDue(s, Date.now(), scanner.lastFullAttempt())) {
+    scanner.run().catch((e) => send({ error: e.message }))
   }
+  if (s.settings.auto && s.settings.researchAuto !== false && Date.now() - lastResearch > 3600000)
+    void warmResearch()
   if (s.settings.daru && Date.now() - lastSync > 600000) syncDaru()
   if (s.settings.updates && Date.now() - lastUpdate > 43200000) {
     lastUpdate = Date.now()
@@ -185,7 +209,9 @@ function setupIPC() {
       case 'init':
         return {
           state: db.get(),
+          scanStatus: scanner.status(),
           failedSubmissions,
+          importedHistory,
           version: app.getVersion(),
           root,
           login: app.getLoginItemSettings().openAtLogin,
@@ -202,6 +228,9 @@ function setupIPC() {
           'coach',
           'dismissed',
           'scan',
+          'documentFolders',
+          'profile',
+          'preparations',
         ])
           if (Object.hasOwn(p, field)) changes[field] = p[field]
         const old = db.get(),
@@ -221,10 +250,12 @@ function setupIPC() {
         app.setLoginItemSettings({ openAtLogin: !!p.enabled, openAsHidden: true })
         return app.getLoginItemSettings().openAtLogin
       case 'notify':
-        notify('모아 알림', '루틴과 마감 알림을 받을 수 있어요.')
+        notify('모아 알림', '지원 마감과 일정 알림을 받을 수 있어요.')
         return true
+      case 'scanStatus':
+        return scanner.status()
       case 'scan':
-        return doScan()
+        return scanner.run({ retryFailed: p.retryFailed === true })
       case 'submitFiles': {
         const job = db.get().jobs.find((j) => j.id === p.jobId)
         if (!job) throw Error('지원 기록을 찾을 수 없어요.')
@@ -247,6 +278,20 @@ function setupIPC() {
         return feeds.fetchPosting(p.url)
       case 'postingRead':
         return readPosting(p)
+      case 'recordInterview': {
+        const out = require('./interviews.cjs').recordInterview(root, db.get(), p)
+        if (!out.duplicate) push(out.changes)
+        return { id: out.id, duplicate: out.duplicate }
+      }
+      case 'previewInterview':
+        return require('./interviews.cjs').parseInterview(p.text)
+      case 'copyInterviewBundle':
+        if (typeof p.text !== 'string' || p.text.length > 150000)
+          throw Error('면접 자료 길이를 확인해 주세요.')
+        clipboard.writeText(p.text)
+        return true
+      case 'companyResearch':
+        return research.run(p)
       case 'open':
         return browser.open(p.url)
       case 'browserState':
@@ -339,11 +384,20 @@ function buildWindow() {
 }
 async function launch() {
   db = library(root)
+  const imported = require('./library-imports.cjs').consumeImports(root, db.get())
+  if (imported.changed) db.patch({ jobs: imported.state.jobs })
+  const importErrors = imported.commit()
+  importedHistory = {
+    imported: imported.imported,
+    updated: imported.updated,
+    errors: [...imported.errors, ...importErrors],
+  }
   nativeTheme.themeSource = ['light', 'system'].includes(db.get().settings.theme)
     ? db.get().settings.theme
     : 'dark'
   failedSubmissions = await pendingSubmissions(root, db).catch(() => 1)
   companies = directory(root)
+  research = require('./company-research.cjs').createResearch(root)
   if (app.isPackaged && !smoke && process.argv.includes('--enable-login')) {
     app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true })
     db.patch({ settings: { ...db.get().settings, login: app.getLoginItemSettings().openAtLogin } })

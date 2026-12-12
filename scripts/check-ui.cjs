@@ -21,7 +21,7 @@ async function verify() {
       if (msg.type() === 'error') errors.push(msg.text().slice(0, 250))
     })
     page.on('dialog', (d) => d.accept())
-    const names = ['리프노트', '스튜디오 봄', '하루랩', '브리즈', '오렌지북', '엔트리', '노을', '어반네트']
+    const names = ['리프노트', '스튜디오 봄', '하루랩', '브리즈', '리프노트', '엔트리', '노을', '어반네트']
     s.jobs = names.map((company, i) => ({
       company,
       id: 'j' + i,
@@ -33,10 +33,56 @@ async function verify() {
       priority: ['우선 지원', '함께 지원', '조건 확인'][i % 3],
       deadline: day(new Date(Date.now() + (i + 2) * 86400000)),
     }))
+    const timestamp = new Date().toISOString()
+    s.docs = [
+      {
+        id: 'sample-resume',
+        title: '제품 개발 이력서',
+        kind: '이력서',
+        updatedAt: timestamp,
+        versions: [
+          { id: 'v1', text: '## 맡았던 일\n\n서비스의 첫 화면을 개선했습니다.', createdAt: timestamp },
+        ],
+      },
+      {
+        id: 'sample-cover',
+        title: '지원 동기와 프로젝트 경험',
+        kind: '자기소개서',
+        jobId: 'j1',
+        locked: true,
+        submittedAt: timestamp,
+        updatedAt: timestamp,
+        versions: [
+          {
+            id: 'v2',
+            text: '## 지원 동기\n\n사용자 피드백을 제품에 반영하는 팀에서 일하고 싶습니다.',
+            createdAt: timestamp,
+          },
+        ],
+      },
+    ]
+    s.documentFolders = [{ id: 'test-studio', name: '아침 스튜디오' }]
     await page.addInitScript((s) => {
       window.opened = []
+      const listeners = new Set()
+      window.testSplit = (open) => {
+        for (const fn of listeners)
+          fn({
+            browser: {
+              open,
+              url: 'https://example.org/',
+              title: '테스트',
+              loading: false,
+              canGoBack: false,
+              canGoForward: false,
+            },
+          })
+      }
       window.moa = {
-        subscribe: () => () => {},
+        subscribe: (fn) => {
+          listeners.add(fn)
+          return () => listeners.delete(fn)
+        },
         doc: async () => ({ file: 'demo.md' }),
         daru: async () => ({ available: true }),
         coach: async (a) => (a === 'ask' ? '저장할 답변 본문입니다.' : { codex: true, claude: true }),
@@ -53,10 +99,12 @@ async function verify() {
               website: p.manual?.website || 'https://example.org/',
               careers: 'https://example.org/careers',
               image:
-                'data:image/svg+xml;base64,' +
-                btoa(
-                  '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#157"/><path d="M10 15l5 6 8-12" fill="none" stroke="white" stroke-width="3"/></svg>',
-                ),
+                p.company === '노을'
+                  ? undefined
+                  : 'data:image/svg+xml;base64,' +
+                    btoa(
+                      '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#157"/><path d="M10 15l5 6 8-12" fill="none" stroke="white" stroke-width="3"/></svg>',
+                    ),
             }
           if (a === 'open') {
             window.opened.push(p.url)
@@ -69,7 +117,10 @@ async function verify() {
       }
     }, s)
     const capture = async (name) => {
-      if (output) await page.screenshot({ path: path.join(output, name + '.png') })
+      if (!output) return
+      const toast = page.locator('.toast')
+      if (await toast.count()) await toast.click()
+      await page.screenshot({ path: path.join(output, name + '.png') })
     }
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url())
@@ -79,18 +130,27 @@ async function verify() {
     })
     await page.goto('http://localhost/index.html')
     if (errors.length) throw Error(errors.join(' | '))
-    await page.getByText('오늘의 준비', { exact: true }).waitFor()
+    await page.getByText('이어서 준비하기', { exact: true }).waitFor()
     const jump = async (title) => {
       await page.locator('.nav-item').filter({ hasText: title }).first().click()
       await page.waitForTimeout(100)
     }
     await page.locator('.focus-banner img').waitFor()
     assert.ok(await page.locator('.focus-banner img').evaluate((i) => i.complete && i.naturalWidth === 32))
+    for (const type of ['.mark.brand-image', '.mark:not(.brand-image)']) {
+      const mark = page.locator('.home-job > ' + type).first()
+      const size = await mark.boundingBox()
+      assert.ok(
+        size && size.width === 36 && size.height === 36,
+        'Home company marker ' + type + ' remains 36px',
+      )
+    }
     await capture('today')
     assert.equal(await page.locator('.routine-box,.shortcut-list,.no-plans').count(), 0)
     await page.locator('.focus-banner').click()
     await capture('detail')
     const detail = page.getByRole('dialog')
+    await detail.getByRole('button', { name: '공고', exact: true }).click()
     await detail.getByRole('button', { name: '리프노트 공식 사이트' }).click()
     await detail.getByRole('button', { name: '리프노트 채용 페이지' }).click()
     await detail.getByRole('button', { name: '리프노트 공고 원문' }).click()
@@ -99,10 +159,11 @@ async function verify() {
       'https://example.org/careers',
       'https://example.org/0',
     ])
+    await page.getByRole('button', { name: '지원 준비', exact: true }).click()
     await page.getByRole('button', { name: '면접 연습', exact: true }).click()
-    await page.locator('.coach').waitFor()
+    await page.locator('.iv-workspace').waitFor()
     await capture('coach')
-    await jump('오늘')
+    await jump('홈')
     await page.getByRole('button', { name: '공고 추가', exact: true }).click()
 
     await page.getByLabel('직무', { exact: true }).fill('React')
@@ -121,12 +182,13 @@ async function verify() {
     await page.getByRole('button', { name: '테스트 기업 공식 사이트' }).click()
     assert.equal(await page.evaluate(() => window.opened.at(-1)), 'https://brand.example.com/')
     assert.equal(await page.getByRole('dialog').count(), 0)
-    assert.equal(await page.locator('.company-row .brand-image img').count(), 9)
+    assert.equal(await page.locator('.company-row .brand-image img').count(), 8)
+    assert.equal(await page.locator('.company-row .mark:not(.brand-image)').count(), 1)
     await page.getByText('테스트 기업', { exact: true }).click()
     await page.getByRole('button', { name: '수정', exact: true }).click()
     await page.getByRole('combobox', { name: '지원 단계' }).selectOption('면접')
     await page.getByRole('button', { name: '저장', exact: true }).click()
-    await page.getByRole('button', { name: '전형 진행', exact: true }).click()
+    await page.getByRole('button', { name: '제출·전형', exact: true }).click()
     await page.getByText('테스트 기업', { exact: true }).waitFor()
     await jump('맞춤 공고')
     await page.getByRole('button', { name: '조건 설정' }).click()
@@ -147,13 +209,14 @@ async function verify() {
     for (const width of [1350, 1060]) {
       await page.setViewportSize({ width, height: width === 1350 ? 900 : 710 })
       for (const name of [
-        '오늘',
+        '홈',
         '지원 관리',
-        '문서함',
-        '일정과 루틴',
-        '모의 면접',
+        '자료함',
+        '지원 일정',
+        '면접',
         'AI 코치',
         '맞춤 공고',
+        '내 지원 기준',
         '설정',
       ]) {
         await jump(name)
@@ -166,10 +229,32 @@ async function verify() {
         if (width === 1060) await capture('small-' + name)
       }
     }
+    // Measure the actual hit areas, since an oversized rail can cover the
+    // beginning of document text without increasing scrollWidth.
+    await jump('자료함')
+    for (const width of [1350, 1060]) {
+      await page.setViewportSize({ width, height: 710 })
+      await page.evaluate(() => window.testSplit(true))
+      await page.locator('.mb-pane').waitFor()
+      await page.waitForFunction(() => document.body.classList.contains('browser-open'))
+      const boxes = await page.evaluate(() =>
+        ['.rail', '.workspace', '.mb-pane'].map((sel) => {
+          const box = document.querySelector(sel).getBoundingClientRect()
+          return { left: box.left, right: box.right, width: box.width }
+        }),
+      )
+      assert.equal(boxes[0].width, 64)
+      assert.ok(
+        boxes[0].right <= boxes[1].left + 1 && boxes[1].right <= boxes[2].left + 1,
+        'split layout ' + width + 'px',
+      )
+    }
+    await page.evaluate(() => window.testSplit(false))
+    await page.locator('.mb-pane').waitFor({ state: 'detached' })
     await jump('AI 코치')
     await page.getByLabel('코치에게 질문하기').fill('초안을 작성해 주세요.')
     await page.getByRole('button', { name: '보내기', exact: true }).click()
-    await page.getByRole('button', { name: '문서함에 초안 저장' }).click()
+    await page.getByRole('button', { name: '자료함에 초안 저장' }).click()
     await page.getByRole('button', { name: '초안 저장', exact: true }).click()
     await page.locator('.mdoc').waitFor()
     assert.equal(await page.locator('.mdoc textarea').first().inputValue(), '저장할 답변 본문입니다.')
@@ -178,7 +263,7 @@ async function verify() {
     await page.locator('.results button').first().click()
     await page.getByRole('dialog', { name: '테스트 기업' }).waitFor()
     assert.deepEqual(errors, [])
-    console.log('Desktop flows OK: create, edit, filter, search, interview, preferences, 8 pages x 2 sizes')
+    console.log('Desktop flows OK: create, edit, filter, search, interview, preferences, 9 pages x 2 sizes')
   } finally {
     await browser.close()
   }

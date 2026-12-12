@@ -148,8 +148,8 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
       }
       if (added || changed) patch({ events: result })
       setSummary(
-        month +
-          1 +
+        (rows.length ? '' : '이달에 다루의 취업 분류에 등록된 일정이 없어요. ') +
+          (month + 1) +
           '월에 다루에서 ' +
           added +
           '개를 가져오고 ' +
@@ -158,7 +158,10 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
           (paused ? ' 아직 보내지 않은 일정 ' + paused + '개는 건너뛰었어요.' : ''),
       )
     } catch (error) {
-      setSummary(messageOf(error))
+      setSummary(
+        '다루 취업 일정을 가져오지 못했어요. 다루 앱 연결을 확인한 뒤 다시 불러와 주세요. ' +
+          messageOf(error),
+      )
     } finally {
       setBusy(false)
     }
@@ -262,13 +265,13 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
     <div className="mpl">
       <div className="page-head">
         <div>
-          <h1>일정과 루틴</h1>
+          <h1>지원 일정</h1>
           <p className="muted">이번 달에 지원 마감이 {monthCount}건 있어요.</p>
         </div>
         <div className="mpl-actions">
           <button className="btn" onClick={pull} disabled={busy}>
             <RefreshCw size={15} />
-            {busy ? '다루 연결 중…' : '다루에서 가져오기'}
+            {busy ? '다루 연결 중…' : '다루 취업 일정 불러오기'}
           </button>
           <button className="btn primary" disabled={busy} onClick={() => setEvent(planFor(date))}>
             <Plus size={16} />
@@ -413,79 +416,6 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
                 <CalendarDays size={22} />
                 <span>예정된 일정이 없어요.</span>
               </div>
-            )}
-          </section>
-          <section className="panel">
-            <div className="mpl-top">
-              <h3>
-                <Repeat2 size={16} />
-                루틴
-              </h3>
-              <button
-                className="icon-btn"
-                title="루틴 추가"
-                aria-label="루틴 추가"
-                onClick={() =>
-                  setRoutine({
-                    id: crypto.randomUUID(),
-                    days: [...allDays],
-                    done: [],
-                    time: '09:00',
-                    title: '',
-                  })
-                }
-              >
-                <Plus size={17} />
-              </button>
-            </div>
-            <div className="mpl-progress">
-              <CircleCheck size={14} />
-              {dailyRoutines.filter((r) => r.done.includes(date)).length} / {dailyRoutines.length} 완료
-              <button onClick={() => setShowAll(!showAll)}>{showAll ? '해당 요일만' : '전체 관리'}</button>
-            </div>
-            {(showAll ? [...routines].sort(byTime) : dailyRoutines).map((r) => {
-              const active = r.days.includes(selected.getDay())
-              return (
-                <div className="mpl-item" key={r.id}>
-                  <button
-                    role="checkbox"
-                    aria-label={r.title + ' 완료'}
-                    aria-checked={r.done.includes(date)}
-                    className="mpl-check"
-                    disabled={!active}
-                    onClick={() => toggleRoutine(r)}
-                  >
-                    {r.done.includes(date) && <Check size={13} />}
-                  </button>
-                  <button
-                    className="mpl-detail"
-                    data-done={active && r.done.includes(date)}
-                    onClick={() => setRoutine(r)}
-                  >
-                    <strong>{r.title}</strong>
-                    <small>
-                      {r.time} /{' '}
-                      {r.days.length === 7
-                        ? '매일'
-                        : allDays
-                            .filter((d) => r.days.includes(d))
-                            .map((d) => days[d])
-                            .join(' ')}
-                    </small>
-                  </button>
-                  <button
-                    className="icon-btn"
-                    title="루틴 편집"
-                    aria-label={r.title + ' 편집'}
-                    onClick={() => setRoutine(r)}
-                  >
-                    <Pencil size={14} />
-                  </button>
-                </div>
-              )
-            })}
-            {!(showAll ? routines : dailyRoutines).length && (
-              <p className="muted">반복할 일을 추가해 보세요.</p>
             )}
           </section>
         </div>

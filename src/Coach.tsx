@@ -21,7 +21,7 @@ import type { Job, Doc } from './types'
 import './coach.css'
 
 type Provider = 'codex' | 'claude'
-type Kind = '종합' | '이력서' | '기술' | '컬처핏' | '과제'
+export type Kind = '종합' | '이력서' | '기술' | '컬처핏' | '과제'
 type Question = { q: string; follow: string[] }
 type Reply = { q: string; a: string; n: number; depth: number }
 type Session = {
@@ -58,6 +58,7 @@ type Props = {
   toast: (msg: string) => void
   jobId?: string
   goal?: string
+  embedded?: boolean
   saveAnswer?: (answer: string, jobId?: string) => void
 }
 
@@ -73,7 +74,7 @@ const id = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
 const dateLabel = (iso: string) =>
   new Date(iso).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
-const strip = (s: string) =>
+export const redactForInterview = (s: string) =>
   s
     .replace(/\b[\w.%+-]+@[\w.-]+\.[a-z]{2,}\b/gi, '[이메일]')
     .replace(/(?:\+?82[. ()-]?)?0?1[016789][. ()-]?\d{3,4}[. ()-]?\d{4}\b/g, '[전화번호]')
@@ -106,7 +107,7 @@ function questions(kind: Kind, count: number, ctx: string, job?: Job) {
     ctx.match(
       /\b(?:React Query|Next\.?js|React|TypeScript|JavaScript|Vue|Node\.?js|GraphQL|WebSocket|SSE|Spring|Python|SQL|Redis)\b/i,
     )?.[0] || '최근 사용한 기술'
-  const project = strip(ctx)
+  const project = redactForInterview(ctx)
     .split('\n')
     .map((s) => s.replace(/^[\s*#>-]+/, '').trim())
     .find(
@@ -227,22 +228,46 @@ function advice(answer: string) {
   )
 }
 
-function bundle(s: Session) {
-  return strip(
+export const interviewReference = 'https://geongyu09.notion.site/429edd40d49480ee978de53f691e435f'
+export function buildVoiceBundle(kind: Kind, ctx: string, job?: Job) {
+  return bundle({
+    title: (job ? job.company + ' ' : '') + kind + ' 면접',
+    jobId: job?.id,
+    kind,
+    ctx,
+    questions: questions(kind, kind === '종합' ? 10 : 6, ctx, job),
+  })
+}
+function bundle(s: Pick<Session, 'title' | 'kind' | 'ctx' | 'questions' | 'jobId'>) {
+  const excerpt = redactForInterview(s.ctx)
+    .split('\n')
+    .filter(
+      (line) =>
+        !/\[(?:이메일|전화번호|주소|주민등록번호)\]|^\s*[-*]?\s*(?:연락처|주소|우편번호|e-?mail|phone|mobile|address)\s*[:：]|(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충남|충북|경남|경북|전남|전북|제주)\s+[가-힣]+(?:시|군|구)\s+[가-힣\d]+(?:로|길|동)\s*\d/i.test(
+          line,
+        ),
+    )
+    .join('\n')
+  return redactForInterview(
     '# ' +
       s.title +
       '\n\n' +
       intro +
+      '\n\n## 기록을 돌려받는 형식\n\n“기록 정리해 줘”라고 하면 실제로 한 질문마다 질문, 답변, 피드백을 아래 양식으로 정리합니다. 질문별 피드백은 첫 문장의 결론, 당시 상황과 판단의 이유, 결과와 근거, 꼬리 질문에서 막힌 부분을 짚습니다. 말하지 않은 답은 보충하지 마세요.\n\n### 질문 1. 질문 내용\n답변: 실제 답변 요약\n피드백: 답변에 대한 의견\n\n## 종합 피드백\n실제 대화에서 관찰한 점\n\n## 다음 준비 사항\n- 먼저 고칠 점 세 가지를 한 줄에 하나씩 적어 주세요.\n\n사용자가 모아에 저장해 달라고 하고 moa_record_interview 도구가 연결되어 있으면 위 기록 전체를 text에 넣어 요청하세요. 도구가 없으면 정리한 Markdown을 대화에 보여 주세요.' +
+      (s.jobId ? '\n저장할 공고 ID: ' + s.jobId : '') +
       '\n\n## 질문지\n\n' +
       s.questions
         .map(({ q, follow }, i) => [String(i + 1) + '. ' + q, ...follow.map((f) => '   - ' + f)].join('\n'))
         .join('\n\n') +
       '\n\n## 참고 자료\n\n' +
-      (s.ctx || '선택한 자료가 없습니다.'),
+      (excerpt.trim() || '선택한 자료가 없습니다.') +
+      '\n\n## 면접 방식 참고\n\n[태그의 interview-bundle 소개](' +
+      interviewReference +
+      ') / 2026-12-12 확인',
   )
 }
 function record(s: Session) {
-  return strip(
+  return redactForInterview(
     '# ' +
       s.title +
       ' 면접 기록\n\n' +
@@ -319,7 +344,18 @@ export default function Coach(props: Props) {
   return <CoachWorkspace key={props.mode + '/' + (props.jobId || '')} {...props} />
 }
 
-function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, goal, saveAnswer }: Props) {
+function CoachWorkspace({
+  mode,
+  docs,
+  jobs,
+  value = {},
+  onChange,
+  toast,
+  jobId,
+  goal,
+  saveAnswer,
+  embedded,
+}: Props) {
   const [kind, setKind] = useState<Kind>('종합')
   const [count, setCount] = useState(10)
   const [busy, setBusy] = useState('')
@@ -340,7 +376,7 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
   )
   const [sources, setSources] = useState<string[]>([])
   const [extra, setExtra] = useState('')
-  const [useGoal, setUseGoal] = useState(false)
+  const [useGoal, setUseGoal] = useState(mode === 'interview' && !!goal)
   const [removeId, setRemoveId] = useState('')
   const [installed, setInstalled] = useState<Record<string, boolean>>({})
   const log = useRef<HTMLDivElement>(null)
@@ -355,9 +391,9 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
   const available = docs.filter((d) => !d.trashedAt && (!jobKey || !d.jobId || d.jobId === jobKey))
   const attachments = available.filter((d) => sources.includes(d.id))
   const textFor = (doc: Doc) => doc.versions.at(-1)?.text?.trim() || ''
-  const ctx = strip(
+  const ctx = redactForInterview(
     [
-      useGoal && goal ? '[희망 조건]\n' + goal : '',
+      useGoal && goal ? '[내 지원 기준]\n' + goal : '',
       job ? '[지원 공고]\n' + job.company + ' ' + job.role + '\n' + (job.notes || '').slice(0, 5500) : '',
       ...attachments.map((d) => '[' + d.kind + '] ' + d.title + '\n' + textFor(d).slice(0, 7000)),
       extra.trim() ? '[추가 자료]\n' + extra.trim() : '',
@@ -369,7 +405,7 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
     job?.company,
     ...attachments.map((d) => d.title),
     extra && '추가 자료',
-    useGoal && goal && '희망 조건',
+    useGoal && goal && '내 지원 기준',
   ]
     .filter(Boolean)
     .join(', ')
@@ -408,7 +444,7 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
     reset()
     setSources([])
     setExtra('')
-    setUseGoal(false)
+    setUseGoal(mode === 'interview' && !!goal)
     setJobKey(key)
     patch(pageChat ? { threadId: resumeId, chatDraft: '' } : { selected: resumeId })
   }
@@ -439,7 +475,7 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
     setError('')
     setBusy(label)
     try {
-      const answer = await window.moa.coach('ask', { provider, prompt: strip(prompt) })
+      const answer = await window.moa.coach('ask', { provider, prompt: redactForInterview(prompt) })
       if (mounted.current) done(answer)
     } catch (e) {
       setError(String(e instanceof Error ? e.message : e).replace(/^.*Error: /, ''))
@@ -540,7 +576,7 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
     const updated = s.questions.slice()
     if (more) {
       const follow = current.follow.slice()
-      follow[s.depth] = followUp(strip(a), follow[s.depth], follow.slice(0, s.depth))
+      follow[s.depth] = followUp(redactForInterview(a), follow[s.depth], follow.slice(0, s.depth))
       updated[s.n] = { ...current, follow }
     }
     setSession({
@@ -635,7 +671,7 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
             checked={useGoal}
             onChange={(e) => setUseGoal(e.target.checked)}
           />
-          희망 조건 포함
+          내 지원 기준 포함
         </label>
       )}
       <label>
@@ -771,7 +807,7 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
                             onClick={() => saveAnswer(m.a, thread.jobId)}
                           >
                             <FileText size={14} />
-                            문서함에 초안 저장
+                            자료함에 초안 저장
                           </button>
                         </div>
                       )}
@@ -1035,7 +1071,7 @@ function CoachWorkspace({ mode, docs, jobs, value = {}, onChange, toast, jobId, 
   return (
     <div className="coach">
       <div className="page-head">
-        <h1>{pageChat ? 'AI 코치' : '모의 면접'}</h1>
+        {!embedded && <h1>{pageChat ? 'AI 코치' : '모의 면접'}</h1>}
         {(pageChat || s) && newEntry}
       </div>
       {pageChat ? (

@@ -11,7 +11,19 @@ export interface Job {
   priority?: string
   status?: string
   source?: string
-  history?: { at: string; stage: string }[]
+  appliedAt?: string
+  closedAt?: string
+  resultStage?: string
+  resultNote?: string
+  history?: {
+    beforeChange?: boolean
+    at: string
+    stage: string
+    appliedAt?: string
+    closedAt?: string
+    resultStage?: string
+    resultNote?: string
+  }[]
   checked?: string
   notion?: string
   archived?: boolean
@@ -29,9 +41,12 @@ export interface Doc {
   title: string
   kind: string
   jobId?: string
+  company?: string
+  submittedAt?: string
   versions: Version[]
   trashedAt?: string
   locked?: boolean
+  draftOriginJobId?: string
   sourceId?: string
   updatedAt: string
 }
@@ -56,6 +71,7 @@ export interface Settings {
   theme?: 'dark' | 'light' | 'system'
   scanInterval?: number
   watchCompanies?: boolean
+  researchAuto?: boolean
   notify: boolean
   login: boolean
   auto: boolean
@@ -75,6 +91,13 @@ export interface CompanyLinks {
   logo?: string
 }
 export interface State {
+  profile?: { strengths: string; preferences: string; avoid: string; lessons: string; updatedAt?: string }
+  preparations?: Record<
+    string,
+    { question: string; kind: string; answer: string; sources: string[]; updatedAt: string }
+  >
+  interviews?: import('./InterviewRecords').InterviewRecord[]
+  documentFolders?: { id: string; name: string }[]
   companies?: Record<string, CompanyLinks>
   jobs: Job[]
   docs: Doc[]
@@ -83,10 +106,20 @@ export interface State {
   settings: Settings
   coach: any
   scan?: {
+    fullAt?: string
+    lastRun?: {
+      mode: 'all' | 'retry'
+      at: string
+      attempted: number
+      succeeded: number
+      failed: number
+      added: number
+    }
     at: string
     message: string
     found: Job[]
     sources?: {
+      at?: string
       company: string
       url: string
       provider: string

@@ -172,7 +172,8 @@ test('stdio의 초기화, 알림, 잘못된 JSON, 도구 호출에 순서대로 
   assert.equal(lines.length, 4)
   assert.equal(lines[0].error.code, -32700)
   assert.equal(lines[1].result.serverInfo.name, 'moa')
-  assert.equal(lines[2].result.tools.length, 6)
+  assert.equal(lines[2].result.tools.length, 8)
+  assert.ok(lines[2].result.tools.some((tool) => tool.name === 'moa_record_interview'))
   assert.deepEqual(JSON.parse(lines[3].result.content[0].text), [event])
 })
 test('모아에서 MCP 요청을 처리하고 같은 버전의 중복 저장과 제출 후 수정을 막는다', (t) => {
@@ -191,4 +192,21 @@ test('모아에서 MCP 요청을 처리하고 같은 버전의 중복 저장과 
   assert.deepEqual(store.receive(), {})
   assert.ok(fs.existsSync(path.join(dir, 'inbox', blocked.requestId + '.json.blocked')))
   assert.throws(() => execute(dir, 'moa_add_version', { docId: 'doc', text: '다시 요청' }))
+})
+
+test('외부 AI는 명시적으로 요청한 지원 기준을 읽는다', (t) => {
+  const { dir } = fixture(t)
+  const store = require('../electron/library.cjs').library(dir)
+  store.patch({
+    profile: {
+      strengths: '제품 개발',
+      preferences: '코드 리뷰',
+      avoid: '파견',
+      lessons: '근거를 먼저 설명',
+    },
+  })
+  const profile = execute(dir, 'moa_read_profile', {})
+  assert.equal(profile.profile.preferences, '코드 리뷰')
+  assert.ok(!Object.hasOwn(profile, 'docs'))
+  assert.ok(!Object.hasOwn(profile, 'events'))
 })

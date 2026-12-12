@@ -286,6 +286,17 @@ async function publicPage(url, request, signal) {
   if (!r.ok) throw Error('HTTP ' + r.status)
   return r.text()
 }
+function statesNoOpenings(html) {
+  const text = plain(html.replace(/<(?:noscript|template)\b[^>]*>[\s\S]*?<\/(?:noscript|template)>/gi, ' '))
+  return (
+    /(?:^|[.!?\n]\s*)(?:현재\s*)?(?:(?:채용|모집|진행)\s*중인\s*(?:채용\s*)?(?:공고|포지션|직무)|채용\s*중인\s*포지션)(?:이|가|은|는)?\s*(?:없습니다|없어요)(?:[.!?\s]|$)/i.test(
+      text,
+    ) ||
+    /(?:^|[.!?\n]\s*)(?:there are (?:currently )?no (?:open positions|job openings)|no (?:current )?(?:job openings|open positions)(?: at (?:this|the) (?:time|moment))?)(?:[.!?\s]*$|[.!?\n])/im.test(
+      text,
+    )
+  )
+}
 async function readCareers(source, settings, request, cache = new Map()) {
   const { company, url, provider } = source
   const signal = AbortSignal.timeout(30000)
@@ -297,15 +308,29 @@ async function readCareers(source, settings, request, cache = new Map()) {
   const tossJobs = provider === 'toss' ? tossRows(html, company) : null
   const { rows, indexes } = tossJobs ? { rows: tossJobs, indexes: [] } : listPage(html, url)
   if (!tossJobs && !rows.some((row) => roleMatches(row.role, settings))) {
+    let explicitEmpty = statesNoOpenings(html)
     for (const link of indexes.slice(0, 3)) {
-      const others = listPage(await read(link), link).rows
+      const page = await read(link)
+      explicitEmpty ||= statesNoOpenings(page)
+      const others = listPage(page, link).rows
       if (others.length) {
         const seen = new Set(rows.map((row) => key(row.url)))
         rows.push(...others.filter((row) => !seen.has(key(row.url))))
         break
       }
     }
-    if (!rows.length) throw Error('공개된 공고 목록을 읽지 못했어요. 채용 페이지에서 직접 확인해 주세요.')
+    if (!rows.length && !explicitEmpty) {
+      const visible = plain(html)
+      const jsOnly =
+        visible.length < 600 &&
+        /enable javascript|javascript.{0,20}(?:required|disabled)|자바스크립트.{0,20}필요/i.test(visible)
+      const reason = jsOnly
+        ? '자바스크립트를 실행해야 내용을 볼 수 있는 페이지예요.'
+        : !indexes.length && new URL(url).pathname === '/'
+          ? '회사 홈페이지에서 채용 목록으로 이어지는 링크를 찾지 못했어요.'
+          : '이 주소에서 공고 목록이나 상세 공고 링크를 찾지 못했어요.'
+      throw Error('공개된 공고 목록을 읽지 못했어요. ' + reason)
+    }
   }
   const wanted = rows.filter((row) => roleMatches(row.role, settings))
   const result = []

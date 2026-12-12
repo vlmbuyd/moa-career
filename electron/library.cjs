@@ -16,16 +16,14 @@ const initial = () => ({
   events: [],
   docs: [],
   coach: {},
+  interviews: [],
   dismissed: [],
-  routines: [
-    routine('맞춤 공고 확인하기', '09:00'),
-    routine('지원할 회사에 맞게 이력서 다듬기', '14:00', [1, 2, 3, 4, 5]),
-    routine('면접 질문 한 개에 답하기', '20:00'),
-  ],
+  routines: [],
   settings: {
     theme: 'dark',
     scanInterval: 60,
     watchCompanies: true,
+    researchAuto: true,
     notify: true,
     login: false,
     auto: true,
@@ -92,7 +90,21 @@ function library(root) {
         fs.renameSync(f, f + '.invalid')
         continue
       }
-      if (item.type === 'event' && item.event?.id && item.event.title) {
+      if (item.type === 'interview') {
+        const { recordInterview } = require('./interviews.cjs')
+        try {
+          const result = recordInterview(root, state, item.data)
+          if (!result.duplicate) {
+            patch(result.changes)
+            changed.add('interviews')
+            changed.add('docs')
+          }
+        } catch (error) {
+          if (error.code) throw error
+          fs.renameSync(f, f + '.blocked')
+          continue
+        }
+      } else if (item.type === 'event' && item.event?.id && item.event.title) {
         const old = state.events.find((e) => e.id === item.event.id)
         patch({
           events: [
