@@ -50,7 +50,7 @@ import BrowserPane from './BrowserPane'
 import Markdown from './Markdown'
 const nav = [
   { id: 'today', name: '오늘', icon: SunMedium },
-  { id: 'planner', name: '일정과 루틴', icon: CalendarDays },
+  { id: 'planner', name: '지원 일정', icon: CalendarDays },
   { id: 'jobs', name: '지원 관리', icon: BriefcaseBusiness },
   { id: 'discover', name: '맞춤 공고', icon: ScanSearch },
   { id: 'docs', name: '문서함', icon: FolderOpen },

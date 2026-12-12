@@ -118,3 +118,8 @@
 .mdoc-template-picker[open] > summary {
   margin-bottom: 12px;
 }
+
+.posting-archive { display:flex; flex-wrap:wrap; align-items:center; gap:12px; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:12px 0; }
+.posting-archive > div { flex:1; min-width:180px; display:grid; gap:4px; }
+.posting-archive strong { font-size:12px; }
+.posting-archive small { font-size:11px; color:var(--muted); }

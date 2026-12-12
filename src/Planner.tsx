@@ -15,7 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import type { State, Routine, Plan } from './types'
+import type { State, Plan } from './types'
 import './planner.css'
 
 type Initial = { eventId?: string; jobId?: string; date?: string; title?: string; time?: string }
@@ -51,15 +51,13 @@ const validDate = (value: string) =>
   !!value && !isNaN(localDate(value).valueOf()) && ymd(localDate(value)) === value
 
 export default function Planner({ state, patch, toast, openJob, initial }: Props) {
-  const { events, routines, jobs } = state
+  const { events, jobs } = state
   const now = ymd(new Date())
   const [date, setDate] = useState(initial?.date || now)
   const [event, setEvent] = useState<Plan | null>(() =>
     initial ? events.find((e) => e.id === initial.eventId) || planFor(now, initial) : null,
   )
-  const [routine, setRoutine] = useState<Routine | null>(null)
   const [busy, setBusy] = useState(false)
-  const [showAll, setShowAll] = useState(false)
   const [summary, setSummary] = useState('')
   const current = useRef(state)
   current.current = state
@@ -68,13 +66,11 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
       const item = events.find((e) => e.id === initial.eventId) || planFor(now, initial)
       setEvent(item)
       setDate(item.date)
-      setRoutine(null)
     }
   }, [initial?.eventId, initial?.title, initial?.date, initial?.time, initial?.jobId])
   const close = () => {
     if (!busy) {
       setEvent(null)
-      setRoutine(null)
     }
   }
   useEffect(() => {
@@ -102,7 +98,6 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
   const monthCount = deadlines.filter((j) => j.deadline.startsWith(date.slice(0, 7))).length
   const dailyEvents = events.filter((e) => e.date === date).sort(byTime)
   const dailyJobs = deadlines.filter((j) => j.deadline === date)
-  const dailyRoutines = routines.filter((r) => r.days.includes(selected.getDay())).sort(byTime)
   const editing = events.some((e) => e.id === event?.id)
   const persist = (item: Plan) => {
     const next = [
@@ -178,33 +173,6 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
     persist(next)
     if (item.daruId && !item.dirty) void send(next, 'complete')
   }
-  const saveRoutine = () => {
-    if (!routine) return
-    if (!routine.title.trim() || !routine.time || !routine.days.length) {
-      toast('루틴 이름과 시간, 반복할 요일을 골라 주세요.')
-      return
-    }
-    patch({
-      routines: [
-        ...routines.filter((r) => r.id !== routine.id),
-        { ...routine, title: routine.title.trim() },
-      ],
-    })
-    setRoutine(null)
-    setShowAll(true)
-    toast('반복 일정을 저장했어요.')
-  }
-  const toggleRoutine = (item: Routine) =>
-    patch({
-      routines: routines.map((r) =>
-        r.id !== item.id
-          ? r
-          : {
-              ...r,
-              done: r.done.includes(date) ? r.done.filter((d) => d !== date) : [...r.done, date],
-            },
-      ),
-    })
   const remove = () => {
     if (
       event &&
@@ -216,16 +184,14 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
     ) {
       patch({ events: events.filter((e) => e.id !== event.id) })
       close()
-    } else if (routine && window.confirm('루틴과 지금까지의 완료 기록을 삭제할까요?')) {
-      patch({ routines: routines.filter((r) => r.id !== routine.id) })
-      close()
+
     }
   }
   return (
     <div className="mpl">
       <div className="page-head">
         <div>
-          <h1>일정과 루틴</h1>
+          <h1>지원 일정</h1>
           <p className="muted">이번 달에 지원 마감이 {monthCount}건 있어요.</p>
         </div>
         <div className="mpl-actions">
@@ -378,82 +344,10 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
               </div>
             )}
           </section>
-          <section className="panel">
-            <div className="mpl-top">
-              <h3>
-                <Repeat2 size={16} />
-                루틴
-              </h3>
-              <button
-                className="icon-btn"
-                title="루틴 추가"
-                aria-label="루틴 추가"
-                onClick={() =>
-                  setRoutine({
-                    id: crypto.randomUUID(),
-                    days: [...allDays],
-                    done: [],
-                    time: '09:00',
-                    title: '',
-                  })
-                }
-              >
-                <Plus size={17} />
-              </button>
-            </div>
-            <div className="mpl-progress">
-              <CircleCheck size={14} />
-              {dailyRoutines.filter((r) => r.done.includes(date)).length} / {dailyRoutines.length} 완료
-              <button onClick={() => setShowAll(!showAll)}>{showAll ? '해당 요일만' : '전체 관리'}</button>
-            </div>
-            {(showAll ? [...routines].sort(byTime) : dailyRoutines).map((r) => {
-              const active = r.days.includes(selected.getDay())
-              return (
-                <div className="mpl-item" key={r.id}>
-                  <button
-                    role="checkbox"
-                    aria-label={r.title + ' 완료'}
-                    aria-checked={r.done.includes(date)}
-                    className="mpl-check"
-                    disabled={!active}
-                    onClick={() => toggleRoutine(r)}
-                  >
-                    {r.done.includes(date) && <Check size={13} />}
-                  </button>
-                  <button
-                    className="mpl-detail"
-                    data-done={active && r.done.includes(date)}
-                    onClick={() => setRoutine(r)}
-                  >
-                    <strong>{r.title}</strong>
-                    <small>
-                      {r.time} /{' '}
-                      {r.days.length === 7
-                        ? '매일'
-                        : allDays
-                            .filter((d) => r.days.includes(d))
-                            .map((d) => days[d])
-                            .join(' ')}
-                    </small>
-                  </button>
-                  <button
-                    className="icon-btn"
-                    title="루틴 편집"
-                    aria-label={r.title + ' 편집'}
-                    onClick={() => setRoutine(r)}
-                  >
-                    <Pencil size={14} />
-                  </button>
-                </div>
-              )
-            })}
-            {!(showAll ? routines : dailyRoutines).length && (
-              <p className="muted">반복할 일을 추가해 보세요.</p>
-            )}
-          </section>
+
         </div>
       </div>
-      {(event || routine) && (
+      {event && (
         <div
           className="overlay"
           onMouseDown={(e) => {
@@ -468,18 +362,11 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
             onSubmit={(e) => {
               e.preventDefault()
               if (event) saveEvent()
-              else saveRoutine()
             }}
           >
             <div className="modal-head">
               <h2 id="mpl-heading">
-                {event
-                  ? editing
-                    ? '일정 편집'
-                    : '일정 추가'
-                  : routines.some((r) => r.id === routine?.id)
-                    ? '루틴 편집'
-                    : '루틴 추가'}
+                {editing ? '일정 편집' : '일정 추가'}
               </h2>
               <button type="button" className="icon-btn" aria-label="닫기" onClick={close}>
                 <X size={18} />
@@ -540,70 +427,8 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
                 </p>
               </div>
             )}
-            {routine && (
-              <div className="mpl-form">
-                <label className="field">
-                  루틴 이름
-                  <input
-                    autoFocus
-                    required
-                    maxLength={120}
-                    value={routine.title}
-                    onChange={(e) => setRoutine({ ...routine, title: e.target.value })}
-                    placeholder="예) 기술 면접 한 문항 연습"
-                  />
-                </label>
-                <label className="field">
-                  알림 시간
-                  <input
-                    type="time"
-                    required
-                    value={routine.time}
-                    onChange={(e) => setRoutine({ ...routine, time: e.target.value })}
-                  />
-                </label>
-                <div className="field">
-                  반복할 요일
-                  <div className="mpl-days">
-                    {days.map((day, i) => (
-                      <button
-                        key={day}
-                        type="button"
-                        aria-pressed={routine.days.includes(i)}
-                        onClick={() =>
-                          setRoutine({
-                            ...routine,
-                            days: routine.days.includes(i)
-                              ? routine.days.filter((d) => d !== i)
-                              : [...routine.days, i],
-                          })
-                        }
-                      >
-                        {day}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="mpl-actions">
-                  {[
-                    { label: '매일', days: allDays },
-                    { label: '평일', days: [1, 2, 3, 4, 5] },
-                    { label: '주말', days: [0, 6] },
-                  ].map((opt) => (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      className="btn"
-                      onClick={() => setRoutine({ ...routine, days: opt.days })}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
             <div className="modal-foot">
-              {((event && editing) || (routine && routines.some((r) => r.id === routine.id))) && (
+              {(event && editing) && (
                 <button type="button" className="btn danger mpl-remove" onClick={remove}>
                   <Trash2 size={14} />
                   삭제

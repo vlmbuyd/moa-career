@@ -500,12 +500,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
           <Section
             icon={Bell}
             title="알림과 시작"
-            action={
-              <button className="text-link" onClick={() => go('planner')}>
-                루틴 관리
-                <ChevronRight size={15} />
-              </button>
-            }
+
           >
             <Row
               name="마감과 일정 알림"
@@ -537,7 +532,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                   </button>
                 }
               >
-                새 맞춤 공고와 루틴도 알려 드려요. 알림에 회사 이름과 일정 제목이 표시될 수 있어요.
+                새 맞춤 공고를 알려 드려요. 다루 연동 중에는 채용 마감 알림을 다루에서 보내요. 알림에 회사 이름과 일정 제목이 표시될 수 있어요.
               </Row>
             )}
             <Row

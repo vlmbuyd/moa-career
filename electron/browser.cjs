@@ -272,4 +272,4 @@ function createBrowser(owner, onState) {
   owner.once('closed', destroy)
   return { open, action, destroy }
 }
-module.exports = { createBrowser }
+module.exports = { createBrowser, webURL, publicHost }

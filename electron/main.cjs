@@ -37,6 +37,7 @@ let win,
   updater,
   companies,
   browser,
+  postingArchive,
   exiting = false,
   checking,
   scanning,
@@ -129,6 +130,7 @@ function tick() {
   const now = new Date(),
     s = db.get(),
     today = day(now)
+  if (!smoke) postingArchive.sync(s.jobs)
   if (s.settings.notify) {
     const due = reminders(s, now).filter((n) => !notified[n.id])
     if (due.length > 2)
@@ -183,7 +185,6 @@ function setupIPC() {
           'jobs',
           'companies',
           'docs',
-          'routines',
           'events',
           'settings',
           'coach',
@@ -194,6 +195,7 @@ function setupIPC() {
         const old = db.get(),
           prefs = changes.settings
         db.patch(changes)
+        if(changes.jobs&&!smoke)postingArchive.sync(changes.jobs)
         if (prefs)
           nativeTheme.themeSource =
             prefs.theme === 'light' ? 'light' : prefs.theme === 'system' ? 'system' : 'dark'
@@ -208,7 +210,7 @@ function setupIPC() {
         app.setLoginItemSettings({ openAtLogin: !!p.enabled, openAsHidden: true })
         return app.getLoginItemSettings().openAtLogin
       case 'notify':
-        notify('모아 알림', '루틴과 마감 알림을 받을 수 있어요.')
+        notify('모아 알림', '모아에서 새 공고 알림을 받을 수 있어요.')
         return true
       case 'scan':
         return doScan()
@@ -232,6 +234,13 @@ function setupIPC() {
         return companies.lookup(p)
       case 'fetch':
         return feeds.fetchPosting(p.url)
+      case 'postingArchive': {
+        const job=db.get().jobs.find(j=>j.id===p.jobId)
+        if(!job){if(!p.action)return {status:'unsaved'};throw Error('관심 기업에 추가하면 원문을 보관할 수 있어요.')}
+        if(p.action==='save')return postingArchive.ensure(job,true)
+        if(p.action==='open')return postingArchive.open(job)
+        return postingArchive.status(job)
+      }
       case 'postingRead':
         return readPosting(p)
       case 'open':
@@ -326,6 +335,8 @@ function buildWindow() {
 }
 async function launch() {
   db = library(root)
+  postingArchive=require('./posting-archive.cjs').createArchive({root,...require('./posting-capture.cjs')})
+  if(!smoke)postingArchive.sync(db.get().jobs)
   nativeTheme.themeSource = ['light', 'system'].includes(db.get().settings.theme)
     ? db.get().settings.theme
     : 'dark'
