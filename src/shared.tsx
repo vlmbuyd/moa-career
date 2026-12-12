@@ -5,6 +5,10 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Job, State } from './types'
 export const stages = ['검토 전', '서류 작성', '지원 완료', '과제', '면접', '합격', '불합격', '포기']
 export const priorities = ['우선 지원', '함께 지원', '조건 확인']
+export const priorityLabel = (value?: string) =>
+  ({ '우선 지원': '우선 검토', '함께 지원': '검토 후보', '조건 확인': '요건 확인' })[value || ''] ||
+  value ||
+  ''
 export const pad = (n: number) => String(n).padStart(2, '0')
 export const iso = (d = new Date()) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
 export const isoDate = (s: string) => new Date(s + 'T00:00:00')
@@ -68,7 +72,7 @@ export function Due({ job: j }: { job: Job }) {
   )
 }
 export function Tag({ text }: { text?: string }) {
-  return text ? <span className={'tag t' + priorities.indexOf(text)}>{text}</span> : null
+  return text ? <span className={'tag t' + priorities.indexOf(text)}>{priorityLabel(text)}</span> : null
 }
 export function Row({
   job: j,

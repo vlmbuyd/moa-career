@@ -245,3 +245,150 @@
     padding: 12px 8px;
   }
 }
+.prep-doc-head,
+.prep-doc-actions,
+.prep-ai-toggle,
+.prep-open-doc,
+.prep-open-doc em {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prep-doc-head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 2px 0 17px;
+}
+.prep-doc-head h3 {
+  margin: 0 0 5px;
+}
+.prep-doc-head p,
+.prep-copy-panel p {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.65;
+}
+.prep-copy-panel {
+  padding: 15px 17px;
+  background: var(--bg);
+  border: 1px solid var(--control-line);
+  border-radius: 9px;
+  margin-bottom: 14px;
+}
+.prep-copy-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.prep-copy-panel .field {
+  min-width: 0;
+  margin: 0;
+}
+.prep-copy-panel p {
+  margin: 12px 0;
+}
+.prep-copy-panel .actions {
+  justify-content: flex-end;
+}
+.prep-library {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.prep-library > section {
+  display: grid;
+  grid-template-columns: minmax(90px, 15%) minmax(0, 1fr);
+  align-items: center;
+  gap: 9px 16px;
+  min-height: 46px;
+  padding: 7px 14px;
+}
+.prep-library > section + section {
+  border-top: 1px solid var(--line);
+}
+.prep-library > section > h4 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.prep-library > section > small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.prep-open-doc {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 6px;
+  padding: 6px;
+}
+.prep-open-doc:hover,
+.prep-ai-toggle:hover {
+  background: var(--soft);
+}
+.prep-open-doc > span {
+  flex: 1;
+  min-width: 0;
+}
+.prep-open-doc b,
+.prep-open-doc small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.prep-open-doc b {
+  color: var(--ink);
+  font-size: 14px;
+}
+.prep-open-doc small,
+.prep-open-doc em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  margin-top: 3px;
+}
+.prep-doc-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 9px 0 18px;
+}
+.prep-ai {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.prep-ai-toggle {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  padding: 10px 4px;
+  border-radius: 5px;
+}
+.prep-ai-toggle > b {
+  flex: 1;
+  color: var(--ink);
+  font-weight: 550;
+}
+.prep-ai-toggle[aria-expanded='true'] > svg:last-child {
+  transform: rotate(180deg);
+}
+.prep-ai-form {
+  padding: 0 3px 14px;
+}
+@container workspace (max-width:600px) {
+  .prep-copy-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .prep-library > section {
+    grid-template-columns: minmax(66px, 18%) minmax(0, 1fr);
+    gap: 5px;
+    padding: 6px 9px;
+  }
+}

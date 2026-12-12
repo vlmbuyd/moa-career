@@ -1,7 +1,20 @@
 import Select from './Select'
 import AIProvider, { resolveProvider } from './AIProvider'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Sparkles, Save, ArrowUpRight } from 'lucide-react'
+import {
+  FileText,
+  Sparkles,
+  Save,
+  ArrowUpRight,
+  Copy,
+  LockKeyhole,
+  ChevronDown,
+  ChevronRight,
+  Paperclip,
+  History,
+  FolderOpen,
+} from 'lucide-react'
+import { applicationKinds, isOriginal, isLocked, copyVersion } from './document-workflow'
 import type { Job, State } from './types'
 import { type Tools, err } from './shared'
 import {
@@ -14,13 +27,56 @@ import {
 import Markdown from './Markdown'
 import './preparation.css'
 
-type Props = Pick<Tools, 'state' | 'patch' | 'go' | 'toast'> & { job: Job }
+type Props = Pick<Tools, 'state' | 'patch' | 'go' | 'toast'> & {
+  job: Job
+  onAddSubmissions?: () => void
+  importing?: boolean
+}
 type Result = NonNullable<State['preparations']>[string]
 export default function Preparation(props: Props) {
   return <PreparationForm key={props.job.id} {...props} />
 }
 
-function PreparationForm({ job, state, patch, go, toast }: Props) {
+function PreparationForm({ job, state, patch, go, toast, onAddSubmissions, importing }: Props) {
+  const [panel, setPanel] = useState<'copy' | 'ai' | null>(null)
+  const [sourceId, setSourceId] = useState('')
+  const [versionId, setVersionId] = useState('')
+  const originals = state.docs
+    .filter((d) => isOriginal(d) && d.versions.length)
+    .sort(
+      (a, b) =>
+        Number(b.kind === '이력서') - Number(a.kind === '이력서') || b.updatedAt.localeCompare(a.updatedAt),
+    )
+  const source = originals.find((d) => d.id === sourceId)
+  const version = source?.versions.find((v) => v.id === versionId)
+  const attached = state.docs.filter(
+    (d) => !d.trashedAt && (d.jobId === job.id || (!d.jobId && d.draftOriginJobId === job.id)),
+  )
+  const documents = attached.filter((d) => applicationKinds.includes(d.kind))
+  function chooseSource(id: string) {
+    setSourceId(id)
+    setVersionId(originals.find((d) => d.id === id)?.versions.at(-1)?.id || '')
+  }
+  function beginCopy() {
+    if (panel === 'copy') {
+      setPanel(null)
+      return
+    }
+    chooseSource(originals[0]?.id || '')
+    setPanel('copy')
+  }
+  function createCopy() {
+    const source = current.current.docs.find((d) => d.id === sourceId)
+    const liveJob = current.current.jobs.find((j) => j.id === job.id)
+    if (!liveJob || !source || !isOriginal(source) || !source.versions.some((v) => v.id === versionId)) {
+      toast('공고나 원본이 바뀌었어요. 복사할 버전을 다시 선택해 주세요.')
+      return
+    }
+    const copy = copyVersion(source, versionId, preparationDestination(liveJob))
+    patch({ docs: [copy, ...current.current.docs] })
+    toast('선택한 버전으로 회사별 사본을 만들었어요.')
+    go('docs', { focusId: copy.id })
+  }
   const previous = state.preparations?.[job.id]
   const [kind, setKind] = useState(previous?.kind || '자기소개서')
   const [question, setQuestion] = useState(previous?.question || '')
@@ -41,13 +97,16 @@ function PreparationForm({ job, state, patch, go, toast }: Props) {
     }
   }, [])
   const related = useMemo(
-    () => relevantDocuments(state, job, question, kind, selected),
-    [state.docs, state.profile, job, question, kind, selected],
+    () => (panel === 'ai' ? relevantDocuments(state, job, question, kind, selected) : []),
+    [panel, state.docs, state.profile, job, question, kind, selected],
   )
   const chosen = related.filter((row) => selected.includes(row.doc.id)).map((row) => row.doc.id)
-  const other = state.docs.filter(
-    (doc) => !doc.trashedAt && latestText(doc) && !related.some((row) => row.doc.id === doc.id),
-  )
+  const other =
+    panel === 'ai'
+      ? state.docs.filter(
+          (doc) => !doc.trashedAt && latestText(doc) && !related.some((row) => row.doc.id === doc.id),
+        )
+      : []
   const busy = !!operation
   const existing = result
     ? existingPreparationDoc(state.docs, job.id, result.kind, result.answer)
@@ -124,139 +183,274 @@ function PreparationForm({ job, state, patch, go, toast }: Props) {
 
   return (
     <section className="preparation">
-      <div className="between">
+      <div className="prep-doc-head">
         <div>
-          <h3>내 자료로 지원 준비</h3>
-          <p className="muted">이력서와 이전 자소서에서 경험을 골라 이번 공고에 맞는 초안을 작성하세요.</p>
+          <h3>지원 서류</h3>
+          <p>
+            {job.role
+              ? job.role + ' 지원에 사용할 문서를 모아 둡니다.'
+              : '이번 공고에 사용할 문서를 모아 둡니다.'}
+          </p>
         </div>
-        <button className="text-link" disabled={busy} onClick={() => go('profile')}>
-          내 지원 기준 <ArrowUpRight size={14} />
+        <button
+          className="btn primary"
+          disabled={busy}
+          aria-expanded={panel === 'copy'}
+          onClick={beginCopy}
+        >
+          <Copy size={15} />
+          원본에서 사본 만들기
         </button>
       </div>
-      <div className="prep-form">
-        <label className="field">
-          준비할 문서
-          <Select disabled={busy} value={kind} onChange={(e) => setKind(e.target.value)}>
-            {['자기소개서', '이력서', '포트폴리오', '지원 전략'].map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </Select>
-        </label>
-        <label className="field stretch">
-          자기소개서 문항 또는 요청
-          <textarea
-            disabled={busy}
-            aria-label="자기소개서 문항 또는 요청"
-            rows={3}
-            maxLength={5000}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="예: 사용자 문제를 발견하고 개선했던 경험을 1,000자 이내로 작성해 주세요."
-          />
-        </label>
-      </div>
-      <h4>참고할 내 자료{chosen.length > 0 ? ' (' + chosen.length + '개 선택)' : ''}</h4>
-      <p className="prep-meta">
-        공고와 문항에 나온 표현으로 관련 문서를 찾습니다. 선택한 문서는 최신 버전을 사용합니다.
-      </p>
-      {!related.length && (
-        <div className="prep-empty">
-          자료함에 이력서나 이전 자기소개서를 추가하면 여기서 참고할 수 있어요.
-        </div>
+      {panel === 'copy' && (
+        <section className="prep-copy-panel" aria-label="복사할 원본 선택">
+          <h4>복사할 원본과 버전</h4>
+          {originals.length ? (
+            <>
+              <div className="prep-copy-fields">
+                <label className="field">
+                  원본 문서
+                  <Select value={sourceId} onChange={(e) => chooseSource(e.target.value)}>
+                    <option value="" disabled>
+                      원본 선택
+                    </option>
+                    {originals.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.title} · {d.kind}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+                <label className="field">
+                  복사할 버전
+                  <Select value={versionId} onChange={(e) => setVersionId(e.target.value)}>
+                    {[...(source?.versions || [])].reverse().map((v, i) => (
+                      <option key={v.id} value={v.id}>
+                        v{source!.versions.length - i} · {v.label || '저장본'}
+                        {i === 0 ? ' (최신)' : ''}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              </div>
+              <p>
+                {preparationDestination(job).jobId
+                  ? '사본을 열면 선택한 원본 버전과 비교하고 제출본을 잠글 수 있어요.'
+                  : '이 공고는 작성을 마쳤어요. 새 사본은 회사 폴더에 보관하고 여기서 다시 열 수 있어요.'}
+              </p>
+              <div className="actions">
+                <button className="btn" onClick={() => setPanel(null)}>
+                  취소
+                </button>
+                <button className="btn primary" disabled={!version} onClick={createCopy}>
+                  사본 만들고 열기 <ArrowUpRight size={14} />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>공통 자료에 이력서, 포트폴리오 또는 자기소개서 원본을 먼저 보관해 주세요.</p>
+              <button className="btn" onClick={() => go('docs', { filter: 'originals' })}>
+                이력서 원본 보관하기 <ArrowUpRight size={14} />
+              </button>
+            </>
+          )}
+        </section>
       )}
-      <div className="prep-docs">
-        {related.map(({ doc, matches }) => (
-          <label key={doc.id}>
-            <input
-              type="checkbox"
-              disabled={busy}
-              checked={selected.includes(doc.id)}
-              onChange={(e) =>
-                setSelected((v) =>
-                  e.target.checked ? [...new Set([...v, doc.id])] : v.filter((x) => x !== doc.id),
-                )
-              }
-            />
-            <FileText size={16} />
-            <span>
-              <b>{doc.title}</b>
-              <small>
-                {doc.kind} / v{doc.versions.length}
-                {doc.locked ? ' / 잠금' : ''}
-                {matches.length ? ' / ' + matches.slice(0, 3).join(', ') : ''}
-              </small>
-            </span>
-            <button
-              type="button"
-              disabled={busy}
-              className="icon-btn"
-              title="자료 열기"
-              onClick={(e) => {
-                e.preventDefault()
-                go('docs', { focusId: doc.id })
-              }}
-            >
-              <ArrowUpRight size={14} />
-            </button>
-          </label>
-        ))}
+      <div className="prep-library">
+        {applicationKinds.map((kind) => {
+          const rows = documents.filter((d) => d.kind === kind)
+          return (
+            <section key={kind}>
+              <h4>{kind}</h4>
+              {rows.length ? (
+                <div>
+                  {rows.map((d) => {
+                    const locked = isLocked(d, state.jobs)
+                    const original = state.docs.find((x) => x.id === d.sourceId)
+                    const sourceNumber =
+                      original?.versions.findIndex((v) => v.id === d.sourceVersionId) ?? -1
+                    return (
+                      <button
+                        key={d.id}
+                        className="prep-open-doc"
+                        onClick={() => go('docs', { focusId: d.id })}
+                      >
+                        {locked ? <LockKeyhole size={16} /> : <FileText size={16} />}
+                        <span>
+                          <b>{d.title}</b>
+                          <small>
+                            {locked ? '잠긴 제출본' : d.sourceId ? '회사별 사본' : '지원 문서'}
+                            {sourceNumber >= 0 ? ' · 원본 v' + (sourceNumber + 1) + '에서 복사' : ''}
+                          </small>
+                        </span>
+                        <em>
+                          <History size={13} />v{d.versions.length}
+                        </em>
+                        <ChevronRight size={15} />
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <small>준비 전</small>
+              )}
+            </section>
+          )
+        })}
       </div>
-      {!!other.length && (
-        <label className="field">
-          다른 자료 추가
-          <Select
-            disabled={busy}
-            value=""
-            onChange={(e) => {
-              if (e.target.value) setSelected((v) => [...new Set([...v, e.target.value])])
-            }}
-          >
-            <option value="">문서 선택</option>
-            {other.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.title} / {d.kind}
-              </option>
-            ))}
-          </Select>
-        </label>
-      )}
-      <div className="actions">
-        <AIProvider
-          label="지원 준비 모델"
-          settings={state?.settings}
-          override={override}
-          set={setOverride}
-          disabled={!!busy}
-        />
-        <button className="btn primary" disabled={busy} onClick={generate}>
-          <Sparkles size={15} />
-          {operation === 'generate' ? '선택한 자료로 작성 중…' : '맞춤 초안 만들기'}
+      <div className="prep-doc-actions">
+        <button className="text-link" onClick={() => go('docs', { jobId: job.id, filter: 'folder' })}>
+          <FolderOpen size={15} />
+          회사 폴더 열기
         </button>
+        {onAddSubmissions && (
+          <button className="text-link" disabled={importing} onClick={onAddSubmissions}>
+            <Paperclip size={14} />
+            {importing ? '보관 중…' : '제출본 추가'}
+          </button>
+        )}
       </div>
-      <p className="prep-meta">
-        내 지원 기준, 공고와 선택한 문서 본문 일부를 모델 서비스에 전달합니다. 이메일과 전화번호 등 연락처
-        표현은 가립니다.
-      </p>
-      {error && (
-        <p className="prep-error" role="alert">
-          {error}
-        </p>
-      )}
-      {result?.answer && (
-        <div className="prep-answer">
-          <div className="between">
-            <h3>
-              {job.company} {result.kind} 초안
-            </h3>
-            <button className="btn" disabled={busy} onClick={save}>
-              <Save size={14} />
-              {existing ? '저장한 초안 열기' : operation === 'save' ? '저장 중…' : '회사 폴더에 저장'}
-            </button>
+      <div className="prep-ai">
+        <button
+          className="prep-ai-toggle"
+          aria-expanded={panel === 'ai'}
+          disabled={busy}
+          onClick={() => setPanel(panel === 'ai' ? null : 'ai')}
+        >
+          <Sparkles size={16} />
+          <b>{previous?.answer ? 'AI 초안 이어보기' : 'AI로 초안 작성'}</b>
+          <ChevronDown size={15} />
+        </button>
+        {panel === 'ai' && (
+          <div className="prep-ai-form">
+            <div className="prep-form">
+              <label className="field">
+                준비할 문서
+                <Select disabled={busy} value={kind} onChange={(e) => setKind(e.target.value)}>
+                  {['자기소개서', '이력서', '포트폴리오', '지원 전략'].map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </Select>
+              </label>
+              <label className="field stretch">
+                자기소개서 문항 또는 요청
+                <textarea
+                  disabled={busy}
+                  aria-label="자기소개서 문항 또는 요청"
+                  rows={3}
+                  maxLength={5000}
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  placeholder="예: 사용자 문제를 발견하고 개선했던 경험을 1,000자 이내로 작성해 주세요."
+                />
+              </label>
+            </div>
+            <h4>참고할 내 자료{chosen.length > 0 ? ' (' + chosen.length + '개 선택)' : ''}</h4>
+            <p className="prep-meta">
+              공고와 문항에 나온 표현으로 관련 문서를 찾습니다. 선택한 문서는 최신 버전을 사용합니다.
+            </p>
+            {!related.length && (
+              <div className="prep-empty">
+                자료함에 이력서나 이전 자기소개서를 추가하면 여기서 참고할 수 있어요.
+              </div>
+            )}
+            <div className="prep-docs">
+              {related.map(({ doc, matches }) => (
+                <label key={doc.id}>
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    checked={selected.includes(doc.id)}
+                    onChange={(e) =>
+                      setSelected((v) =>
+                        e.target.checked ? [...new Set([...v, doc.id])] : v.filter((x) => x !== doc.id),
+                      )
+                    }
+                  />
+                  <FileText size={16} />
+                  <span>
+                    <b>{doc.title}</b>
+                    <small>
+                      {doc.kind} / v{doc.versions.length}
+                      {doc.locked ? ' / 잠금' : ''}
+                      {matches.length ? ' / ' + matches.slice(0, 3).join(', ') : ''}
+                    </small>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="icon-btn"
+                    title="자료 열기"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      go('docs', { focusId: doc.id })
+                    }}
+                  >
+                    <ArrowUpRight size={14} />
+                  </button>
+                </label>
+              ))}
+            </div>
+            {!!other.length && (
+              <label className="field">
+                다른 자료 추가
+                <Select
+                  disabled={busy}
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) setSelected((v) => [...new Set([...v, e.target.value])])
+                  }}
+                >
+                  <option value="">문서 선택</option>
+                  {other.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.title} / {d.kind}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
+            <div className="actions">
+              <AIProvider
+                label="지원 준비 모델"
+                settings={state?.settings}
+                override={override}
+                set={setOverride}
+                disabled={!!busy}
+              />
+              <button className="btn primary" disabled={busy} onClick={generate}>
+                <Sparkles size={15} />
+                {operation === 'generate' ? '선택한 자료로 작성 중…' : '맞춤 초안 만들기'}
+              </button>
+            </div>
+            <p className="prep-meta">
+              내 지원 기준, 공고와 선택한 문서 본문 일부를 모델 서비스에 전달합니다. 이메일과 전화번호 등
+              연락처 표현은 가립니다.
+            </p>
+            {error && (
+              <p className="prep-error" role="alert">
+                {error}
+              </p>
+            )}
+            {result?.answer && (
+              <div className="prep-answer">
+                <div className="between">
+                  <h3>
+                    {job.company} {result.kind} 초안
+                  </h3>
+                  <button className="btn" disabled={busy} onClick={save}>
+                    <Save size={14} />
+                    {existing ? '저장한 초안 열기' : operation === 'save' ? '저장 중…' : '회사 폴더에 저장'}
+                  </button>
+                </div>
+                <p className="prep-meta">{result.question}</p>
+                <Markdown text={result.answer} />
+              </div>
+            )}
           </div>
-          <p className="prep-meta">{result.question}</p>
-          <Markdown text={result.answer} />
-        </div>
-      )}
+        )}
+      </div>
     </section>
   )
 }

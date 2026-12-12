@@ -189,6 +189,10 @@ async function verify() {
     await capture('today')
     assert.equal(await page.locator('.routine-box,.shortcut-list,.no-plans').count(), 0)
     await page.locator('.focus-banner').click()
+    assert.ok(
+      (await page.locator('.job-detail').boundingBox()).width >= 950,
+      'Company detail uses the available desktop width',
+    )
     await capture('detail')
     const detail = page.getByRole('dialog')
     await detail.getByRole('button', { name: '공고', exact: true }).click()
@@ -272,7 +276,7 @@ async function verify() {
       for (const name of [
         '홈',
         '지원 관리',
-        '자료함',
+        '이력서와 자료',
         '지원 일정',
         '면접',
         'AI 코치',
@@ -287,11 +291,19 @@ async function verify() {
             .map((el) => el.className),
         )
         assert.deepEqual(overflow, [], name + ' width ' + width + ': ' + overflow.join(','))
+        if (name === '지원 관리') {
+          const search = await page.getByRole('textbox', { name: '공고 검색' }).boundingBox()
+          assert.ok(search && search.width >= 200, 'Search remains readable at ' + width + 'px')
+          for (const box of await page
+            .locator('.workflow-filters > .moa-select')
+            .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().width)))
+            assert.ok(box >= 120 && box <= 220, 'Filter has a compact, readable width: ' + box)
+        }
         if (width === 1060) await capture('small-' + name)
       }
     }
     await page.setViewportSize({ width: 1350, height: 900 })
-    await jump('자료함')
+    await jump('이력서와 자료')
     await page.getByRole('button', { name: '공통 자료 폴더 열기', exact: true }).click()
     await page.getByRole('button', { name: /제품 개발 이력서/ }).click()
     await page.locator('.mdoc-render h1').waitFor()

@@ -10,17 +10,13 @@ import { confirmDialog } from './Dialogs'
 import {
   Archive,
   ArchiveRestore,
-  LockKeyhole,
-  Paperclip,
   List,
   LayoutGrid,
   CalendarPlus,
   Check,
   ChevronRight,
-  FileText,
   Globe2,
   Link2,
-  MessageCircle,
   Mic,
   PenLine,
   Plus,
@@ -29,7 +25,6 @@ import {
   Settings2,
 } from 'lucide-react'
 import {
-  active,
   call,
   Due,
   Empty,
@@ -39,12 +34,18 @@ import {
   Modal,
   nice,
   priorities,
-  sortJobs,
+  priorityLabel,
   stages,
   type Tools,
 } from './shared'
 import {
   workflowGroups,
+  matchesTab,
+  sortApplications,
+  sortOptions,
+  recordedDate,
+  withRecordedDates,
+  type JobSort,
   workflowGroup,
   decisionOf,
   isCommitted,
@@ -71,23 +72,23 @@ const blank = (): Job => ({
   priority: '조건 확인',
   status: '재확인',
 })
-const filters: WorkflowTab[] = ['전체', ...workflowGroups, '보관함']
+const filters: WorkflowTab[] = ['진행 중', ...workflowGroups, '보관함']
+const tabLabel = (t: WorkflowTab) => (t === '결과 기록' ? '지난 결과' : t)
 const displayStatus = (s?: string) => (!s || ['미확인', '재확인'].includes(s) ? '접수 상태 미상' : s)
-const priorityName = (s?: string) => (s === '조건 확인' ? '요건 검토' : s)
 const dateLabel = (v?: string) => (v ? v.slice(0, 10).replaceAll('-', '.') : '미기록')
 function Recommendation({ value }: { value?: string }) {
-  return value ? <span className={'tag t' + priorities.indexOf(value)}>{priorityName(value)}</span> : null
+  return value ? <span className={'tag t' + priorities.indexOf(value)}>{priorityLabel(value)}</span> : null
 }
 function ResultFacts({ job: j }: { job: Job }) {
   return (
     <div className="result-facts">
       <span>
-        <small>제출일</small>
-        {dateLabel(j.appliedAt)}
+        <small>지원일</small>
+        {dateLabel(recordedDate(j, 'appliedAt'))}
       </span>
       <span>
-        <small>종료일</small>
-        {dateLabel(j.closedAt)}
+        <small>결과일</small>
+        {dateLabel(recordedDate(j, 'closedAt'))}
       </span>
       <span>
         <small>전형</small>
@@ -96,12 +97,28 @@ function ResultFacts({ job: j }: { job: Job }) {
     </div>
   )
 }
+function rowDate(j: Job) {
+  const group = workflowGroup(j.stage)
+  if (group === '제출·전형') return { label: '지원일', date: recordedDate(j, 'appliedAt'), time: '' }
+  if (group === '결과 기록') return { label: '결과일', date: recordedDate(j, 'closedAt'), time: '' }
+  return { label: '마감일', date: j.deadline, time: j.time || '' }
+}
+function RowDate({ job }: { job: Job }) {
+  const { label, date, time } = rowDate(job)
+  return (
+    <span className="jobdate" data-label={label}>
+      {dateLabel(date)}
+      <small>
+        {label}
+        {time ? ' · ' + time : ''}
+      </small>
+    </span>
+  )
+}
 export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: string }) {
   const [tab, setTab] = useState<WorkflowTab>(groupFilter(filter)),
     [query, setQuery] = useState(''),
-    [sort, setSort] = useState('추천순'),
-    [priority, setPriority] = useState(''),
-    [recruit, setRecruit] = useState(''),
+    [sorts, setSorts] = useState<Partial<Record<WorkflowTab, JobSort>>>({}),
     [layout, setLayout] = useState<'table' | 'cards'>(() => {
       try {
         return localStorage.getItem('moa.jobLayout') === 'cards' ? 'cards' : 'table'
@@ -113,30 +130,22 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
     if (['관심 공고', '관심 기업', '검토 전'].includes(filter || '')) go('discover')
   }, [filter])
   const results = tab === '결과 기록'
-  const committed = s.jobs.filter(isCommitted)
-  const counts = (t: WorkflowTab) =>
-    committed.filter((j) =>
-      t === '보관함' ? j.archived : !j.archived && (t === '전체' || workflowGroup(j.stage) === t),
-    ).length
-  const list = committed.filter(
-    (j) =>
-      (tab === '보관함' ? j.archived : !j.archived && (tab === '전체' || tab === workflowGroup(j.stage))) &&
-      [j.company, j.role, j.notes, j.stage, j.source, j.resultStage, j.resultNote]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()) &&
-      (results || ((!priority || j.priority === priority) && (!recruit || j.status === recruit))),
+  const options = sortOptions(tab)
+  const sort = sorts[tab] || options[0]
+  const counts = (t: WorkflowTab) => s.jobs.filter((j) => matchesTab(j, t)).length
+  const term = query.trim().toLowerCase()
+  const list = sortApplications(
+    s.jobs.filter(
+      (j) =>
+        matchesTab(j, tab) &&
+        [j.company, j.role, j.notes, j.stage, j.source, j.resultStage, j.resultNote]
+          .join(' ')
+          .toLowerCase()
+          .includes(term),
+    ),
+    tab,
+    sort,
   )
-  if (results && sort !== '기업명순')
-    list.sort((a, b) => (b.closedAt || '').localeCompare(a.closedAt || ''))
-  else if (sort === '추천순') list.sort(sortJobs)
-  else if (sort === '마감순')
-    list.sort(
-      (a, b) =>
-        Number(!active(a)) - Number(!active(b)) ||
-        ((a.deadline || 'z') + (a.time || '24')).localeCompare((b.deadline || 'z') + (b.time || '24')),
-    )
-  else if (sort === '기업명순') list.sort((a, b) => a.company.localeCompare(b.company, 'ko'))
   function chooseLayout(value: 'table' | 'cards') {
     setLayout(value)
     try {
@@ -150,7 +159,6 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
         <span className="stretch">
           <span className="company-title">
             <b>{j.company}</b>
-            {!results && <Recommendation value={j.priority} />}
           </span>
           <small>{j.role}</small>
         </span>
@@ -164,8 +172,16 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
           <h1>지원 관리</h1>
           <p className="muted">
             {results
-              ? '지원이 끝난 회사의 결과와 날짜, 회고를 모아 봅니다.'
-              : '지원하기로 한 공고의 작성, 제출과 전형 결과를 기록합니다.'}
+              ? sort === '최근 지원일순'
+                ? '지원일이 없는 기록은 결과일로 정렬합니다.'
+                : '지원 결과와 날짜, 회고를 모아 봅니다.'
+              : tab === '진행 중'
+                ? '마감이 다가오는 지원서와 진행 중인 전형을 먼저 봅니다.'
+                : tab === '작성 중'
+                  ? '지원서를 준비할 공고와 마감일을 봅니다.'
+                  : tab === '보관함'
+                    ? '보관한 지원 기록을 봅니다.'
+                    : '제출한 지원서의 전형과 지원일을 봅니다.'}
           </p>
         </div>
         <div className="actions">
@@ -183,12 +199,12 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
         {filters.map((t) => (
           <button
             key={t}
-            aria-label={t}
+            aria-label={tabLabel(t)}
             aria-current={tab === t ? 'page' : undefined}
             className={tab === t ? 'selected' : ''}
             onClick={() => setTab(t)}
           >
-            {t}
+            {tabLabel(t)}
             <small>{counts(t)}</small>
           </button>
         ))}
@@ -203,33 +219,15 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
             placeholder={results ? '회사, 직무, 결과 메모 검색' : '회사, 직무, 메모 검색'}
           />
         </label>
-        {!results && (
-          <>
-            <Select aria-label="추천" value={priority} onChange={(e) => setPriority(e.target.value)}>
-              <option value="">모든 추천</option>
-              {priorities.map((p) => (
-                <option value={p} key={p}>
-                  {priorityName(p)}
-                </option>
-              ))}
-            </Select>
-            <Select aria-label="접수 상태" value={recruit} onChange={(e) => setRecruit(e.target.value)}>
-              <option value="">모든 접수 상태</option>
-              {['모집 중', '재확인', '마감'].map((st) => (
-                <option key={st} value={st}>
-                  {displayStatus(st)}
-                </option>
-              ))}
-            </Select>
-          </>
-        )}
         <Select
           aria-label="정렬"
-          value={results && sort !== '기업명순' ? '종료일순' : sort}
-          onChange={(e) => setSort(e.target.value === '종료일순' ? '추천순' : e.target.value)}
+          value={sort}
+          onChange={(e) => setSorts((prev) => ({ ...prev, [tab]: e.target.value as JobSort }))}
         >
-          {(results ? ['종료일순', '기업명순'] : ['추천순', '마감순', '등록순', '기업명순']).map((v) => (
-            <option key={v}>{v}</option>
+          {options.map((v) => (
+            <option key={v} value={v}>
+              {v}
+            </option>
           ))}
         </Select>
         <div className="view-select">
@@ -254,11 +252,13 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
       {!list.length ? (
         <section className="panel">
           <Empty>
-            {query || priority || recruit
+            {term
               ? '검색 조건에 맞는 공고가 없어요.'
               : results
                 ? '아직 기록한 결과가 없어요. 제출·전형에서 지원 결과를 남길 수 있어요.'
-                : '이 단계에 등록한 공고가 없어요.'}
+                : tab === '진행 중'
+                  ? '진행 중인 지원이 없어요. 맞춤 공고에서 지원 준비를 시작할 수 있어요.'
+                  : '이 단계에 등록한 공고가 없어요.'}
           </Empty>
         </section>
       ) : layout === 'cards' ? (
@@ -270,9 +270,7 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
               </button>
               <div className="card-stage">
                 <b>{resultLabel({ ...j, stage: stageLabel(j.stage) })}</b>
-                {workflowGroup(j.stage) !== '결과 기록' && (
-                  <span>{j.deadline ? nice(j.deadline) + ' 마감' : '마감일 미정'}</span>
-                )}
+                {workflowGroup(j.stage) !== '결과 기록' && <RowDate job={j} />}
               </div>
               {workflowGroup(j.stage) === '결과 기록' && (
                 <>
@@ -289,16 +287,20 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
           <div className="result-row result-head">
             <span>기업과 직무</span>
             <span>결과</span>
-            <span>제출일</span>
-            <span>종료일</span>
+            <span>지원일</span>
+            <span>결과일</span>
             <span>결과 메모</span>
           </div>
           {list.map((j) => (
             <button className="result-row" key={j.id} onClick={() => openJob(j.id)}>
               <span className="company">{jobName(j)}</span>
               <b>{resultLabel(j)}</b>
-              <time>{dateLabel(j.appliedAt)}</time>
-              <time>{dateLabel(j.closedAt)}</time>
+              <time dateTime={recordedDate(j, 'appliedAt') || undefined}>
+                {dateLabel(recordedDate(j, 'appliedAt'))}
+              </time>
+              <time dateTime={recordedDate(j, 'closedAt') || undefined}>
+                {dateLabel(recordedDate(j, 'closedAt'))}
+              </time>
               <span className="result-note">{j.resultNote || '메모 없음'}</span>
             </button>
           ))}
@@ -308,7 +310,7 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
           <div className="jobline labels">
             <span>기업과 직무　{list.length}</span>
             <span>지원 단계</span>
-            <span>마감일</span>
+            <span>주요 날짜</span>
             <span className="col-links">바로가기</span>
             <span />
           </div>
@@ -319,18 +321,9 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
               </button>
               <span className="job-stage">
                 {workflowGroup(j.stage) === '결과 기록' ? resultLabel(j) : stageLabel(j.stage)}
-                <small>{displayStatus(j.status)}</small>
+                {workflowGroup(j.stage) === '작성 중' && <small>{displayStatus(j.status)}</small>}
               </span>
-              <span className="jobdate">
-                {j.deadline ? (
-                  <>
-                    {dateLabel(j.deadline)}
-                    <small>{j.time || '시각 미정'}</small>
-                  </>
-                ) : (
-                  '미정'
-                )}
-              </span>
+              <RowDate job={j} />
               <div className="col-links">
                 <CompanyActions compact job={j} />
               </div>
@@ -355,6 +348,8 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
     [preview, setPreview] = useState<Job>(),
     [previewTab, setPreviewTab] = useState<'공고' | '회사 정보'>('공고'),
     [view, setView] = useState<'jobs' | 'sources' | 'rejected' | 'archived'>('jobs')
+  const [search, setSearch] = useState(''),
+    [onlyPriority, setOnlyPriority] = useState(false)
   const [activity, setActivity] = useState<ScanActivity>({ state: 'idle', completed: 0, total: 0 })
   useEffect(() => {
     let received = false,
@@ -377,12 +372,22 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
   }, [])
   const running = activity.state === 'running' ? activity.mode || 'all' : busy
   const recommendations = reviewCandidates(s)
-  const found =
+  const pool =
     view === 'rejected'
       ? recommendations.rejected
       : view === 'archived'
         ? recommendations.archived
         : recommendations.pending
+  const term = search.trim().toLowerCase()
+  const filtering = !!term || onlyPriority
+  const found = pool.filter(
+    (j) =>
+      (!onlyPriority || j.priority === '우선 지원') &&
+      [j.company, j.role, j.source, j.notes, priorityLabel(j.priority)]
+        .join(' ')
+        .toLowerCase()
+        .includes(term),
+  )
   const scan = s.scan,
     sources = scan?.sources || [],
     failed = sources.filter((x) => !x.ok).length
@@ -405,9 +410,10 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
       const result = await call('decideJob', { id: j.id, decision })
       setPreview(undefined)
       if (decision === 'accepted') {
-        toast('지원 관리의 작성 중에 추가했어요.')
+        toast('지원 관리의 ‘작성 중’에 추가했어요.')
         openJob(result.id)
-      } else if (decision === 'rejected') toast('지원하지 않을 공고에 보관했어요.')
+      } else if (decision === 'rejected')
+        toast('추천에서 제외했어요. 제외한 추천에서 다시 검토할 수 있어요.')
       else toast('검토할 추천으로 되돌렸어요.')
     } catch (e) {
       toast(err(e))
@@ -419,16 +425,16 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
     view === 'rejected' || view === 'archived' ? (
       <button className="btn" disabled={!!deciding} onClick={() => void take(j, 'pending')}>
         <ArchiveRestore size={14} />
-        다시 검토하기
+        다시 검토
       </button>
     ) : (
       <>
         <button className="btn" disabled={!!deciding} onClick={() => void take(j, 'rejected')}>
-          지원하지 않을게요
+          추천에서 제외
         </button>
         <button className="btn primary" disabled={!!deciding} onClick={() => void take(j, 'accepted')}>
           <Check size={14} />
-          지원할게요
+          지원 준비 시작
         </button>
       </>
     )
@@ -437,7 +443,7 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
       <div className="page-head">
         <div>
           <h1>맞춤 공고</h1>
-          <p className="muted">추천을 살펴보고 ‘지원할게요’를 누르면 지원 관리에 추가됩니다.</p>
+          <p className="muted">추천을 살펴보고 ‘지원 준비 시작’을 누르면 지원 관리에 추가됩니다.</p>
         </div>
         <div className="actions">
           <button className="btn" onClick={() => go('settings', { filter: 'jobs' })}>
@@ -489,7 +495,7 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
           aria-current={view === 'rejected' ? 'page' : undefined}
           onClick={() => setView('rejected')}
         >
-          지원하지 않을 공고 {recommendations.rejected.length}
+          제외한 추천 {recommendations.rejected.length}
         </button>
         {(recommendations.archived.length > 0 || view === 'archived') && (
           <button
@@ -539,11 +545,7 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
         <section className="panel block">
           <div className="between">
             <h2>
-              {view === 'rejected'
-                ? '지원하지 않을 공고'
-                : view === 'archived'
-                  ? '보관한 추천'
-                  : '검토할 추천'}
+              {view === 'rejected' ? '제외한 추천' : view === 'archived' ? '보관한 추천' : '검토할 추천'}
             </h2>
             {view === 'rejected' && s.dismissed.length > 0 && (
               <button
@@ -557,6 +559,31 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
               </button>
             )}
           </div>
+          {pool.length > 0 && (
+            <div className="filters recommendation-filters">
+              <label className="search-input">
+                <Search size={15} />
+                <input
+                  aria-label="추천 검색"
+                  placeholder="회사, 직무, 공고 내용 검색"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+              <button
+                className={'btn' + (onlyPriority ? ' selected' : '')}
+                aria-pressed={onlyPriority}
+                onClick={() => setOnlyPriority((v) => !v)}
+              >
+                {onlyPriority && <Check size={14} />}우선 검토만
+              </button>
+              {filtering && (
+                <small aria-live="polite">
+                  검색 결과 {found.length} / {pool.length}건
+                </small>
+              )}
+            </div>
+          )}
           {found.map((j) => (
             <article className="found candidate" key={j.id}>
               <button
@@ -570,19 +597,33 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
                 <span className="stretch">
                   <b>{j.company}</b>
                   <small>{j.role}</small>
+                  <Recommendation value={j.priority} />
                 </span>
               </button>
-              <Recommendation value={j.priority} />
               <CompanyActions compact job={j} />
               <div className="candidate-actions">{buttons(j)}</div>
             </article>
           ))}
-          {!found.length && (
+          {pool.length > 0 && !found.length && (
+            <Empty>
+              <p>검색 조건에 맞는 추천이 없어요.</p>
+              <button
+                className="btn"
+                onClick={() => {
+                  setSearch('')
+                  setOnlyPriority(false)
+                }}
+              >
+                검색 초기화
+              </button>
+            </Empty>
+          )}
+          {!pool.length && (
             <Empty>
               <Globe2 size={26} />
               <h3>
                 {view === 'rejected'
-                  ? '지원하지 않기로 한 공고가 없어요.'
+                  ? '제외한 추천이 없어요.'
                   : view === 'archived'
                     ? '보관한 추천이 없어요.'
                     : !scan
@@ -733,8 +774,8 @@ function FlowForm({
               ? '불합격'
               : job.stage
             : '',
-    appliedAt: job.appliedAt || (mode === 'submit' ? iso() : ''),
-    closedAt: wasResult ? job.closedAt || '' : iso(),
+    appliedAt: recordedDate(job, 'appliedAt') || (mode === 'submit' ? iso() : ''),
+    closedAt: wasResult ? recordedDate(job, 'closedAt') : iso(),
     resultStage:
       resultPhase(job) ||
       ({ 면접: '면접', 과제: '과제', '서류 검토': '서류', '지원 완료': '서류' } as Record<string, string>)[
@@ -823,11 +864,11 @@ export function JobDialog({
   go,
 }: Tools & { id: string; close: () => void }) {
   const existing = s.jobs.find((j) => j.id === id)
-  const [formJob, set] = useState<Job>(() => existing || blank()),
+  const [formJob, set] = useState<Job>(() => (existing ? withRecordedDates(existing) : blank())),
     [edit, setEdit] = useState(!existing),
     [busy, setBusy] = useState(false)
   const job = edit ? formJob : existing || formJob
-  const [section, setSection] = useState(existing?.stage === '서류 작성' ? '지원 준비' : '공고')
+  const [section, setSection] = useState(workflowGroup(existing?.stage || '') === '작성 중' ? '지원 준비' : '공고')
   const [flow, setFlow] = useState<StepMode>()
   const group = workflowGroup(job.stage)
   const brand = useBrand(job)
@@ -854,7 +895,7 @@ export function JobDialog({
   async function cancel() {
     if (
       edit &&
-      (changedCompany || JSON.stringify(job) !== JSON.stringify(existing)) &&
+      (changedCompany || JSON.stringify(job) !== JSON.stringify(existing && withRecordedDates(existing))) &&
       !!(job.company || job.notes || job.url || job.role || changedCompany) &&
       !(await confirmDialog('저장하지 않은 변경을 버릴까요?', {
         confirmLabel: '변경 버리기',
@@ -932,18 +973,19 @@ export function JobDialog({
     let edited = job
     let moved: Job
     try {
-      if (existing && initialEdit.current) edited = mergeJobEdit(initialEdit.current, job, old)
+      if (existing && initialEdit.current)
+        edited = mergeJobEdit(withRecordedDates(initialEdit.current), job, withRecordedDates(old))
       moved = changeWorkflow(old, edited, new Date().toISOString(), !existing)
     } catch (e) {
       if (existing && initialEdit.current && old !== initialEdit.current) {
-        const prior = initialEdit.current
+        const prior = withRecordedDates(initialEdit.current)
         initialEdit.current = old
         const edits = Object.fromEntries(
           Object.entries(job).filter(
             ([k, v]) => JSON.stringify(prior[k as keyof Job]) !== JSON.stringify(v),
           ),
         )
-        set({ ...old, ...edits })
+        set({ ...withRecordedDates(old), ...edits })
       }
       return toast(err(e))
     }
@@ -1015,7 +1057,7 @@ export function JobDialog({
       const entry = changeWorkflow(existing, next, new Date().toISOString())
       if (await persist(entry)) {
         set(entry)
-        if (next.stage === '서류 작성') setSection('지원 준비')
+        if (workflowGroup(next.stage) === '작성 중') setSection('지원 준비')
         setFlow(undefined)
         toast('지원 기록을 저장했어요.')
       }
@@ -1033,7 +1075,7 @@ export function JobDialog({
         toast('작성 중에 추가했어요.')
       } else {
         close()
-        toast('지원하지 않을 공고에 보관했어요.')
+        toast('추천에서 제외했어요. 제외한 추천에서 다시 검토할 수 있어요.')
       }
     } catch (e) {
       toast(err(e))
@@ -1055,7 +1097,7 @@ export function JobDialog({
   }
   if (edit)
     return (
-      <Modal wide title={existing ? '공고 수정' : '공고 추가'} close={cancel}>
+      <Modal wide className="job-detail" title={existing ? '공고 수정' : '공고 추가'} close={cancel}>
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -1141,7 +1183,7 @@ export function JobDialog({
                 <option value="">미정</option>
                 {priorities.map((t) => (
                   <option key={t} value={t}>
-                    {priorityName(t)}
+                    {priorityLabel(t)}
                   </option>
                 ))}
               </Select>
@@ -1214,13 +1256,13 @@ export function JobDialog({
       </Modal>
     )
   return (
-    <Modal wide title={job.company} company={job} close={close}>
+    <Modal wide className="job-detail" title={job.company} company={job} close={close}>
       <div className="between">
         <h3>{job.role}</h3>
         <button
           className="btn"
           onClick={() => {
-            set(job)
+            set(withRecordedDates(job))
             initialEdit.current = existing
             setEdit(true)
           }}
@@ -1231,12 +1273,17 @@ export function JobDialog({
       </div>
       <div className="job-info">
         <b>{group === '결과 기록' ? resultLabel(job) : stageLabel(job.stage)}</b>
-        <Recommendation value={job.priority} />
-        {job.status && <span>{displayStatus(job.status)}</span>}
-        <span>
-          {nice(job.deadline)} {job.time}
-        </span>
-        {job.deadline && <Due job={job} />}
+        {!isCommitted(job) && <Recommendation value={job.priority} />}
+        {(!isCommitted(job) || group === '작성 중') && (
+          <>
+            {job.status && <span>{displayStatus(job.status)}</span>}
+            <span>
+              {nice(job.deadline)} {job.time}
+            </span>
+            {job.deadline && <Due job={job} />}
+          </>
+        )}
+        {group === '제출·전형' && <span>지원일 {dateLabel(recordedDate(job, 'appliedAt'))}</span>}
       </div>
       {!job.archived && !flow && (
         <div className="stage-actions">
@@ -1244,11 +1291,11 @@ export function JobDialog({
             <>
               {decisionOf(job) !== 'rejected' && (
                 <button className="btn" onClick={() => void decide('rejected')}>
-                  지원하지 않을게요
+                  추천에서 제외
                 </button>
               )}
               <button className="btn primary" onClick={() => void decide('accepted')}>
-                지원할게요
+                지원 준비 시작
               </button>
             </>
           )}
@@ -1308,51 +1355,39 @@ export function JobDialog({
       {section === '회사 정보' && <CompanyBrief job={job} state={s} />}
       {section === '지원 준비' && (
         <>
-          <Preparation job={job} state={s} patch={patch} go={go} toast={toast} />
-          <div className="actions wrap">
-            <button className="btn" onClick={() => go('docs', { jobId: id })}>
-              <FileText size={15} />
-              지원 문서{docs.length ? ' ' + docs.length : ''}
-            </button>
+          <Preparation
+            job={job}
+            state={s}
+            patch={patch}
+            go={go}
+            toast={toast}
+            onAddSubmissions={addSubmissions}
+            importing={busy}
+          />
+          <div className="actions wrap job-next-links">
             <button
-              className="btn"
-              onClick={addSubmissions}
-              disabled={busy}
-              title="이 회사에 이미 제출한 파일을 복사하고 잠급니다."
-            >
-              <Paperclip size={15} />
-              {busy ? '보관하는 중…' : '제출본 추가'}
-            </button>
-            <button
-              className="btn"
-              onClick={() =>
+              className="text-link"
+              onClick={() => {
+                const useDeadline = group === '작성 중' && !!job.deadline && job.deadline >= iso()
                 go('planner', {
                   jobId: id,
-                  title: job.company + ' ' + (job.deadline ? '지원 마감' : '지원 준비'),
-                  date: job.deadline || iso(),
-                  time: job.time,
+                  title:
+                    job.company +
+                    ' ' +
+                    (useDeadline ? '지원 마감' : group === '제출·전형' ? '전형 일정' : '지원 일정'),
+                  date: useDeadline ? job.deadline : iso(),
+                  time: useDeadline ? job.time : undefined,
                 })
-              }
+              }}
             >
               <CalendarPlus size={15} />
               일정 추가
             </button>
-            <button className="btn" onClick={() => go('chat', { jobId: id })}>
-              <MessageCircle size={15} />
-              코치에게 질문
-            </button>
-            <button className="btn primary" onClick={() => go('interview', { jobId: id })}>
+            <button className="text-link" onClick={() => go('interview', { jobId: id })}>
               <Mic size={15} />
               면접 연습
             </button>
           </div>
-          {docs.map((d) => (
-            <button className="related" key={d.id} onClick={() => go('docs', { focusId: d.id })}>
-              {d.locked ? <LockKeyhole size={15} /> : <FileText size={15} />}
-              {d.title}　{d.locked ? '제출본' : 'v' + d.versions.length}
-              <ChevronRight size={14} />
-            </button>
-          ))}
           {events.map((e) => (
             <button className="related" key={e.id} onClick={() => go('planner', { eventId: e.id })}>
               <CalendarPlus size={15} />

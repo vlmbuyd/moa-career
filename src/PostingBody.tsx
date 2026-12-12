@@ -81,7 +81,7 @@ export default function PostingBody({ job }: { job: Job }) {
             {archive.savedAt && new Date(archive.savedAt).toLocaleDateString('ko-KR') + ' · '}
             {archive.status === 'saved'
               ? '공고가 내려가도 이 Mac에서 볼 수 있어요.'
-              : archive.message || '관심에 저장하거나 지원 준비를 시작하면 원문을 보관해요.'}
+              : archive.message || '지원 준비를 시작하면 공고 원문도 함께 보관합니다.'}
           </small>
         </div>
         {archive.status === 'saved' ? (

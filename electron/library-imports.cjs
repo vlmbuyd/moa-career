@@ -64,15 +64,15 @@ function postingKey(raw) {
   const hash = /^#(?:[!?/]|[^#]*(?:=|\d))/.test(u.hash) ? u.hash : ''
   return u.host + u.pathname.replace(/\/(?:apply\/?)?$/, '') + (q.size ? '?' + q : '') + hash
 }
-function date(v) {
-  const value = string(v, '마감일', 10)
+function date(v, name = '마감일') {
+  const value = string(v, name, 10)
   if (
     value &&
     (!/^\d{4}-\d\d-\d\d$/.test(value) ||
       !Number.isFinite(Date.parse(value)) ||
       new Date(value).toISOString().slice(0, 10) !== value)
   )
-    fail('마감일을 날짜로 입력해 주세요.')
+    fail(name + ' 날짜를 확인해 주세요.')
   return value
 }
 function job(v, source) {
@@ -115,8 +115,9 @@ function envelope(value) {
     !Number.isFinite(Date.parse(created))
   )
     fail('가져오기 목록에 작성 시각을 기록해 주세요.')
-  if (!own(value, 'jobs') && !own(value, 'resultDetails')) fail('공고나 결과 목록을 확인해 주세요.')
-  for (const k of ['jobs', 'resultDetails'])
+  const sections = ['jobs', 'resultDetails', 'applicationDates']
+  if (!sections.some((k) => own(value, k))) fail('가져올 기록 목록을 확인해 주세요.')
+  for (const k of sections)
     if (own(value, k) && (!Array.isArray(value[k]) || value[k].length > 1000))
       fail('한 목록에 항목을 1,000개까지 넣을 수 있어요.')
   const jobs = (value.jobs || []).map((v) => job(v, source))
@@ -130,7 +131,17 @@ function envelope(value) {
       sourceUrl: web(v.sourceUrl, true),
     }
   })
-  return { jobs, details }
+  const applicationDates = (value.applicationDates || []).map((v) => {
+    if (!record(v) || !own(v, 'expectedAppliedAt') || !v.appliedAt)
+      fail('기존 지원일과 수정할 지원일이 필요해요.')
+    return {
+      id: id(v.id),
+      company: string(v.expectedCompany, '기존 회사명', 300, true),
+      expected: v.expectedAppliedAt === null ? '' : date(v.expectedAppliedAt, '기존 지원일'),
+      value: date(v.appliedAt, '지원일'),
+    }
+  })
+  return { jobs, details, applicationDates }
 }
 const identity = (stat) => [stat.dev, stat.ino].join('/')
 const stamp = (stat) => [identity(stat), stat.size, stat.mtimeNs, stat.ctimeNs].join('/')
@@ -164,7 +175,15 @@ function consumeImports(root, state) {
     errors = [],
     receipts = [],
     batches = []
-  const empty = () => ({ state, changed: false, imported: 0, updated: 0, errors, commit: () => [] })
+  const empty = () => ({
+    state,
+    changed: false,
+    imported: 0,
+    updated: 0,
+    corrected: 0,
+    errors,
+    commit: () => [],
+  })
   let folderId
   function folder() {
     const stat = fs.lstatSync(dir, { bigint: true })
@@ -197,8 +216,16 @@ function consumeImports(root, state) {
       } catch {
         fail('UTF-8 JSON 파일인지 확인해 주세요.')
       }
-      batches.push(envelope(value))
-      receipts.push({ name, file, stamp, digest })
+      const batch = envelope(value)
+      for (const item of batch.applicationDates) {
+        const matches = state.jobs.filter((job) => job.id === item.id)
+        const job = matches[0]
+        if (matches.length !== 1 || job.company !== item.company) fail('지원일을 고칠 대상이 달라졌어요.')
+        if ((job.appliedAt || '') !== item.expected && job.appliedAt !== item.value)
+          fail('기존 지원일이 달라졌어요.')
+        if (job.closedAt && job.closedAt < item.value) fail('지원일이 결과일보다 늦어요.')
+      }
+      batches.push({ ...batch, receipt: { name, file, stamp, digest } })
     } catch (e) {
       errors.push(name + ' 파일을 건너뛰었어요. ' + (e.code ? '파일을 안전하게 열지 못했어요.' : e.message))
     }
@@ -207,7 +234,25 @@ function consumeImports(root, state) {
     ids = new Set(existing.map((j) => j.id)),
     urls = new Set(existing.map((j) => postingKey(j.url)).filter(Boolean)),
     added = []
-  for (const { jobs } of batches)
+  const wantedDates = new Map(),
+    conflicting = new Set()
+  for (const { applicationDates } of batches)
+    for (const { id, value } of applicationDates) {
+      if (wantedDates.has(id) && wantedDates.get(id) !== value) conflicting.add(id)
+      wantedDates.set(id, value)
+    }
+  const ready = batches.filter(({ applicationDates, receipt }) => {
+    if (applicationDates.some(({ id }) => conflicting.has(id))) {
+      errors.push(receipt.name + ' 파일에 다른 요청과 충돌하는 지원일이 있어요.')
+      return false
+    }
+    receipts.push(receipt)
+    return true
+  })
+  const corrections = new Map()
+  for (const { applicationDates } of ready)
+    for (const { id, value } of applicationDates) corrections.set(id, value)
+  for (const { jobs } of ready)
     for (const j of jobs) {
       const key = postingKey(j.url)
       if (ids.has(j.id)) continue
@@ -217,9 +262,9 @@ function consumeImports(root, state) {
       added.push(j)
     }
   // Resolve only explicitly named records with an unchanged outcome. Never
-  // import source text into an existing note, date, history or result memo.
+  // import source text into an existing note, history or result memo.
   const pending = new Map()
-  for (const { details } of batches)
+  for (const { details } of ready)
     for (const d of details) {
       const previous = pending.get(d.id)
       if (previous === undefined) pending.set(d.id, d.resultStage)
@@ -227,7 +272,8 @@ function consumeImports(root, state) {
     }
   if ([...pending.values()].some((v) => v === null))
     errors.push('가져오기 목록의 결과 전형이 서로 다른 기록은 그대로 두었어요.')
-  let updated = 0
+  let updated = 0,
+    corrected = 0
   const seen = new Set(),
     ambiguous = new Set()
   for (const j of existing) {
@@ -236,17 +282,24 @@ function consumeImports(root, state) {
   }
   const merged = existing.map((j) => {
     const phase = pending.get(j.id)
+    let next = j
     if (
-      !phase ||
-      ambiguous.has(j.id) ||
-      j.stage !== '불합격' ||
-      (j.resultStage != null && j.resultStage !== '')
-    )
-      return j
-    updated++
-    return { ...j, resultStage: phase }
+      phase &&
+      !ambiguous.has(j.id) &&
+      j.stage === '불합격' &&
+      (j.resultStage == null || j.resultStage === '')
+    ) {
+      updated++
+      next = { ...next, resultStage: phase }
+    }
+    const appliedAt = corrections.get(j.id)
+    if (appliedAt && appliedAt !== j.appliedAt) {
+      corrected++
+      next = { ...next, appliedAt }
+    }
+    return next
   })
-  const changed = added.length + updated > 0
+  const changed = added.length + updated + corrected > 0
   const completed = new Set()
   function commit() {
     const issues = []
@@ -282,6 +335,7 @@ function consumeImports(root, state) {
     changed,
     imported: added.length,
     updated,
+    corrected,
     errors,
     commit,
   }

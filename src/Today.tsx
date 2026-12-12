@@ -80,7 +80,7 @@ export default function Today({ state: s, go, openJob }: Tools) {
             ) : (
               <div className="home-empty">
                 <p>아직 작성 중인 지원서가 없어요.</p>
-                <p>맞춤 공고에서 ‘지원할게요’를 누르면 작성을 시작할 수 있어요.</p>
+                <p>맞춤 공고에서 ‘지원 준비 시작’을 누르면 작성을 시작할 수 있어요.</p>
                 <button className="btn" onClick={() => go('discover')}>
                   지원할 공고 선택하기 <ArrowRight size={14} />
                 </button>

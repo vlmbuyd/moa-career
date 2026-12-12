@@ -469,7 +469,7 @@ summary:focus-visible {
     margin-left: 7px;
   }
   .company-row .jobdate::before {
-    content: '마감 ';
+    content: '';
     color: var(--muted);
   }
   .company-row .company-title {

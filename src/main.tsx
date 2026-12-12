@@ -62,7 +62,7 @@ const nav = [
   { id: 'today', name: '홈', icon: LayoutDashboard },
   { id: 'jobs', name: '지원 관리', icon: BriefcaseBusiness },
   { id: 'discover', name: '맞춤 공고', icon: ScanSearch },
-  { id: 'docs', name: '자료함', icon: FolderOpen },
+  { id: 'docs', name: '이력서와 자료', icon: FolderOpen },
   { id: 'interview', name: '면접', icon: Mic },
   { id: 'chat', name: 'AI 코치', icon: MessageCircle },
 ] as const
@@ -207,8 +207,10 @@ function App({ meta }: { meta: any }) {
       toast(
         `노션에서 검토할 공고 ${meta.importedHistory.imported}개를 가져오고 과거 결과 ${meta.importedHistory.updated}개를 보완했어요.`,
       )
+    if (meta.importedHistory?.corrected)
+      toast(`지원일 ${meta.importedHistory.corrected}건을 수정했어요. 지난 결과에서 확인할 수 있습니다.`)
     if (meta.importedHistory?.errors?.length)
-      toast('일부 노션 기록을 가져오지 못했어요. 보관함의 imports 폴더에 원본을 보존했습니다.')
+      toast('일부 기록을 가져오지 못했어요. 원본은 보관함에 남아 있습니다.')
     if (meta.failedSubmissions)
       toast('연결하지 못한 제출본이 있어요. 보관함의 Submissions 폴더를 확인해 주세요.')
     const unsub = window.moa.subscribe((msg) => {

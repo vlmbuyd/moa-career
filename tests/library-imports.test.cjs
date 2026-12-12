@@ -227,3 +227,64 @@ test('conflicting result details or duplicate target IDs do not decide a result 
   assert.equal(r.state, s)
   assert.equal(r.updated, 0)
 })
+
+test('dated application corrections are guarded, replayable and retain unrelated dates and full history', (t) => {
+  const { root, write } = fixture(t)
+  const first = sample('a', {
+    stage: '불합격',
+    closedAt: '2022-07-03',
+    deadline: '2022-07-01',
+    history: [{ stage: '서류 검토', at: '2022-07-02T12:00:00Z' }],
+  })
+  const second = sample('b', { stage: '면접', appliedAt: '2021-06-01', deadline: '2021-06-30' })
+  const apply = (id, expectedAppliedAt, appliedAt) => ({
+    id,
+    expectedCompany: '테스트 회사',
+    expectedAppliedAt,
+    appliedAt,
+  })
+  const s = state([first, second])
+  const f = write(
+    'dates.json',
+    batch({ applicationDates: [apply('a', null, '2022-07-01'), apply('b', '2021-06-01', '2021-06-03')] }),
+  )
+  const r = consumeImports(root, s)
+  assert.deepEqual(r.errors, [])
+  assert.equal(r.corrected, 2)
+  assert.equal(r.updated, 0)
+  assert.deepEqual(r.state.jobs, [
+    { ...first, appliedAt: '2022-07-01' },
+    { ...second, appliedAt: '2021-06-03' },
+  ])
+  assert.deepEqual(s.jobs, [first, second])
+  const replay = consumeImports(root, r.state)
+  assert.equal(replay.corrected, 0)
+  assert.deepEqual(replay.commit(), [])
+  assert.ok(fs.existsSync(f + '.done'))
+})
+test('conflicts and stale or absent targets keep the original queue and existing records', (t) => {
+  const { root, write } = fixture(t)
+  const row = sample('a', { appliedAt: '2021-05-02', closedAt: '2021-06-01' })
+  const s = state([row])
+  const valid = {
+    id: 'a',
+    expectedCompany: row.company,
+    expectedAppliedAt: row.appliedAt,
+    appliedAt: '2021-05-03',
+  }
+  const files = [
+    { ...valid, appliedAt: '2021-05-04' },
+    valid,
+    { ...valid, expectedAppliedAt: null },
+    { ...valid, expectedCompany: '다른 회사' },
+    { ...valid, id: 'missing' },
+    { ...valid, appliedAt: '2021-07-01' },
+    { ...valid, appliedAt: '2021-02-29' },
+  ].map((item, i) => write('date-' + i + '.json', batch({ applicationDates: [item] })))
+  const r = consumeImports(root, s)
+  assert.equal(r.state, s)
+  assert.equal(r.changed, false)
+  assert.equal(r.errors.length, files.length)
+  assert.deepEqual(r.commit(), [])
+  assert.ok(files.every((f) => fs.existsSync(f)))
+})

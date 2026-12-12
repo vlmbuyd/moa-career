@@ -397,6 +397,7 @@ async function launch() {
   importedHistory = {
     imported: imported.imported,
     updated: imported.updated,
+    corrected: imported.corrected,
     errors: [...imported.errors, ...importErrors],
   }
   postingArchive = require('./posting-archive.cjs').createArchive({

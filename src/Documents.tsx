@@ -49,6 +49,7 @@ import Markdown from './Markdown'
 import './documents.css'
 import { Mark, companyKey } from './Company'
 import { workflowGroup } from './workflow'
+import { collectionOf, collectionLabels, copyVersion, isLocked, type Collection } from './document-workflow'
 
 type Props = {
   docs: Doc[]
@@ -57,6 +58,7 @@ type Props = {
   jobs: Job[]
   onChange: (docs: Doc[]) => void
   toast: (msg: string) => void
+  filter?: string
   focusId?: string
   jobId?: string
   kind?: string
@@ -141,14 +143,6 @@ const clearDraft = (id?: string) => {
   } catch {
     /* The saved version is authoritative. */
   }
-}
-const isLocked = (doc: Doc, jobs: Job[]) => {
-  if (doc.locked) return true
-  if (!['이력서', '자기소개서', '포트폴리오'].includes(doc.kind)) return false
-  const job = jobs.find((j) => j.id === doc.jobId)
-  if (!job) return false
-  const group = workflowGroup(job.stage)
-  return group === '제출·전형' || (group === '결과 기록' && (job.stage !== '포기' || !!job.appliedAt))
 }
 const jobName = (j: Job) => [j.company, j.role].filter(Boolean).join(' / ')
 const draftOf = (doc?: Doc, kind = '이력서', jobId = ''): Draft => ({
@@ -297,6 +291,7 @@ export default function Documents(props: Props) {
   const folderList = useMemo(() => [...library.values()].sort((a, b) => byName(a.name, b.name)), [library])
   const [active, setActive] = useState<string | null>(focusId || null)
   const [openVersion, setOpenVersion] = useState<string>()
+  const [collection, setCollection] = useState<Collection | null>(null)
   const [where, setWhere] = useState<string | null>(null)
   const [role, setRole] = useState(jobId || '')
   const [filter, setFilter] = useState(kind || '')
@@ -320,16 +315,32 @@ export default function Documents(props: Props) {
     setWhere(
       jobId ? folderKey(byJob.get(jobId)?.company) : linked ? folderKey(ownCompany(linked, byJob)) : null,
     )
-    setRole(jobId || '')
+    setCollection(
+      props.filter && Object.hasOwn(collectionLabels, props.filter) ? (props.filter as Collection) : null,
+    )
+    setRole(props.filter === 'folder' ? '' : jobId || '')
     setFilter(kind || '')
     setTrash(!!linked?.trashedAt)
     setSearch('')
-    setOptions(!!kind || !!jobId)
-  }, [focusId, jobId, kind])
+    setOptions(!!kind || (!!jobId && props.filter !== 'folder'))
+  }, [focusId, jobId, kind, props.filter])
   const doc = docs.find((d) => d.id === active)
   const currentFolder = where ? library.get(where) : undefined
   const query = search.trim().normalize('NFKC').toLowerCase()
-  const isDirectory = !trash && !query && !currentFolder && !filter
+  const isDirectory = !trash && !query && !currentFolder && !filter && !collection
+  const collectionLabel = collection ? collectionLabels[collection] : ''
+  const canAdd = !trash && (!collection || collection === 'originals')
+  const counts = useMemo(() => {
+    const total = { originals: 0, company: 0, submitted: 0 }
+    for (const d of docs) {
+      const c = collectionOf(d, jobs)
+      if (c) total[c]++
+    }
+    return total
+  }, [docs, jobs])
+  const latestResume = docs
+    .filter((d) => collectionOf(d, jobs) === 'originals')
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
   const scopeName = currentFolder?.name || commonName
   const currentRole = byJob.get(role)
   const directoryFolders = folderList.filter(
@@ -361,6 +372,7 @@ export default function Documents(props: Props) {
         .filter(
           (d) =>
             !!d.trashedAt === trash &&
+            (!collection || query || collectionOf(d, jobs) === collection) &&
             (!filter || d.kind === filter) &&
             (!query
               ? (!where || trash || folderKey(ownCompany(d, byJob)) === where) &&
@@ -375,6 +387,7 @@ export default function Documents(props: Props) {
   const draft = readDraft()
   const enter = (key: string | null) => {
     setWhere(key)
+    setCollection(null)
     setRole('')
     setSort('최근순')
     setSearch('')
@@ -413,7 +426,7 @@ export default function Documents(props: Props) {
     setActive('new')
   }
   const importFile = async (dropped?: File[], key: string = where || common, linkedRole = role) => {
-    if (busy || trash) return
+    if (busy || !canAdd) return
     setBusy(true)
     setReport([])
     try {
@@ -428,7 +441,7 @@ export default function Documents(props: Props) {
         const entry: Doc = {
           id: uid(),
           title: file.title,
-          kind: filter || inferKind(file.title),
+          kind: collection === 'originals' ? '이력서' : filter || inferKind(file.title),
           updatedAt: at,
           jobId: linked && folderKey(linked.company) === key ? linked.id : undefined,
           company: key === common ? undefined : target?.name,
@@ -456,7 +469,7 @@ export default function Documents(props: Props) {
         return
       }
       onChange([...added, ...latest.current])
-      setWhere(key)
+      setWhere(collection ? null : key)
       setRole(linkedRole)
       setSearch('')
       if (added.length === 1 && !batch.errors.length) setActive(added[0].id)
@@ -476,8 +489,8 @@ export default function Documents(props: Props) {
       if (!e.dataTransfer.types.includes('Files')) return
       e.preventDefault()
       if (onCard) e.stopPropagation()
-      e.dataTransfer.dropEffect = trash || busy ? 'none' : 'copy'
-      if (!trash && !busy) setDragging(key)
+      e.dataTransfer.dropEffect = !canAdd || busy ? 'none' : 'copy'
+      if (canAdd && !busy) setDragging(key)
     },
     onDragLeave: (e: React.DragEvent) => {
       if (
@@ -510,12 +523,14 @@ export default function Documents(props: Props) {
             ? '휴지통'
             : query
               ? '검색 결과'
-              : doc
-                ? ownCompany(doc, byJob) || commonName
-                : currentFolder?.name || '자료함'
+              : collection
+                ? collectionLabel
+                : doc
+                  ? ownCompany(doc, byJob) || commonName
+                  : currentFolder?.name || '이력서와 자료'
         }
         back={() => {
-          if (doc && !trash && !query) setWhere(folderKey(ownCompany(doc, byJob)))
+          if (doc && !trash && !query && !collection) setWhere(folderKey(ownCompany(doc, byJob)))
           setActive(null)
           setOpenVersion(undefined)
           setStart(undefined)
@@ -524,6 +539,8 @@ export default function Documents(props: Props) {
           setOpenVersion(versionId)
           setStart(undefined)
           setActive(id)
+          const nextDoc = latest.current.find((d) => d.id === id)
+          if (collection && (!nextDoc || collectionOf(nextDoc, jobs) !== collection)) setCollection(null)
           setTrash(!!docs.find((d) => d.id === id)?.trashedAt)
           setFilter('')
           setRole('')
@@ -546,7 +563,7 @@ export default function Documents(props: Props) {
         <nav className="mdoc-crumb" aria-label="문서 위치">
           <button onClick={() => enter(null)}>
             <Folders size={15} />
-            자료함
+            이력서와 자료
           </button>
           <ChevronRight size={13} />
           <span>
@@ -556,28 +573,40 @@ export default function Documents(props: Props) {
                 ? '전체 검색'
                 : newFolder !== null
                   ? '폴더 만들기'
-                  : currentFolder?.name || '모든 자료'}
+                  : collectionLabel || currentFolder?.name || '모든 자료'}
           </span>
         </nav>
       )}
       <div className="page-head">
         <div>
-          <h1>{trash ? '휴지통' : query ? '검색 결과' : currentFolder?.name || '자료함'}</h1>
+          <h1>
+            {trash
+              ? '휴지통'
+              : query
+                ? '검색 결과'
+                : collectionLabel || currentFolder?.name || '이력서와 자료'}
+          </h1>
           <p className="muted">
             {trash
               ? '복원하면 이전 폴더에서 다시 볼 수 있어요.'
               : query
                 ? '모든 폴더에서 제목, 본문, 회사와 지원 직무를 찾아요.'
-                : currentFolder
-                  ? currentFolder.key === common
-                    ? '여러 회사에 함께 쓸 이력서 원본과 경험을 보관하세요.'
-                    : currentRole
-                      ? currentRole.role + ' 공고에 연결한 자료예요.'
-                      : '이 회사에 맞춰 준비한 문서와 제출본을 확인하세요.'
-                  : '이력서 원본은 공통 자료에, 회사에 맞춘 문서는 회사 폴더에 보관하세요.'}
+                : collection === 'originals'
+                  ? '원본을 열면 버전 기록과 회사별 사본을 확인할 수 있어요.'
+                  : collection === 'company'
+                    ? '회사에 맞춰 수정 중인 이력서, 포트폴리오와 자기소개서예요.'
+                    : collection === 'submitted'
+                      ? '제출할 때 잠근 버전을 확인하세요.'
+                      : currentFolder
+                        ? currentFolder.key === common
+                          ? '여러 회사에 함께 쓸 이력서 원본과 경험을 보관하세요.'
+                          : currentRole
+                            ? currentRole.role + ' 공고에 연결한 자료예요.'
+                            : '이 회사에 맞춰 준비한 문서와 제출본을 확인하세요.'
+                        : '원본 버전을 관리하고 회사마다 다른 지원 서류를 준비하세요.'}
           </p>
         </div>
-        {!trash && (
+        {canAdd && (
           <div className="mdoc-actions">
             <button
               className="btn"
@@ -595,6 +624,39 @@ export default function Documents(props: Props) {
           </div>
         )}
       </div>
+      {(isDirectory || (collection && !query && !trash)) && (
+        <nav className="mdoc-collections" aria-label="지원 서류 바로가기">
+          {(Object.keys(collectionLabels) as Collection[]).map((c) => {
+            const Icon = c === 'originals' ? History : c === 'company' ? Copy : LockKeyhole
+            const hint =
+              c === 'originals'
+                ? latestResume
+                  ? latestResume.title + ' · v' + latestResume.versions.length
+                  : '새 이력서와 버전 기록'
+                : c === 'company'
+                  ? '회사에 맞춰 작성 중인 문서'
+                  : '제출한 버전 보관'
+            return (
+              <button
+                key={c}
+                onClick={() => {
+                  enter(null)
+                  setCollection(c)
+                }}
+                aria-current={collection === c ? 'page' : undefined}
+                aria-label={collectionLabels[c] + ' 보기'}
+              >
+                <span className="mdoc-collection-top">
+                  <Icon size={18} />
+                  <b>{collectionLabels[c]}</b>
+                  <span>{counts[c]}</span>
+                </span>
+                <small>{hint}</small>
+              </button>
+            )
+          })}
+        </nav>
+      )}
       <div className="mdoc-toolbar">
         <label className="mdoc-searchbox">
           <Search size={16} />
@@ -815,14 +877,15 @@ export default function Documents(props: Props) {
         <>
           <div className="mdoc-section-head">
             <h2>
-              {query ? '찾은 문서' : trash ? '삭제한 문서' : '폴더 안의 문서'} <span>{visible.length}</span>
+              {query ? '찾은 문서' : trash ? '삭제한 문서' : collection ? '문서 목록' : '폴더 안의 문서'}{' '}
+              <span>{visible.length}</span>
             </h2>
           </div>
           <section className="panel mdoc-table">
             {visible.length > 0 && (
               <div className="mdoc-row mdoc-label" aria-hidden="true">
                 <span>문서명 · 종류</span>
-                <span>{query || trash ? '폴더 · 직무' : '지원 직무'}</span>
+                <span>{query || trash || collection ? '폴더 · 직무' : '지원 직무'}</span>
                 <span>버전</span>
                 <span>날짜</span>
                 <span />
@@ -844,6 +907,11 @@ export default function Documents(props: Props) {
                       <strong>{d.title}</strong>
                       <small>
                         {d.kind}
+                        {!locked && collectionOf(d, jobs) === 'originals'
+                          ? ' · 원본'
+                          : !locked && d.sourceId
+                            ? ' · 사본'
+                            : ''}
                         {d.versions.at(-1)?.file ? ' · ' + ext(d.versions.at(-1)?.file).toUpperCase() : ''}
                         {locked ? (
                           <em>
@@ -859,7 +927,7 @@ export default function Documents(props: Props) {
                     </span>
                   </span>
                   <span className="mdoc-cell-role" title={[name, job?.role].filter(Boolean).join(' / ')}>
-                    {query || trash ? (
+                    {query || trash || collection ? (
                       <>
                         <b>{name}</b>
                         <small>{job?.role || '공고 연결 없음'}</small>
@@ -868,7 +936,9 @@ export default function Documents(props: Props) {
                       job?.role || (d.jobId ? '연결된 공고 없음' : '공고 연결 없음')
                     )}
                   </span>
-                  <span>v{d.versions.length}</span>
+                  <span className="mdoc-version-count" title={'버전 기록 ' + d.versions.length + '개'}>
+                    <History size={12} />v{d.versions.length}
+                  </span>
                   <span className="mdoc-cell-date">
                     {dateOf(date.at)}
                     <small>{date.label}</small>
@@ -892,12 +962,16 @@ export default function Documents(props: Props) {
                     ? '검색어를 바꾸거나 필터를 지워 보세요.'
                     : trash
                       ? '삭제한 문서는 여기에서 복원할 수 있어요.'
-                      : '파일을 선택하거나 이 폴더에 끌어 놓으세요.'}
+                      : collection === 'company'
+                        ? '지원 관리에서 회사를 열고 원본을 복사해 첫 지원본을 만드세요.'
+                        : collection === 'submitted'
+                          ? '회사별 지원본을 열어 제출한 버전을 잠그면 여기에 모여요.'
+                          : '파일을 선택하거나 이 폴더에 끌어 놓으세요.'}
                 </p>
               </div>
             )}
           </section>
-          {!trash && !query && (
+          {canAdd && !query && (
             <button
               className={'mdoc-drop' + (dragging === where ? ' drop-here' : '')}
               type="button"
@@ -914,7 +988,7 @@ export default function Documents(props: Props) {
           )}
         </>
       )}
-      {!trash && !query && !draft && (
+      {!collection && !trash && !query && !draft && (
         <details className="mdoc-template-picker">
           <summary>양식으로 새 문서 시작하기</summary>
           <div className="mdoc-templates">
@@ -933,7 +1007,7 @@ export default function Documents(props: Props) {
           </div>
         </details>
       )}
-      {!trash && !query && draft && (
+      {canAdd && !query && draft && (
         <button className="mdoc-resume" onClick={() => openNew()}>
           <NotebookPen size={16} />
           <span>
@@ -1083,6 +1157,7 @@ function Editor({
   const editor = useRef<HTMLTextAreaElement>(null)
   const [picked, setPicked] = useState(requestedVersion?.id || '')
   const [compare, setCompare] = useState(false)
+  const [compareSource, setCompareSource] = useState(false)
   const [action, setAction] = useState<'copy' | 'lock' | 'trash' | 'discard' | ''>('')
   const [copyFor, setCopyFor] = useState('')
   const [copyCompany, setCopyCompany] = useState('')
@@ -1331,6 +1406,7 @@ function Editor({
     setAction('')
     setCompare(false)
     setPicked(id)
+    setCompareSource(false)
     const version = id ? doc?.versions.find((v) => v.id === id) : current
     setDisplay(!id && dirty ? 'edit' : preferred(version?.file, version?.text))
   }
@@ -1374,28 +1450,15 @@ function Editor({
     }
     if (action === 'copy' && chosen) {
       const company = jobs.find((j) => j.id === copyFor)
-      const now = new Date().toISOString()
-      const copy: Doc = {
-        id: uid(),
-        title:
-          company || copyCompany
-            ? (company?.company || copyCompany) + ' / ' + doc.title
-            : doc.title + ' 사본',
-        company: company?.company || copyCompany || undefined,
-        kind: doc.kind,
-        updatedAt: now,
-        sourceId: doc.id,
-        sourceVersionId: chosen.id,
-        jobId: copyFor || undefined,
-        versions: [
-          {
-            ...chosen,
-            id: uid(),
-            createdAt: now,
-            label: '원본 v' + (past ? index + 1 : doc.versions.length) + '에서 복사',
-          },
-        ],
+      const live = latest.current.find((d) => d.id === doc.id)
+      if (!live || live.trashedAt || !live.versions.some((v) => v.id === chosen.id)) {
+        toast('원본 버전을 다시 선택해 주세요.')
+        return
       }
+      const copy = copyVersion(live, chosen.id, {
+        company: company?.company || copyCompany || undefined,
+        jobId: copyFor || undefined,
+      })
       replace(copy)
       select(copy.id)
       toast('사본을 만들었어요.')
@@ -1461,7 +1524,17 @@ function Editor({
                   }}
                 >
                   <Copy size={15} />
-                  사본 만들기
+                  회사별 사본 만들기
+                </button>
+              )}
+              {doc && !locked && (doc.jobId || doc.company) && (
+                <button
+                  className="btn"
+                  disabled={dirty || busy || !!past}
+                  onClick={() => setAction('lock')}
+                >
+                  <LockKeyhole size={15} />
+                  제출본 잠그기
                 </button>
               )}
               {past && past.id !== current?.id && !locked && (
@@ -1630,6 +1703,7 @@ function Editor({
                   onClick={() => {
                     if (!past || past.id === current?.id) choose(doc.versions.at(-2)!.id)
                     setCompare(true)
+                    setCompareSource(false)
                     setNavigationOpen(false)
                   }}
                 >
@@ -1761,7 +1835,12 @@ function Editor({
             <div className="mdoc-old">
               <Clock3 size={14} /> v{index + 1} / {past.label}
               {past.id !== current?.id && (
-                <button onClick={() => setCompare(!compare)}>
+                <button
+                  onClick={() => {
+                    setCompareSource(false)
+                    setCompare(!compare)
+                  }}
+                >
                   {compare ? '본문 보기' : '최신 버전과 비교'}
                 </button>
               )}
@@ -1770,7 +1849,40 @@ function Editor({
               </button>
             </div>
           )}
-          {past && compare ? (
+          {sourceVersion && (
+            <div className="mdoc-source-compare">
+              <span>
+                <Copy size={14} />
+                {source?.title} · 원본 v{sourceNumber}
+              </span>
+              <button
+                className="btn"
+                aria-pressed={compareSource}
+                onClick={() => {
+                  setCompareSource(!compareSource)
+                  setCompare(false)
+                }}
+              >
+                <Columns2 size={14} />
+                {compareSource ? '비교 닫기' : '원본과 비교'}
+              </button>
+            </div>
+          )}
+          {sourceVersion && compareSource ? (
+            <section className="mdoc-diff" aria-label="복사 당시 원본과 비교">
+              <h3>
+                원본 v{sourceNumber} →{' '}
+                {dirty && !past ? '작성 중인 본문' : '사본 v' + (past ? index + 1 : doc?.versions.length)}{' '}
+                비교
+              </h3>
+              <p>− 원본에서 뺀 본문　+ 사본에 더한 본문</p>
+              {!sourceVersion.text && !text && sourceVersion.file !== selectedFile ? (
+                <p>두 파일에서 비교할 텍스트를 찾지 못했어요. 원본 파일을 열어 확인해 주세요.</p>
+              ) : (
+                <Changes before={sourceVersion.text} after={text} />
+              )}
+            </section>
+          ) : past && compare ? (
             <Changes before={past.text} after={current?.text || ''} />
           ) : (
             <>
@@ -1938,12 +2050,6 @@ function Editor({
                 <button disabled={busy} onClick={() => setAction('discard')}>
                   <RotateCcw size={14} />
                   작성 취소
-                </button>
-              )}
-              {doc && !locked && (doc.jobId || doc.company) && (
-                <button disabled={dirty || busy || !!past} onClick={() => setAction('lock')}>
-                  <LockKeyhole size={14} />
-                  제출본 잠그기
                 </button>
               )}
               {doc && (

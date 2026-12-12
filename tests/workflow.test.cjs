@@ -13,10 +13,10 @@ test('compatibility with saved stages and old filters', () => {
     assert.equal(workflowGroup(stage), '제출·전형')
   for (const stage of ['서류 탈락', '면접 탈락', '합격', '불합격', '포기'])
     assert.equal(workflowGroup(stage), '결과 기록')
-  assert.equal(groupFilter('관심 기업'), '전체')
+  assert.equal(groupFilter('관심 기업'), '진행 중')
   assert.equal(groupFilter('서류 작성'), '작성 중')
   assert.equal(groupFilter('보관함'), '보관함')
-  assert.equal(groupFilter('unknown'), '전체')
+  assert.equal(groupFilter('unknown'), '진행 중')
   assert.equal(workflowGroup('unknown'), undefined)
 })
 test('prepare, submit, reject and correct a result without mutating older records', () => {
@@ -111,6 +111,17 @@ test(
       },
     ]
     s.jobs = [
+      {
+        ...seed,
+        id: 'old-result',
+        company: '작년 지원 회사',
+        stage: '불합격',
+        decision: 'accepted',
+        history: [
+          { stage: '불합격', at: now, appliedAt: '2025-12-07', closedAt: '2026-12-11' },
+        ],
+        url: 'https://example.org/old',
+      },
       { ...seed, stage: '검토 전', decision: 'pending' },
       {
         ...seed,
@@ -205,16 +216,27 @@ test(
       assert.deepEqual(await p.evaluate(() => window.workflowCalls), [{ retryFailed: true }])
       const candidate = (company) => p.locator('.candidate').filter({ hasText: company })
       await candidate('가상 검토 회사').waitFor()
+      await p.getByRole('textbox', { name: '추천 검색' }).fill('가상 검토 회사')
+      assert.equal(await p.locator('.candidate').count(), 1)
+      await click('우선 검토만')
+      await p.getByText('검색 조건에 맞는 추천이 없어요.').waitFor()
+      await click('검색 초기화')
+      assert.equal(await p.locator('.candidate').count(), 3)
       await click('지원 관리')
+      assert.equal(
+        await p.getByRole('button', { name: '진행 중', exact: true }).getAttribute('aria-current'),
+        'page',
+      )
+      assert.equal(await p.getByText('작년 지원 회사', { exact: true }).count(), 0)
       assert.equal(await p.getByText('가상 검토 회사', { exact: true }).count(), 0)
       await click('맞춤 공고')
-      await click('지원하지 않을게요', candidate('예시 저장 회사'))
-      await p.getByRole('button', { name: /지원하지 않을 공고 1/ }).click()
+      await click('추천에서 제외', candidate('예시 저장 회사'))
+      await p.getByRole('button', { name: /제외한 추천 1/ }).click()
       assert.equal((await data()).jobs.find((j) => j.id === 'b').decision, 'rejected')
-      await click('다시 검토하기', candidate('예시 저장 회사'))
+      await click('다시 검토', candidate('예시 저장 회사'))
       await p.getByRole('button', { name: /검토할 추천 3/ }).click()
       assert.equal((await data()).jobs.find((j) => j.id === 'b').decision, 'pending')
-      await click('지원할게요', candidate('예시 준비 회사'))
+      await click('지원 준비 시작', candidate('예시 준비 회사'))
       const d = p.getByRole('dialog')
       await d.locator('.preparation').waitFor()
       assert.equal((await data()).jobs.find((j) => j.id === seed.id).stage, '서류 작성')
@@ -253,17 +275,42 @@ test(
       )
       await click('닫기', d)
       await click('지원 관리')
-      await click('결과 기록')
-      const result = p.locator('button.result-row')
+      await click('지난 결과')
+      const result = p.locator('button.result-row').first()
       await result.waitFor()
       assert.match(await result.innerText(), /면접 탈락/)
       assert.match(await result.innerText(), /2026\.12\.01/)
       assert.match(await result.innerText(), /2026\.12\.10/)
       assert.match(await result.innerText(), /다음 준비 계획/)
+      assert.match(await p.locator('button.result-row').last().innerText(), /2025\.12\.07/)
+      await require('./controls-helper.cjs').chooseOption(
+        p.getByRole('combobox', { name: '정렬' }),
+        '최근 결과일순',
+      )
+      assert.match(await result.innerText(), /작년 지원 회사/)
+      await result.click()
+      await click('수정', d)
+      assert.equal(await d.getByLabel('제출일', { exact: true }).inputValue(), '2025-12-07')
+      assert.equal(await d.getByLabel('종료일', { exact: true }).inputValue(), '2026-12-11')
+      await click('취소', d)
+      await click('결과 수정', d)
+      assert.equal(await d.getByLabel('제출일', { exact: true }).inputValue(), '2025-12-07')
+      assert.equal(await d.getByLabel('종료일', { exact: true }).inputValue(), '2026-12-11')
+      await d.getByLabel('결과 메모').fill('기존 결과에 메모만 추가')
+      await click('결과 저장', d)
+      const oldResult = () => data().then((v) => v.jobs.find((j) => j.id === 'old-result'))
+      assert.equal((await oldResult()).appliedAt, '2025-12-07')
+      assert.equal((await oldResult()).closedAt, '2026-12-11')
+      await click('수정', d)
+      await d.getByLabel('종료일', { exact: true }).fill('')
+      await click('저장', d)
+      assert.equal((await oldResult()).closedAt, undefined)
+      assert.equal((await oldResult()).appliedAt, '2025-12-07')
+      assert.equal((await oldResult()).history[1].closedAt, '2026-12-11')
       await click('카드 보기')
-      assert.equal(await p.locator('.job-card').count(), 1)
-      await click('전체')
-      assert.equal(await p.locator('.job-card').count(), 1)
+      assert.equal(await p.locator('.job-card').count(), 2)
+      await click('진행 중')
+      assert.equal(await p.locator('.job-card').count(), 0)
       await click('맞춤 공고')
       await candidate('예시 저장 회사').waitFor()
       assert.equal(await candidate('예시 준비 회사').count(), 0)

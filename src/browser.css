@@ -19,7 +19,7 @@ body.browser-open .shell .modal {
   padding: 22px;
 }
 body.browser-open .shell .modal.wide {
-  width: min(710px, 100%);
+  width: min(1040px, 100%);
 }
 body.browser-open .shell .modal-foot {
   flex-wrap: wrap;
@@ -194,4 +194,21 @@ body.browser-open .shell .toast {
   .mb-pane .mb-divider:before {
     transition: none;
   }
+}
+
+body.browser-open .shell .modal:is(.job-detail, .posting-preview) {
+  padding: 22px;
+  max-height: calc(100dvh - 32px);
+}
+body.browser-open .shell .modal:is(.job-detail, .posting-preview) > .modal-head {
+  top: -22px;
+  margin: -22px -22px 20px;
+  padding: 18px 22px 16px;
+}
+
+body.browser-open .shell .modal.posting-preview > .modal-foot {
+  bottom: -22px;
+  margin-inline: -22px;
+  margin-bottom: -22px;
+  padding-inline: 22px;
 }

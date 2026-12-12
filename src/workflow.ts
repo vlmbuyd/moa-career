@@ -1,8 +1,9 @@
 import type { Job } from './types'
+import { isCommitted } from '../electron/decisions.cjs'
 
 export const workflowGroups = ['작성 중', '제출·전형', '결과 기록'] as const
 export type WorkflowGroup = (typeof workflowGroups)[number]
-export type WorkflowTab = WorkflowGroup | '전체' | '보관함'
+export type WorkflowTab = WorkflowGroup | '진행 중' | '보관함'
 
 const groups: Record<string, WorkflowGroup> = {
   '서류 작성': '작성 중',
@@ -23,9 +24,111 @@ export function workflowGroup(stage: string): WorkflowGroup | undefined {
   return Object.hasOwn(groups, stage) ? groups[stage] : undefined
 }
 export function groupFilter(value?: string): WorkflowTab {
-  return value === '보관함'
-    ? value
-    : workflowGroups.find((group) => group === value) || groups[value || ''] || '전체'
+  if (value === '보관함') return value
+  if (value === '지난 결과') return '결과 기록'
+  return workflowGroups.find((group) => group === value) || workflowGroup(value || '') || '진행 중'
+}
+
+export function matchesTab(job: Job, tab: WorkflowTab) {
+  if (!isCommitted(job)) return false
+  if (tab === '보관함') return !!job.archived
+  if (job.archived) return false
+  const group = workflowGroup(job.stage)
+  return tab === '진행 중' ? group !== '결과 기록' : group === tab
+}
+
+export type JobSort =
+  | '마감 임박순'
+  | '마감·전형순'
+  | '마감일순'
+  | '최근 지원일순'
+  | '최근 결과일순'
+  | '회사명순'
+export function sortOptions(tab: WorkflowTab): JobSort[] {
+  if (tab === '결과 기록' || tab === '보관함')
+    return ['최근 지원일순', '최근 결과일순', '마감일순', '회사명순']
+  if (tab === '제출·전형') return ['최근 지원일순', '마감일순', '회사명순']
+  if (tab === '작성 중') return ['마감 임박순', '마감일순', '회사명순']
+  return ['마감·전형순', '마감일순', '최근 지원일순', '회사명순']
+}
+
+function storedDate(value?: string) {
+  const day = value?.trim().match(/^(\d{4}-\d{2}-\d{2})(?:$|T)/)?.[1]
+  return day && isDate(day) ? day : ''
+}
+export function recordedDate(job: Job, field: 'appliedAt' | 'closedAt') {
+  // Only the current stage's latest snapshot can fill a missing field. Older snapshots may contain corrected dates.
+  const current = job.history?.[0]
+  return (
+    storedDate(job[field]) ||
+    (current?.stage === job.stage && !current.beforeChange ? storedDate(current[field]) : '')
+  )
+}
+
+// Older records can keep their current dates only in the latest workflow snapshot.
+export function withRecordedDates(job: Job): Job {
+  const appliedAt = recordedDate(job, 'appliedAt') || job.appliedAt
+  const closedAt = recordedDate(job, 'closedAt') || job.closedAt
+  return appliedAt === job.appliedAt && closedAt === job.closedAt ? job : { ...job, appliedAt, closedAt }
+}
+
+const recent = (a: string, b: string) => Number(!a) - Number(!b) || b.localeCompare(a)
+const deadlineValue = (job: Job) => {
+  const day = storedDate(job.deadline)
+  return day ? day + 'T' + (job.time || '23:59:59') : ''
+}
+const firstDeadline = (a: string, b: string) => Number(!a) - Number(!b) || a.localeCompare(b)
+const processRank = (stage: string) =>
+  (({ 면접: 0, 과제: 1, '전형 진행': 2, '서류 검토': 2, '지원 완료': 3 }) as Record<string, number>)[
+    stage
+  ] ?? 4
+const localMinute = (now: Date) => {
+  const parts = [
+    now.getFullYear(),
+    now.getMonth() + 1,
+    now.getDate(),
+    now.getHours(),
+    now.getMinutes(),
+  ].map((v) => String(v).padStart(2, '0'))
+  return parts.slice(0, 3).join('-') + 'T' + parts.slice(3).join(':')
+}
+
+export function sortApplications(jobs: Job[], tab: WorkflowTab, order: JobSort, now = new Date()) {
+  const point = localMinute(now)
+  const info = jobs.map((job) => {
+    const group = workflowGroup(job.stage),
+      due = deadlineValue(job)
+    const applied = recordedDate(job, 'appliedAt'),
+      closed = recordedDate(job, 'closedAt')
+    const scheduled = group === '작성 중' && job.status !== '마감' && due && due > point
+    const rank = scheduled ? 0 : group === '제출·전형' ? 1 : !due && job.status !== '마감' ? 2 : 3
+    return { job, due, applied, closed, rank }
+  })
+  const historyTab = tab === '결과 기록' || tab === '보관함'
+  return info
+    .sort((a, b) => {
+      let value = 0
+      if (order === '최근 지원일순')
+        value =
+          recent(a.applied || (historyTab ? a.closed : ''), b.applied || (historyTab ? b.closed : '')) ||
+          recent(a.applied, b.applied)
+      else if (order === '최근 결과일순') value = recent(a.closed, b.closed)
+      else if (order === '마감일순') value = firstDeadline(a.due, b.due)
+      else if (order === '마감·전형순' || order === '마감 임박순') {
+        value = a.rank - b.rank
+        if (!value && a.rank === 0) value = firstDeadline(a.due, b.due)
+        if (!value && a.rank === 1)
+          value = processRank(a.job.stage) - processRank(b.job.stage) || recent(a.applied, b.applied)
+        if (!value && a.rank === 3) value = recent(a.due, b.due)
+      }
+      return (
+        value ||
+        a.job.company.localeCompare(b.job.company, 'ko') ||
+        a.job.role.localeCompare(b.job.role, 'ko') ||
+        a.job.id.localeCompare(b.job.id)
+      )
+    })
+    .map((entry) => entry.job)
 }
 
 type Snapshot = Pick<Job, 'stage' | 'appliedAt' | 'closedAt' | 'resultStage' | 'resultNote'>
@@ -76,11 +179,12 @@ export function changeWorkflow(job: Job, next: Snapshot, now: string, initial = 
     resultStage: result ? next.resultStage || undefined : undefined,
     resultNote: result ? next.resultNote?.trim() || undefined : undefined,
   }
-  if (!initial && equivalent(job, value)) return job
+  const previous = withRecordedDates(job)
+  if (!initial && equivalent(previous, value)) return previous
   const history = [...(job.history || [])]
   // A legacy record may have no snapshot. Preserve its prior stage and result before changing it.
-  if (!initial && (!history[0] || !equivalent(history[0], job)))
-    history.unshift({ ...snapshot(job), at: now, beforeChange: true })
+  if (!initial && (!history[0] || !equivalent(history[0], previous)))
+    history.unshift({ ...snapshot(previous), at: now, beforeChange: true })
   return { ...job, ...value, history: [{ ...snapshot(value), at: now }, ...history] }
 }
 

@@ -188,7 +188,7 @@ test(
             .getByText('보관 당시 공고 원문', { exact: true })
             .waitFor()
           await page.getByRole('button', { name: '닫기', exact: true }).click()
-          await nav('자료함')
+          await nav('이력서와 자료')
           await page.getByRole('button', { name: '공통 자료 폴더 열기' }).click()
           await page.getByText('읽기 검증 문서', { exact: true }).click()
           await inspect('.mdoc-render')
