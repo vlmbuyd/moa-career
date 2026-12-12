@@ -176,7 +176,7 @@ test(
   import Planner from './src/Planner'
   const jobs=[{id:'a',company:'테스트 기업',role:'웹 개발자',stage:'서류 작성',deadline:'2026-12-15'}]
   function App() {
-   const [s,set]=useState({docs:[],documentFolders:[],jobs,events:[],routines:[]})
+   const [s,set]=useState({docs:[],documentFolders:[],jobs,events:[],routines:[],settings:{daru:true}})
    const [screen,go]=useState('docs')
    const patch=values=>set(s=>({...s,...values}))
    const toast=console.log
@@ -188,9 +188,9 @@ test(
      if(action==='preview-page')return {page:1,pages:1,image:'data:image/png;base64,iVBORw0KGgo='}
      return {file:'Documents/X/X.md'}
    },daru: async(action,payload)=>{
-     if(action==='list' && window.daruMode==='error')throw Error('테스트 연결 오류')
-     if(action==='list' && window.daruMode==='empty')return []
-     if(action==='list')return [{id:'daru-z',daruId:'z',title:'다루 세션',date:'2026-12-09',time:'10:00',done:false}]
+     window.daruCalls=(window.daruCalls || []).concat(action)
+     if(action==='status')return {available:true}
+     if(action==='list')throw Error('개인 일정 역방향 조회가 발생했어요.')
      window.sendCount=(window.sendCount||0)+1
      if(action==='save'&&!payload.confirm)return {saved:false,message:'다루에서 같은 시간에 다른 일정을 찾았어요.'}
      return {saved:true,event:{...payload.event,daruId:'z'}}
@@ -428,35 +428,27 @@ test(
       assert.ok(await page.locator('.mdoc-library').evaluate((e) => e.scrollWidth <= e.clientWidth + 1))
       await page.setViewportSize({ width: 1080, height: 800 })
       await page.evaluate(() => window.switchScreen('planner'))
-      await click('다루 취업 일정 불러오기')
-      await txt('다루 세션').first().waitFor()
-      await page.locator('.mpl-detail').first().click()
-      await label('일정 이름').fill('모아에서 변경')
+      const beforeEvents = (await data()).events
+      await click('다루 연동 안내')
+      await page.getByRole('status').filter({ hasText: '7일 이내에 마감' }).waitFor()
+      assert.deepEqual(await page.evaluate(() => window.daruCalls), ['status'])
+      assert.deepEqual((await data()).events, beforeEvents)
+      assert.equal(await page.getByRole('button', { name: '루틴 추가' }).count(), 0)
+      assert.deepEqual((await data()).routines, [])
+      // Manual outbound saves are explicit and still honor Daru's own confirmation.
+      await page.getByRole('button', { name: '일정 추가', exact: true }).click()
+      await label('일정 이름').fill('검증용 면접 일정')
       await click('모아에 저장')
-      await click('다루 취업 일정 불러오기')
-      assert.equal((await data()).events[0].title, '모아에서 변경')
+      assert.deepEqual(await page.evaluate(() => window.daruCalls), ['status'])
       await page.locator('.mpl-detail').first().click()
       await click('다루에도 저장')
       await page.waitForFunction(() => window.sendCount === 2)
-      assert.equal((await data()).events[0].dirty, false)
-      await label('모아에서 변경 완료').click()
+      assert.deepEqual(await page.evaluate(() => window.daruCalls), ['status', 'save', 'save'])
+      assert.equal((await data()).events[0].daruId, 'z')
+      await label('검증용 면접 일정 완료').click()
       await page.waitForFunction(() => window.sendCount === 3)
+      assert.deepEqual(await page.evaluate(() => window.daruCalls), ['status', 'save', 'save', 'complete'])
       assert.equal((await data()).events[0].done, true)
-      assert.equal(await page.getByRole('button', { name: '루틴 추가' }).count(), 0)
-      const existingEvents = (await data()).events
-      await page.evaluate(() => {
-        window.daruMode = 'empty'
-      })
-      await click('다루 취업 일정 불러오기')
-      await page.getByRole('status').filter({ hasText: '취업 분류에 등록된 일정이 없어요' }).waitFor()
-      assert.deepEqual((await data()).events, existingEvents)
-      await page.evaluate(() => {
-        window.daruMode = 'error'
-      })
-      await click('다루 취업 일정 불러오기')
-      await page.getByRole('status').filter({ hasText: '다루 취업 일정을 가져오지 못했어요' }).waitFor()
-      assert.match(await page.getByRole('status').innerText(), /테스트 연결 오류/)
-      assert.deepEqual((await data()).events, existingEvents)
       await page.locator('.mpl-cell').filter({ hasText: '마감' }).first().click()
       await page.locator('.mpl-deadline').waitFor()
       assert.deepEqual(errors, [])

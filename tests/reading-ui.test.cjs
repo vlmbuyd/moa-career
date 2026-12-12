@@ -99,6 +99,10 @@ test(
             call: async (action, p) => {
               if (action === 'init') return { state: s, version: 'test' }
               if (action === 'company') return {}
+              if (action === 'postingArchive')
+                return s.jobs.some((j) => j.id === p.jobId)
+                  ? { status: 'text', text: '보관 당시 공고 원문' }
+                  : { status: 'unsaved' }
               if (action === 'postingRead') return { notes: formatted, restored: true }
               if (action === 'patch') Object.assign(s, p)
               return true
@@ -163,6 +167,14 @@ test(
           await nav('지원 관리')
           await page.getByText('읽기 테스트', { exact: true }).click()
           await inspect('.notes.moa-markdown')
+          assert.ok(
+            !(await page.locator('.notes.moa-markdown').innerText()).includes('보관 당시 공고 원문'),
+          )
+          await page.getByText('처음 보관한 공고 텍스트 보기', { exact: true }).click()
+          await page
+            .locator('.posting-archive details[open]')
+            .getByText('보관 당시 공고 원문', { exact: true })
+            .waitFor()
           await page.getByRole('button', { name: '닫기', exact: true }).click()
           await nav('자료함')
           await page.getByRole('button', { name: '공통 자료 폴더 열기' }).click()

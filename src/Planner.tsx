@@ -6,16 +6,14 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  CircleCheck,
   CloudUpload,
   Pencil,
   Plus,
   RefreshCw,
-  Repeat2,
   Trash2,
   X,
 } from 'lucide-react'
-import type { State, Routine, Plan } from './types'
+import type { State, Plan } from './types'
 import './planner.css'
 
 type Initial = { eventId?: string; jobId?: string; date?: string; title?: string; time?: string }
@@ -28,7 +26,6 @@ type Props = {
 }
 type DaruResponse = { saved: boolean; message: string; event?: Plan }
 const days = ['일', '월', '화', '수', '목', '금', '토']
-const allDays = [0, 1, 2, 3, 4, 5, 6]
 const pad = (value: number) => String(value).padStart(2, '0')
 const ymd = (value: Date) =>
   [value.getFullYear(), pad(value.getMonth() + 1), pad(value.getDate())].join('-')
@@ -51,15 +48,13 @@ const validDate = (value: string) =>
   !!value && !isNaN(localDate(value).valueOf()) && ymd(localDate(value)) === value
 
 export default function Planner({ state, patch, toast, openJob, initial }: Props) {
-  const { events, routines, jobs } = state
+  const { events, jobs } = state
   const now = ymd(new Date())
   const [date, setDate] = useState(initial?.date || now)
   const [event, setEvent] = useState<Plan | null>(() =>
     initial ? events.find((e) => e.id === initial.eventId) || planFor(now, initial) : null,
   )
-  const [routine, setRoutine] = useState<Routine | null>(null)
   const [busy, setBusy] = useState(false)
-  const [showAll, setShowAll] = useState(false)
   const [summary, setSummary] = useState('')
   const current = useRef(state)
   current.current = state
@@ -68,13 +63,11 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
       const item = events.find((e) => e.id === initial.eventId) || planFor(now, initial)
       setEvent(item)
       setDate(item.date)
-      setRoutine(null)
     }
   }, [initial?.eventId, initial?.title, initial?.date, initial?.time, initial?.jobId])
   const close = () => {
     if (!busy) {
       setEvent(null)
-      setRoutine(null)
     }
   }
   useEffect(() => {
@@ -102,7 +95,6 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
   const monthCount = deadlines.filter((j) => j.deadline.startsWith(date.slice(0, 7))).length
   const dailyEvents = events.filter((e) => e.date === date).sort(byTime)
   const dailyJobs = deadlines.filter((j) => j.deadline === date)
-  const dailyRoutines = routines.filter((r) => r.days.includes(selected.getDay())).sort(byTime)
   const editing = events.some((e) => e.id === event?.id)
   const persist = (item: Plan) => {
     const next = [
@@ -114,54 +106,17 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
     current.current = { ...current.current, events: next }
     patch({ events: next })
   }
-  const pull = async () => {
+  const checkDaru = async () => {
     if (busy) return
     setBusy(true)
     try {
-      const rows: Plan[] = await window.moa.daru('list', { from: ymd(first), to: ymd(last) })
-      const result = [...current.current.events]
-      let added = 0,
-        changed = 0,
-        paused = 0
-      for (const row of rows) {
-        if (!row.daruId) continue
-        const index = result.findIndex((e) => e.daruId === row.daruId)
-        if (index < 0) {
-          result.push(row)
-          added++
-          continue
-        }
-        const local = result[index]
-        if (local.dirty) {
-          paused++
-          continue
-        }
-        if (
-          local.title !== row.title ||
-          local.date !== row.date ||
-          local.time !== row.time ||
-          local.done !== row.done
-        ) {
-          result[index] = { ...row, id: local.id, jobId: local.jobId }
-          changed++
-        }
-      }
-      if (added || changed) patch({ events: result })
-      setSummary(
-        (rows.length ? '' : '이달에 다루의 취업 분류에 등록된 일정이 없어요. ') +
-          (month + 1) +
-          '월에 다루에서 ' +
-          added +
-          '개를 가져오고 ' +
-          changed +
-          '개를 수정했어요.' +
-          (paused ? ' 아직 보내지 않은 일정 ' + paused + '개는 건너뛰었어요.' : ''),
-      )
+      const status = await window.moa.daru('status')
+      if (!status.available) setSummary('다루 설치 상태를 확인해 주세요.')
+      else if (state.settings.daru)
+        setSummary('다루가 15분마다 모아에서 7일 이내에 마감하는 채용 공고를 확인해요.')
+      else setSummary('다루가 설치되어 있어요. 설정의 ‘다루와 AI’에서 채용 마감 연동을 켤 수 있어요.')
     } catch (error) {
-      setSummary(
-        '다루 취업 일정을 가져오지 못했어요. 다루 앱 연결을 확인한 뒤 다시 불러와 주세요. ' +
-          messageOf(error),
-      )
+      setSummary(messageOf(error))
     } finally {
       setBusy(false)
     }
@@ -218,46 +173,16 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
     persist(next)
     if (item.daruId && !item.dirty) void send(next, 'complete')
   }
-  const saveRoutine = () => {
-    if (!routine) return
-    if (!routine.title.trim() || !routine.time || !routine.days.length) {
-      toast('루틴 이름과 시간, 반복할 요일을 골라 주세요.')
-      return
-    }
-    patch({
-      routines: [
-        ...routines.filter((r) => r.id !== routine.id),
-        { ...routine, title: routine.title.trim() },
-      ],
-    })
-    setRoutine(null)
-    setShowAll(true)
-    toast('반복 일정을 저장했어요.')
-  }
-  const toggleRoutine = (item: Routine) =>
-    patch({
-      routines: routines.map((r) =>
-        r.id !== item.id
-          ? r
-          : {
-              ...r,
-              done: r.done.includes(date) ? r.done.filter((d) => d !== date) : [...r.done, date],
-            },
-      ),
-    })
   const remove = () => {
     if (
       event &&
       window.confirm(
         event.daruId
-          ? '모아에서만 삭제할까요? 다루에 일정이 남아 있으면 다음에 다시 가져와요.'
+          ? '모아에서만 삭제할까요? 다루에 저장된 원본은 유지돼요.'
           : '모아에서 일정을 삭제할까요?',
       )
     ) {
       patch({ events: events.filter((e) => e.id !== event.id) })
-      close()
-    } else if (routine && window.confirm('루틴과 지금까지의 완료 기록을 삭제할까요?')) {
-      patch({ routines: routines.filter((r) => r.id !== routine.id) })
       close()
     }
   }
@@ -269,9 +194,9 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
           <p className="muted">이번 달에 지원 마감이 {monthCount}건 있어요.</p>
         </div>
         <div className="mpl-actions">
-          <button className="btn" onClick={pull} disabled={busy}>
+          <button className="btn" onClick={checkDaru} disabled={busy}>
             <RefreshCw size={15} />
-            {busy ? '다루 연결 중…' : '다루 취업 일정 불러오기'}
+            {busy ? '다루 연결 중…' : '다루 연동 안내'}
           </button>
           <button className="btn primary" disabled={busy} onClick={() => setEvent(planFor(date))}>
             <Plus size={16} />
@@ -420,7 +345,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
           </section>
         </div>
       </div>
-      {(event || routine) && (
+      {event && (
         <div
           className="overlay"
           onMouseDown={(e) => {
@@ -435,19 +360,10 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
             onSubmit={(e) => {
               e.preventDefault()
               if (event) saveEvent()
-              else saveRoutine()
             }}
           >
             <div className="modal-head">
-              <h2 id="mpl-heading">
-                {event
-                  ? editing
-                    ? '일정 편집'
-                    : '일정 추가'
-                  : routines.some((r) => r.id === routine?.id)
-                    ? '루틴 편집'
-                    : '루틴 추가'}
-              </h2>
+              <h2 id="mpl-heading">{editing ? '일정 편집' : '일정 추가'}</h2>
               <button type="button" className="icon-btn" aria-label="닫기" onClick={close}>
                 <X size={18} />
               </button>
@@ -503,74 +419,12 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
                 <p className="muted">
                   {event.daruId
                     ? "다루에 연결한 일정이에요. 편집한 날짜나 제목을 다루에 반영하려면 '다루에도 저장'을 선택하세요."
-                    : '다루에 보내면 취업 카테고리에 일정 이름, 날짜, 시간과 완료 여부를 저장해요.'}
+                    : '다루에 보내면 일·프로젝트 분류에 일정 이름, 날짜, 시간과 완료 여부를 저장해요.'}
                 </p>
               </div>
             )}
-            {routine && (
-              <div className="mpl-form">
-                <label className="field">
-                  루틴 이름
-                  <input
-                    autoFocus
-                    required
-                    maxLength={120}
-                    value={routine.title}
-                    onChange={(e) => setRoutine({ ...routine, title: e.target.value })}
-                    placeholder="예) 기술 면접 한 문항 연습"
-                  />
-                </label>
-                <label className="field">
-                  알림 시간
-                  <input
-                    type="time"
-                    required
-                    value={routine.time}
-                    onChange={(e) => setRoutine({ ...routine, time: e.target.value })}
-                  />
-                </label>
-                <div className="field">
-                  반복할 요일
-                  <div className="mpl-days">
-                    {days.map((day, i) => (
-                      <button
-                        key={day}
-                        type="button"
-                        aria-pressed={routine.days.includes(i)}
-                        onClick={() =>
-                          setRoutine({
-                            ...routine,
-                            days: routine.days.includes(i)
-                              ? routine.days.filter((d) => d !== i)
-                              : [...routine.days, i],
-                          })
-                        }
-                      >
-                        {day}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="mpl-actions">
-                  {[
-                    { label: '매일', days: allDays },
-                    { label: '평일', days: [1, 2, 3, 4, 5] },
-                    { label: '주말', days: [0, 6] },
-                  ].map((opt) => (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      className="btn"
-                      onClick={() => setRoutine({ ...routine, days: opt.days })}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
             <div className="modal-foot">
-              {((event && editing) || (routine && routines.some((r) => r.id === routine.id))) && (
+              {event && editing && (
                 <button type="button" className="btn danger mpl-remove" onClick={remove}>
                   <Trash2 size={14} />
                   삭제

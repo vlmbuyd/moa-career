@@ -21,13 +21,13 @@ test('마감 시각이 없으면 시각을 만들지 않고 D-3, D-1, 당일에�
     assert.equal(count(23, 10), 0)
   }
 })
-test('완료한 일정과 선택하지 않은 요일은 알리지 않는다', () => {
+test('완료한 일정과 제거한 루틴은 알리지 않는다', () => {
   const s = initial(),
     now = new Date(2026, 11, 7, 18),
     date = day(now)
   s.routines = [{ id: 'r', days: [1], time: '10:00', done: [] }]
   s.events = [{ id: 'p', title: '면접', date, time: '17:30', done: false }]
-  assert.equal(reminders(s, now).length, 2)
+  assert.equal(reminders(s, now).length, 1)
   s.routines[0].done = [date]
   s.events[0].done = true
   assert.equal(reminders(s, now).length, 0)

@@ -39,6 +39,7 @@ let win,
   companies,
   research,
   browser,
+  postingArchive,
   exiting = false,
   checking,
   lastSync = 0,
@@ -102,27 +103,14 @@ async function syncDaru() {
   syncing = true
   lastSync = Date.now()
   try {
-    const now = Date.now()
-    const rows = await daru('list', {
-      from: day(new Date(now - 7 * 86400000)),
-      to: day(new Date(now + 60 * 86400000)),
-    })
-    const s = db.get()
-    if (!s.settings.daru) return
-    const events = [...s.events]
-    for (const row of rows) {
-      const i = events.findIndex((e) => e.daruId === row.daruId)
-      if (i === -1) events.push(row)
-      else if (!events[i].dirty) events[i] = { ...events[i], ...row, id: events[i].id }
-    }
-    if (JSON.stringify(events) !== JSON.stringify(s.events)) push({ events })
+    const status = await daru('status')
     send({
-      daruStatus: rows.length
-        ? '다루 취업 일정 ' + rows.length + '개를 확인했어요. ' + time(new Date())
-        : '다루 연결 완료. 지난 7일부터 앞으로 60일까지 취업 일정이 없어요. ' + time(new Date()),
+      daruStatus: status.available
+        ? '다루가 15분마다 7일 이내 채용 마감을 가져와요.'
+        : '다루를 설치하면 임박한 채용 마감을 연결할 수 있어요.',
     })
   } catch {
-    send({ daruStatus: '다루에 연결하지 못했어요. 일정 화면에서 다시 시도해 주세요.' })
+    send({ daruStatus: '다루 연결 상태를 확인하지 못했어요. 설정에서 다시 확인해 주세요.' })
   } finally {
     syncing = false
   }
@@ -164,6 +152,7 @@ function tick() {
   const now = new Date(),
     s = db.get(),
     today = day(now)
+  if (!smoke) postingArchive.sync(s.jobs)
   if (s.settings.notify) {
     const due = reminders({ ...s, routines: [] }, now).filter((n) => !notified[n.id])
     if (due.length > 2)
@@ -222,7 +211,6 @@ function setupIPC() {
           'jobs',
           'companies',
           'docs',
-          'routines',
           'events',
           'settings',
           'coach',
@@ -236,6 +224,7 @@ function setupIPC() {
         const old = db.get(),
           prefs = changes.settings
         db.patch(changes)
+        if (changes.jobs && !smoke) postingArchive.sync(changes.jobs)
         if (prefs)
           nativeTheme.themeSource =
             prefs.theme === 'light' ? 'light' : prefs.theme === 'system' ? 'system' : 'dark'
@@ -250,7 +239,7 @@ function setupIPC() {
         app.setLoginItemSettings({ openAtLogin: !!p.enabled, openAsHidden: true })
         return app.getLoginItemSettings().openAtLogin
       case 'notify':
-        notify('모아 알림', '지원 마감과 일정 알림을 받을 수 있어요.')
+        notify('모아 알림', '모아에서 새 공고 알림을 받을 수 있어요.')
         return true
       case 'scanStatus':
         return scanner.status()
@@ -276,6 +265,16 @@ function setupIPC() {
         return companies.lookup(p)
       case 'fetch':
         return feeds.fetchPosting(p.url)
+      case 'postingArchive': {
+        const job = db.get().jobs.find((j) => j.id === p.jobId)
+        if (!job) {
+          if (!p.action) return { status: 'unsaved' }
+          throw Error('관심 기업에 추가하면 원문을 보관할 수 있어요.')
+        }
+        if (p.action === 'save') return postingArchive.ensure(job, true)
+        if (p.action === 'open') return postingArchive.open(job)
+        return postingArchive.status(job)
+      }
       case 'postingRead':
         return readPosting(p)
       case 'recordInterview': {
@@ -392,6 +391,11 @@ async function launch() {
     updated: imported.updated,
     errors: [...imported.errors, ...importErrors],
   }
+  postingArchive = require('./posting-archive.cjs').createArchive({
+    root,
+    ...require('./posting-capture.cjs'),
+  })
+  if (!smoke) postingArchive.sync(db.get().jobs)
   nativeTheme.themeSource = ['light', 'system'].includes(db.get().settings.theme)
     ? db.get().settings.theme
     : 'dark'

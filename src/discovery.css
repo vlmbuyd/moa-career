@@ -213,3 +213,42 @@
 .posting-preview > .job-sections {
   margin: 10px 0 0;
 }
+
+.posting-archive {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+.posting-archive > div {
+  flex: 1;
+  min-width: 180px;
+  display: grid;
+  gap: 4px;
+}
+.posting-archive strong {
+  font-size: 14px;
+}
+.posting-archive small {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.posting-archive details {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.posting-archive summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 13px;
+}
+.posting-archive details .moa-markdown {
+  max-height: min(26vh, 230px);
+  overflow: auto;
+  margin-top: 9px;
+}

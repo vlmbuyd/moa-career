@@ -452,9 +452,12 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
       const status = await window.moa.daru('status')
       setDaru(status.available)
       if (!status.available) throw Error('응용 프로그램 폴더에 Daru.app을 설치해 주세요.')
-      const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
-      await window.moa.daru('list', { from: date, to: date })
-      toast('다루에서 취업 일정을 읽을 수 있어요.')
+
+      toast(
+        prefs.daru
+          ? '다루가 설치되어 있고 채용 마감 연동이 켜져 있어요.'
+          : '다루가 설치되어 있어요. 위에서 채용 마감 연동을 켤 수 있어요.',
+      )
     })
   const hasWatchedCompanies =
     prefs.watchCompanies !== false &&
@@ -518,8 +521,9 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 />
               }
             >
-              지원 마감 3일 전과 하루 전, 당일 오전 9시에 알려 드려요. 마감 시각을 등록하면 한 시간 전에도
-              알려 드려요.
+              {prefs.daru
+                ? '채용 마감은 다루에서 알려 드려요. 모아에서는 직접 등록한 일정의 알림을 받을 수 있어요.'
+                : '지원 마감 3일 전과 하루 전, 당일 오전 9시에 알려 드려요. 마감 시각을 등록하면 한 시간 전에도 알려 드려요.'}
             </Row>
             {prefs.notify && (
               <Row
@@ -778,17 +782,17 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
             }
           >
             <Row
-              name="취업 일정 자동으로 가져오기"
+              name="채용 마감을 다루에 연결하기"
               action={
                 <Toggle
-                  label="다루 취업 일정 자동으로 가져오기"
+                  label="채용 마감을 다루에 연결하기"
                   checked={prefs.daru}
                   set={(daru) => save({ daru })}
                 />
               }
             >
-              10분마다 지난 7일부터 앞으로 60일까지 ‘취업’으로 분류한 일정과 할 일을 가져와요. 모아에서
-              수정하고 아직 보내지 않은 항목은 건너뛰어요.
+              다루 0.23.0부터 15분마다 관심 공고와 작성 중인 공고의 마감을 확인해요. 앞으로 7일 이내인
+              마감을 연결하며, 다루 0.24.0부터 3일 전과 당일에 알림을 받을 수 있어요.
             </Row>
             <Row
               name="다루로 일정 보내기"
@@ -918,8 +922,8 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 </button>
               }
             >
-              연결한 AI가 읽은 자료는 서비스에 전달될 수 있어요. 다루와는 자동으로 가져올 취업 일정과 직접
-              보낼 일정을 구분해요.
+              연결한 AI가 읽은 자료는 서비스에 전달될 수 있어요. 다루에는 임박한 채용 마감과 직접 보낼
+              일정을 구분해요.
             </Row>
           </Section>
         </>

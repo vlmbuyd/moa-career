@@ -139,16 +139,7 @@ function makeDaru(call = mcpCall) {
   const busy = new Set()
   return async function daru(action, payload = {}) {
     if (action === 'status') return { available: !!installed() }
-    if (action === 'list') {
-      const { from, to } = payload
-      if (!dateOK(from) || !dateOK(to) || from > to)
-        throw new Error('조회할 시작일과 종료일을 확인해 주세요.')
-      const rows = await call('daru_list', { from, to, include_done: true, include_undated: false })
-      if (!Array.isArray(rows)) throw new Error('다루에서 일정 목록을 받지 못했어요.')
-      return rows
-        .filter((row) => row.category === '취업' && ['event', 'task'].includes(row.kind) && row.date)
-        .map((row) => eventFrom(row))
-    }
+    if (action === 'list') return []; // Daru records never flow into Moa.
     if (!['save', 'complete'].includes(action)) throw new Error('지원하지 않는 다루 요청이에요.')
     const { event, confirm } = payload
     if (

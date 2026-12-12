@@ -64,6 +64,7 @@ async function verify() {
     s.documentFolders = [{ id: 'test-studio', name: '아침 스튜디오' }]
     await page.addInitScript((s) => {
       window.opened = []
+      window.openedArchives = []
       const listeners = new Set()
       window.testSplit = (open) => {
         for (const fn of listeners)
@@ -106,6 +107,16 @@ async function verify() {
                       '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#157"/><path d="M10 15l5 6 8-12" fill="none" stroke="white" stroke-width="3"/></svg>',
                     ),
             }
+          if (a === 'postingRead') return { notes: p.notes, restored: false }
+          if (a === 'postingArchive') {
+            if (p.action === 'open') {
+              window.openedArchives.push(p.jobId)
+              return true
+            }
+            return p.jobId === 'j0'
+              ? { status: 'saved', savedAt: '2026-12-10T09:00:00Z' }
+              : { status: s.jobs.some((j) => j.id === p.jobId) ? 'none' : 'unsaved' }
+          }
           if (a === 'open') {
             window.opened.push(p.url)
             return
@@ -151,6 +162,8 @@ async function verify() {
     await capture('detail')
     const detail = page.getByRole('dialog')
     await detail.getByRole('button', { name: '공고', exact: true }).click()
+    await detail.getByRole('button', { name: '저장한 원문 보기' }).click()
+    assert.deepEqual(await page.evaluate(() => window.openedArchives), ['j0'])
     await detail.getByRole('button', { name: '리프노트 공식 사이트' }).click()
     await detail.getByRole('button', { name: '리프노트 채용 페이지' }).click()
     await detail.getByRole('button', { name: '리프노트 공고 원문' }).click()

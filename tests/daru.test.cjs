@@ -21,25 +21,9 @@ const event = {
   jobId: 'job',
 }
 const remote = { ...event, id: 'remote', kind: 'event', category: '취업' }
-test('다루에서 날짜가 있는 취업 일정만 가져온다', async () => {
-  const daru = makeDaru(async (name, args) => {
-    assert.equal(name, 'daru_list')
-    assert.equal(args.include_undated, false)
-    assert.equal(args.include_done, true)
-    return [remote, { ...remote, category: '공부' }, { ...remote, kind: 'note' }, { ...remote, date: null }]
-  })
-  const rows = await daru('list', { from: event.date, to: event.date })
-  assert.deepEqual(rows, [
-    {
-      id: 'daru-remote',
-      daruId: 'remote',
-      title: event.title,
-      date: event.date,
-      time: event.time,
-      done: false,
-    },
-  ])
-  await assert.rejects(daru('list', { from: '2034-02-30', to: event.date }))
+test('다루의 개인 할 일은 모아로 가져오지 않는다', async () => {
+  const daru = makeDaru(() => { throw Error('must not call Daru') })
+  assert.deepEqual(await daru('list', {from:event.date,to:event.date}),[])
 })
 test('같은 요청에서 경고를 받은 후에만 저장을 확정한다', async () => {
   const requests = []
@@ -79,14 +63,13 @@ test(
     assert.ok(created.daruId)
     const second = { ...event, id: 'second', title: '지원서 검토' }
     assert.equal((await daru('save', { event: second })).saved, false)
-    assert.equal((await daru('list', { from: event.date, to: event.date })).length, 1)
+    assert.deepEqual(await daru('list', { from: event.date, to: event.date }), [])
     assert.ok((await daru('save', { event: second, confirm: true })).saved)
     const changed = await daru('save', { event: { ...created, time: '' } })
     assert.equal(changed.event.time, '')
     assert.equal((await daru('complete', { event: { ...created, done: true } })).event.done, true)
     const rows = await daru('list', { from: event.date, to: event.date })
-    assert.equal(rows.length, 2)
-    assert.ok(rows.find((e) => e.daruId === created.daruId).done)
+    assert.equal(rows.length, 0)
   },
 )
 function fixture(t) {

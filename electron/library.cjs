@@ -4,14 +4,8 @@ const fs = require('node:fs'),
 const pad = (n) => String(n).padStart(2, '0')
 const day = (d = new Date()) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
 const time = (d) => pad(d.getHours()) + ':' + pad(d.getMinutes())
-const routine = (title, at, days = [1, 2, 3, 4, 5, 6, 0]) => ({
-  title,
-  time: at,
-  days,
-  id: randomUUID(),
-  done: [],
-})
 const initial = () => ({
+  daruOutboundV1: true,
   jobs: [],
   events: [],
   docs: [],
@@ -58,6 +52,21 @@ function library(root) {
     if (!Array.isArray(raw.jobs) || !Array.isArray(raw.docs) || !Array.isArray(raw.events))
       throw Error('보관함 형식을 확인해 주세요.')
     state = { ...state, ...raw, settings: { ...state.settings, ...raw.settings } }
+    if (!raw.daruOutboundV1) {
+      save(path.join(backup, 'before-daru-outbound.json'), state)
+      state = {
+        ...state,
+        daruOutboundV1: true,
+        events: state.events.filter((e) => e.id !== 'daru-' + e.daruId || e.dirty || e.jobId),
+      }
+      save(file, state)
+    }
+    if (state.routines?.length) {
+      const saved = path.join(backup, 'removed-routines.json')
+      if (!fs.existsSync(saved)) save(saved, state.routines)
+      state.routines = []
+      save(file, state)
+    }
     const copy = path.join(backup, day() + '.json')
     if (!fs.existsSync(copy)) save(copy, state)
     for (const name of fs
@@ -165,12 +174,10 @@ function reminders(s, now = new Date()) {
   const add = (id, at, title, body) => {
     if (clock >= at) list.push({ id: today + ':' + id, title, body })
   }
-  for (const r of s.routines)
-    if (r.days.includes(now.getDay()) && !r.done.includes(today)) add(r.id, r.time, '오늘의 루틴', r.title)
   for (const e of s.events)
     if (e.date === today && !e.done)
       add(e.id, e.time || '09:00', e.time ? '일정이 시작돼요' : '오늘 할 일', e.title)
-  for (const j of s.jobs) {
+  for (const j of s.settings.daru ? [] : s.jobs) {
     if (!j.deadline || j.archived || !['관심 기업', '서류 작성'].includes(j.stage) || j.status === '마감')
       continue
     const days = (Date.parse(j.deadline) - Date.parse(today)) / 86400000
