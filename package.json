@@ -1,7 +1,7 @@
 {
   "name": "moa-career",
   "productName": "Moa",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "내 Mac에서 관리하는 지원 기록과 면접 연습",
   "author": "Moa",
@@ -10,7 +10,7 @@
     "dev": "vite build && electron .",
     "build": "tsc --noEmit && vite build",
     "test": "node --test tests/*.test.cjs",
-    "package": "npm run build && electron-builder --mac dir --arm64 --publish never && bash scripts/sign.sh",
+    "package": "npm run build && node scripts/stage-mcp.cjs && electron-builder --mac dir --arm64 --publish never && bash scripts/sign.sh",
     "smoke": "electron . --smoke",
     "test:ui": "npm run build && node scripts/check-ui.cjs"
   },
@@ -40,8 +40,11 @@
     ],
     "extraResources": [
       {
-        "from": "electron/mcp.cjs",
-        "to": "mcp.cjs"
+        "from": ".build/mcp",
+        "to": ".",
+        "filter": [
+          "*.cjs"
+        ]
       }
     ],
     "mac": {

@@ -1,3 +1,8 @@
+import { isCommitted } from './workflow'
+import Select from './Select'
+import { DateField, TimeField } from './DateTimeField'
+import { temporalError } from './TemporalPicker'
+import { confirmDialog } from './Dialogs'
 import { Mark } from './Company'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -90,7 +95,11 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
     setDate(ymd(at(Math.min(selected.getDate(), at(0, month + delta + 1).getDate()), month + delta)))
   const deadlines = jobs.filter(
     (j) =>
-      !!j.deadline && !j.archived && j.status !== '마감' && ['관심 기업', '서류 작성'].includes(j.stage),
+      !!j.deadline &&
+      !j.archived &&
+      j.status !== '마감' &&
+      ['서류 작성', '작성 중'].includes(j.stage) &&
+      isCommitted(j),
   )
   const monthCount = deadlines.filter((j) => j.deadline.startsWith(date.slice(0, 7))).length
   const dailyEvents = events.filter((e) => e.date === date).sort(byTime)
@@ -127,7 +136,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
     try {
       let response: DaruResponse = await window.moa.daru(action, { event: item })
       if (!response.saved && action === 'save') {
-        if (!window.confirm(response.message)) {
+        if (!(await confirmDialog(response.message, { title: '다루에 일정 저장', confirmLabel: '저장' }))) {
           toast('다루에는 보내지 않고 모아에 저장했어요.')
           return
         }
@@ -145,6 +154,11 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
   }
   const saveEvent = (sync = false) => {
     if (!event || busy) return
+    const timeError = temporalError('time', event.time)
+    if (timeError) {
+      toast(timeError)
+      return
+    }
     if (!event.title.trim() || !validDate(event.date)) {
       toast('일정 이름과 날짜를 확인해 주세요.')
       return
@@ -173,14 +187,15 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
     persist(next)
     if (item.daruId && !item.dirty) void send(next, 'complete')
   }
-  const remove = () => {
+  const remove = async () => {
     if (
       event &&
-      window.confirm(
+      (await confirmDialog(
         event.daruId
           ? '모아에서만 삭제할까요? 다루에 저장된 원본은 유지돼요.'
           : '모아에서 일정을 삭제할까요?',
-      )
+        { title: '일정 삭제', confirmLabel: '삭제', danger: true },
+      ))
     ) {
       patch({ events: events.filter((e) => e.id !== event.id) })
       close()
@@ -384,8 +399,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
                 <div className="form-grid">
                   <label className="field">
                     날짜
-                    <input
-                      type="date"
+                    <DateField
                       required
                       value={event.date}
                       onChange={(e) => setEvent({ ...event, date: e.target.value })}
@@ -393,8 +407,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
                   </label>
                   <label className="field">
                     시간 (선택)
-                    <input
-                      type="time"
+                    <TimeField
                       value={event.time}
                       onChange={(e) => setEvent({ ...event, time: e.target.value })}
                     />
@@ -402,7 +415,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
                 </div>
                 <label className="field">
                   연결할 공고
-                  <select
+                  <Select
                     value={event.jobId || ''}
                     onChange={(e) => setEvent({ ...event, jobId: e.target.value || undefined })}
                   >
@@ -414,7 +427,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
                           {j.company} / {j.role}
                         </option>
                       ))}
-                  </select>
+                  </Select>
                 </label>
                 <p className="muted">
                   {event.daruId

@@ -1,12 +1,10 @@
 import type { Job } from './types'
 
-export const workflowGroups = ['관심 공고', '작성 중', '제출·전형', '결과 기록'] as const
+export const workflowGroups = ['작성 중', '제출·전형', '결과 기록'] as const
 export type WorkflowGroup = (typeof workflowGroups)[number]
 export type WorkflowTab = WorkflowGroup | '전체' | '보관함'
 
 const groups: Record<string, WorkflowGroup> = {
-  '관심 기업': '관심 공고',
-  '관심 공고': '관심 공고',
   '서류 작성': '작성 중',
   '작성 중': '작성 중',
   '지원 완료': '제출·전형',
@@ -22,7 +20,7 @@ const groups: Record<string, WorkflowGroup> = {
   포기: '결과 기록',
 }
 export function workflowGroup(stage: string): WorkflowGroup | undefined {
-  return groups[stage]
+  return Object.hasOwn(groups, stage) ? groups[stage] : undefined
 }
 export function groupFilter(value?: string): WorkflowTab {
   return value === '보관함'
@@ -40,10 +38,12 @@ export function resultLabel(j: Pick<Job, 'stage' | 'resultStage'>) {
 export function stageLabel(stage: string) {
   return (
     (
-      { '관심 기업': '관심 공고', '서류 작성': '작성 중', '지원 완료': '서류 제출' } as Record<
-        string,
-        string
-      >
+      {
+        '관심 기업': '검토 전',
+        '관심 공고': '검토 전',
+        '서류 작성': '작성 중',
+        '지원 완료': '서류 제출',
+      } as Record<string, string>
     )[stage] || stage
   )
 }
@@ -82,4 +82,23 @@ export function changeWorkflow(job: Job, next: Snapshot, now: string, initial = 
   if (!initial && (!history[0] || !equivalent(history[0], job)))
     history.unshift({ ...snapshot(job), at: now, beforeChange: true })
   return { ...job, ...value, history: [{ ...snapshot(value), at: now }, ...history] }
+}
+
+export type Decision = 'pending' | 'accepted' | 'rejected'
+export { decisionOf, isCommitted, reviewCandidates } from '../electron/decisions.cjs'
+
+// Apply only fields this editor actually changed. A new MCP decision may arrive while the editor is open.
+export function mergeJobEdit(base: Job, draft: Job, latest: Job): Job {
+  if (base === latest) return draft
+  const updates = Object.entries(draft).filter(([key, value]) => {
+    const field = key as keyof Job
+    if (JSON.stringify(base[field]) === JSON.stringify(value)) return false
+    if (
+      JSON.stringify(latest[field]) !== JSON.stringify(base[field]) &&
+      JSON.stringify(latest[field]) !== JSON.stringify(value)
+    )
+      throw Error('같은 항목이 다른 창에서 바뀌었어요. 변경 내용을 살펴본 후 다시 저장해 주세요.')
+    return true
+  })
+  return { ...latest, ...Object.fromEntries(updates) }
 }

@@ -1,0 +1,287 @@
+button.moa-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  border: 1px solid var(--control-line, var(--line));
+  border-radius: 8px;
+  background: var(--input, var(--card));
+  color: var(--ink);
+  padding: 8px 11px;
+  text-align: left;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+button.moa-select > span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.moa-select > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 0.12s ease;
+}
+button.moa-select[aria-expanded='true'] {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+button.moa-select[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+button.moa-select:not(:disabled):hover {
+  border-color: var(--muted);
+}
+button.moa-select[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+button.moa-select:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.moa-select-popup {
+  position: fixed;
+  z-index: 1100;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid var(--control-line, var(--line));
+  border-radius: 9px;
+  padding: 4px;
+  background: var(--layer, var(--card));
+  color: var(--ink);
+  box-shadow: 0 9px 30px #0003;
+  user-select: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  -webkit-app-region: no-drag;
+}
+.moa-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  font-family: inherit;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.moa-select-option > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.moa-select-option svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.moa-select-option[data-active='true'] {
+  background: var(--soft, var(--hover));
+  color: var(--ink);
+}
+.moa-select-option[aria-selected='true'] {
+  font-weight: 650;
+}
+.moa-select-option[aria-disabled='true'] {
+  color: var(--muted);
+  opacity: 0.58;
+  cursor: default;
+}
+.moa-select-group + .moa-select-group {
+  border-top: 1px solid var(--line);
+  padding-top: 3px;
+  margin-top: 3px;
+}
+.moa-select-group-title,
+.moa-select-empty {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 6px 9px;
+}
+.moa-dialog-backdrop.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--dim, #080a0b88);
+  backdrop-filter: blur(3px);
+  -webkit-app-region: no-drag;
+}
+body.browser-open .moa-dialog-backdrop {
+  padding-right: calc(var(--browser-width, 0px) + 16px);
+}
+.moa-dialog {
+  width: min(430px, 100%);
+  min-width: 0;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--control-line, var(--line));
+  border-radius: 14px;
+  box-shadow: 0 16px 52px #0003;
+  padding: 22px 24px;
+  color: var(--ink);
+}
+.moa-dialog h2 {
+  margin: 0 0 9px;
+  font-size: 18px;
+  line-height: 1.45;
+}
+.moa-dialog p {
+  margin: 0;
+  color: var(--body, var(--ink));
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.moa-dialog-input {
+  display: grid;
+  gap: 6px;
+  margin-top: 15px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.moa-dialog-input input {
+  width: 100%;
+  min-width: 0;
+}
+.moa-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+.moa-dialog-actions .btn {
+  min-width: 66px;
+}
+@media (prefers-reduced-motion: reduce) {
+  button.moa-select > svg {
+    transition: none;
+  }
+}
+.moa-temporal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.moa-temporal-control {
+  display: flex;
+  position: relative;
+  min-width: 0;
+}
+.moa-temporal-control input {
+  width: 100%;
+  min-width: 0;
+  padding-right: 42px;
+}
+.moa-temporal-control button {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 30px;
+  width: 33px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0 4px 4px 0;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.moa-temporal-control button:not(:disabled):hover,
+.moa-calendar button:not(:disabled):hover {
+  background: var(--soft);
+  color: var(--accent);
+}
+.moa-temporal-error {
+  font-size: 12px;
+  color: var(--danger);
+}
+.moa-calendar {
+  margin-top: 12px;
+}
+.moa-calendar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.moa-calendar button {
+  color: var(--ink);
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 6px;
+}
+.moa-calendar-head button {
+  width: 34px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+.moa-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+.moa-calendar-days small {
+  text-align: center;
+  color: var(--muted);
+  padding: 6px 2px;
+}
+.moa-calendar-days button {
+  height: 34px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.moa-calendar-days button[aria-current='date'] {
+  border-color: var(--accent);
+}
+.moa-calendar-days button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--soft);
+  font-weight: 700;
+}
+.moa-calendar button:disabled {
+  opacity: 0.35;
+}
+.moa-calendar-today {
+  padding: 6px 8px;
+  margin-top: 8px;
+}
+.moa-clock {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.moa-clock > span {
+  padding-bottom: 9px;
+}
+.moa-clock label {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+body:has(> .moa-dialog-backdrop) > .moa-select-popup {
+  z-index: 1450;
+}

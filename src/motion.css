@@ -1,0 +1,108 @@
+:root {
+  --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --motion-fast: 120ms;
+  --motion-enter: 180ms;
+}
+/* Feedback starts on pointer down; no timed delay is added to an action. */
+button,
+.moa-select {
+  transition:
+    background-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease,
+    opacity var(--motion-fast) ease,
+    transform var(--motion-fast) var(--ease-out);
+}
+:is(.btn, .icon-btn, .nav-item, .moa-select, .home-job, .home-small-row, .jrow):active:not(:disabled) {
+  transform: translateY(1px);
+}
+button:disabled {
+  cursor: default;
+}
+.content {
+  animation: moa-content-in var(--motion-enter) var(--ease-out);
+}
+.overlay {
+  animation: moa-fade-in var(--motion-fast) ease;
+}
+.modal,
+.moa-dialog {
+  animation: moa-panel-in var(--motion-enter) var(--ease-out);
+}
+.moa-select-popup {
+  transform-origin: top;
+  animation: moa-menu-in var(--motion-fast) var(--ease-out);
+}
+.toast {
+  animation: moa-panel-in var(--motion-enter) var(--ease-out);
+}
+
+@keyframes moa-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes moa-content-in {
+  from {
+    opacity: 0.55;
+    translate: 0 4px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes moa-panel-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes moa-menu-in {
+  from {
+    opacity: 0;
+    translate: 0 -3px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes moa-side-in {
+  from {
+    opacity: 0.5;
+    translate: 8px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+.save-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}

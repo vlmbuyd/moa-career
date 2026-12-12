@@ -7,12 +7,14 @@ const { initial, day, library, reminders } = require('../electron/library.cjs')
 test('마감 시각이 없으면 시각을 만들지 않고 D-3, D-1, 당일에만 알린다', () => {
   const s = initial()
   s.routines = []
-  s.jobs = [{ id: 'abc', company: '테스트', role: 'FE', stage: '관심 기업', deadline: '2026-12-24' }]
+  s.jobs = [{ id: 'abc', company: '테스트', role: 'FE', stage: '서류 작성', deadline: '2026-12-24' }]
   const count = (d, h) => reminders(s, new Date(2026, 11, d, h)).length
   assert.deepEqual(
     [count(21, 8), count(21, 9), count(22, 12), count(23, 10), count(24, 9), count(25, 11)],
     [0, 1, 0, 1, 1, 0],
   )
+  s.jobs[0].stage = '작성 중'
+  assert.equal(count(24, 9), 1)
   s.jobs[0].time = '13:00'
   assert.equal(count(24, 12), 2)
   assert.equal(count(24, 13), 0)
@@ -60,4 +62,38 @@ test('periodic polling catches startup and wake-up without retry storms', () => 
   assert.equal(scanDue(s, now, now - 60000), false)
   s.settings.auto = false
   assert.equal(scanDue(s, now), false)
+})
+
+test('unreviewed and declined jobs never send a deadline notification', () => {
+  const s = initial()
+  for (const stage of ['관심 기업', '관심 공고', '검토 전'])
+    for (const decision of [undefined, 'pending', 'rejected']) {
+      s.jobs = [
+        { id: 'pending', company: '추천 회사', role: 'FE', stage, decision, deadline: '2026-12-24' },
+      ]
+      assert.deepEqual(reminders(s, new Date(2026, 11, 24, 10)), [])
+    }
+})
+test('legacy recommendation migration backs up records and preserves submitted documents/results', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'moa-decisions-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const s = initial()
+  s.jobs = [
+    { id: 'p', stage: '관심 기업', notes: '원문', url: 'https://example.com' },
+    { id: 'r', stage: '불합격', resultStage: '면접', closedAt: '2026-12-01' },
+  ]
+  s.docs = [
+    { id: 'doc', jobId: 'r', locked: true, versions: [{ id: 'v1', file: 'Submissions/original.pdf' }] },
+  ]
+  fs.writeFileSync(path.join(root, 'state.json'), JSON.stringify(s))
+  const db = library(root)
+  assert.equal(db.get().jobs[0].stage, '검토 전')
+  assert.equal(db.get().jobs[0].decision, 'pending')
+  assert.deepEqual(db.get().jobs[1], s.jobs[1])
+  assert.deepEqual(db.get().docs, s.docs)
+  const backup = path.join(root, 'Backups', 'before-recommendation-review.json')
+  assert.deepEqual(JSON.parse(fs.readFileSync(backup)), s)
+  const saved = fs.readFileSync(backup, 'utf8')
+  assert.deepEqual(library(root).get(), db.get())
+  assert.equal(fs.readFileSync(backup, 'utf8'), saved)
 })

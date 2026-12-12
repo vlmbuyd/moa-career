@@ -93,7 +93,8 @@ test('apply a queue without writing the library or acknowledging anything before
   assert.equal(read.state.settings, s.settings)
   const [fresh, filled, progress, enriched] = read.state.jobs
   assert.equal(fresh.id, 'new')
-  assert.equal(fresh.stage, '관심 기업')
+  assert.equal(fresh.stage, '검토 전')
+  assert.equal(fresh.decision, 'pending')
   assert.equal(fresh.history, undefined)
   assert.equal(fresh.archived, undefined)
   assert.equal(fresh.notes, incoming.notes)

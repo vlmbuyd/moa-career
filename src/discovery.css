@@ -252,3 +252,19 @@
   overflow: auto;
   margin-top: 9px;
 }
+.tabs.collect-tabs {
+  flex-wrap: wrap;
+}
+.candidate-actions .btn {
+  white-space: nowrap;
+}
+@container workspace (max-width:880px) {
+  .found.candidate .candidate-actions {
+    grid-column: 2 / -1;
+  }
+}
+@container workspace (max-width:510px) {
+  .found.candidate .candidate-actions {
+    grid-column: 1 / -1;
+  }
+}

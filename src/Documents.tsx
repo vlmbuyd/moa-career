@@ -1,8 +1,11 @@
+import Select from './Select'
+import { confirmDialog } from './Dialogs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArchiveRestore,
   Bold,
   ChevronLeft,
+  ChevronDown,
   Code2,
   Columns2,
   Eye,
@@ -11,7 +14,6 @@ import {
   Image as ImageIcon,
   Link2,
   List,
-  Paperclip,
   Pencil,
   ZoomIn,
   ZoomOut,
@@ -19,7 +21,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
-  BriefcaseBusiness,
   Check,
   ChevronRight,
   Clock3,
@@ -265,7 +266,7 @@ function FolderPicker({
 }) {
   const key = folderKey(name)
   return (
-    <select
+    <Select
       aria-label={label}
       value={key}
       disabled={disabled}
@@ -282,7 +283,7 @@ function FolderPicker({
             {f.name}
           </option>
         ))}
-    </select>
+    </Select>
   )
 }
 
@@ -295,6 +296,7 @@ export default function Documents(props: Props) {
   )
   const folderList = useMemo(() => [...library.values()].sort((a, b) => byName(a.name, b.name)), [library])
   const [active, setActive] = useState<string | null>(focusId || null)
+  const [openVersion, setOpenVersion] = useState<string>()
   const [where, setWhere] = useState<string | null>(null)
   const [role, setRole] = useState(jobId || '')
   const [filter, setFilter] = useState(kind || '')
@@ -314,6 +316,7 @@ export default function Documents(props: Props) {
   useEffect(() => {
     const linked = docs.find((d) => d.id === focusId)
     setActive(focusId || null)
+    setOpenVersion(undefined)
     setWhere(
       jobId ? folderKey(byJob.get(jobId)?.company) : linked ? folderKey(ownCompany(linked, byJob)) : null,
     )
@@ -501,6 +504,7 @@ export default function Documents(props: Props) {
         doc={doc}
         start={start}
         folderList={folderList}
+        initialVersionId={openVersion}
         backLabel={
           trash
             ? '휴지통'
@@ -513,12 +517,14 @@ export default function Documents(props: Props) {
         back={() => {
           if (doc && !trash && !query) setWhere(folderKey(ownCompany(doc, byJob)))
           setActive(null)
+          setOpenVersion(undefined)
           setStart(undefined)
         }}
-        select={(id) => {
+        select={(id, versionId) => {
+          setOpenVersion(versionId)
           setStart(undefined)
           setActive(id)
-          setTrash(false)
+          setTrash(!!docs.find((d) => d.id === id)?.trashedAt)
           setFilter('')
           setRole('')
           setSearch('')
@@ -634,33 +640,33 @@ export default function Documents(props: Props) {
         <div className="mdoc-filters">
           <label>
             문서 종류
-            <select aria-label="문서 종류" value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <Select aria-label="문서 종류" value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="">모든 종류</option>
               {templates.map((t) => (
                 <option key={t.kind}>{t.kind}</option>
               ))}
-            </select>
+            </Select>
           </label>
           {!trash && !query && !!currentFolder?.jobs.length && (
             <label>
               지원 직무
-              <select aria-label="지원 직무" value={role} onChange={(e) => setRole(e.target.value)}>
+              <Select aria-label="지원 직무" value={role} onChange={(e) => setRole(e.target.value)}>
                 <option value="">모든 직무</option>
                 {currentFolder.jobs.map((j) => (
                   <option key={j.id} value={j.id}>
                     {j.role || '직무 미정'} · {j.stage}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
           <label>
             정렬
-            <select aria-label="정렬" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <Select aria-label="정렬" value={sort} onChange={(e) => setSort(e.target.value)}>
               {['최근순', '오래된순', '이름순'].map((v) => (
                 <option key={v}>{v}</option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
       )}
@@ -1041,7 +1047,8 @@ type EditorProps = Props & {
   folderList: FolderEntry[]
   backLabel: string
   back: () => void
-  select: (id: string) => void
+  initialVersionId?: string
+  select: (id: string, versionId?: string) => void
 }
 function Editor({
   doc,
@@ -1054,6 +1061,7 @@ function Editor({
   select,
   folderList,
   backLabel,
+  initialVersionId,
 }: EditorProps) {
   const current = doc?.versions.at(-1)
   const deleted = Boolean(doc?.trashedAt)
@@ -1063,17 +1071,17 @@ function Editor({
   )
   const frozen = !!doc && (locked || deleted)
   const draft = frozen ? draftOf(doc) : editableDraft
-  const [display, setDisplay] = useState<Display>(() =>
-    frozen
-      ? preferred(current?.file, current?.text)
-      : draft.file
-        ? preferred(draft.file, draft.text)
-        : !doc || readDraft(doc.id)
-          ? 'edit'
-          : preferred(current?.file, current?.text),
-  )
+  const requestedVersion = initialVersionId
+    ? doc?.versions.find((v) => v.id === initialVersionId)
+    : undefined
+  const [display, setDisplay] = useState<Display>(() => {
+    if (requestedVersion) return preferred(requestedVersion.file, requestedVersion.text)
+    if (frozen) return preferred(current?.file, current?.text)
+    if (draft.file) return preferred(draft.file, draft.text)
+    return !doc || readDraft(doc.id) ? 'edit' : preferred(current?.file, current?.text)
+  })
   const editor = useRef<HTMLTextAreaElement>(null)
-  const [picked, setPicked] = useState('')
+  const [picked, setPicked] = useState(requestedVersion?.id || '')
   const [compare, setCompare] = useState(false)
   const [action, setAction] = useState<'copy' | 'lock' | 'trash' | 'discard' | ''>('')
   const [copyFor, setCopyFor] = useState('')
@@ -1102,7 +1110,7 @@ function Editor({
     // Incoming MCP revisions can refresh a clean editor, but must never replace a local draft.
     if (doc && conflict && !readDraft(doc.id) && !draftFailed) {
       setDraft(draftOf(doc))
-      setPicked('')
+      setPicked((id) => (doc.versions.some((v) => v.id === id) ? id : ''))
       setCompare(false)
     }
   }, [current?.id, doc?.id])
@@ -1132,6 +1140,34 @@ function Editor({
   }
   const job = jobs.find((j) => j.id === draft.jobId)
   const source = docs.find((d) => d.id === doc?.sourceId)
+  const sourceVersion = useMemo(() => {
+    if (!doc || !source) return undefined
+    if (doc.sourceVersionId) return source.versions.find((v) => v.id === doc.sourceVersionId)
+    const first = doc.versions[0]
+    const old = /^원본 v(\d+)에서 복사$/.exec(first?.label || '')
+    const version = old ? source.versions[Number(old[1]) - 1] : undefined
+    return version && version.text === first.text && version.file === first.file ? version : undefined
+  }, [doc, source])
+  const sourceNumber = source && sourceVersion ? source.versions.indexOf(sourceVersion) + 1 : 0
+  const currentGroup = folderKey(job?.company || draft.company)
+  const [browseGroup, setBrowseGroup] = useState(currentGroup)
+  const browsing = folderList.find((f) => f.key === browseGroup)
+  const [navigationOpen, setNavigationOpen] = useState(false)
+  const navigate = async (action: () => void) => {
+    if (
+      dirty &&
+      draftFailed &&
+      !(await confirmDialog('작성 중인 내용의 임시 저장에 실패했어요. 편집을 끝내고 이동할까요?', {
+        title: '저장하지 않은 문서',
+        confirmLabel: '이동',
+        danger: true,
+      }))
+    )
+      return
+    action()
+  }
+  const children = docs.filter((d) => d.sourceId === doc?.id && !!doc && !d.trashedAt)
+
   const willLock = isLocked(
     { id: '', title: '', kind: draft.kind, jobId: draft.jobId, versions: [], updatedAt: '' },
     jobs,
@@ -1263,7 +1299,10 @@ function Editor({
       }
       if (
         (draft.file || (draft.text.trim() && draft.text !== current?.text)) &&
-        !window.confirm('작성 중인 본문을 선택한 파일의 내용으로 교체할까요? 저장한 이전 버전은 유지돼요.')
+        !(await confirmDialog('아직 저장하지 않은 본문에 새 파일의 내용을 넣을까요?', {
+          title: '파일 버전 추가',
+          confirmLabel: '파일 선택',
+        }))
       )
         return
       let file: Incoming | null = null
@@ -1296,7 +1335,7 @@ function Editor({
     setDisplay(!id && dirty ? 'edit' : preferred(version?.file, version?.text))
   }
   const restore = () => {
-    if (!doc || !past || locked || deleted || conflict || dirty) return
+    if (!doc || !past || past.id === current?.id || locked || deleted || conflict || dirty) return
     const at = new Date().toISOString()
     const updated = {
       ...doc,
@@ -1346,6 +1385,7 @@ function Editor({
         kind: doc.kind,
         updatedAt: now,
         sourceId: doc.id,
+        sourceVersionId: chosen.id,
         jobId: copyFor || undefined,
         versions: [
           {
@@ -1376,7 +1416,7 @@ function Editor({
   return (
     <div className="mdoc">
       <div className="mdoc-heading">
-        <button className="mdoc-back" onClick={back} disabled={busy}>
+        <button className="mdoc-back" onClick={() => void navigate(back)} disabled={busy}>
           <ArrowLeft size={16} />
           {backLabel}
         </button>
@@ -1424,7 +1464,7 @@ function Editor({
                   사본 만들기
                 </button>
               )}
-              {past && !locked && (
+              {past && past.id !== current?.id && !locked && (
                 <button className="btn primary" onClick={restore} disabled={busy || dirty || conflict}>
                   <RotateCcw size={14} />이 버전 복원
                 </button>
@@ -1459,7 +1499,7 @@ function Editor({
                 </label>
                 <label>
                   지원 직무
-                  <select
+                  <Select
                     aria-label="사본을 연결할 공고"
                     value={copyFor}
                     onChange={(e) => {
@@ -1481,7 +1521,7 @@ function Editor({
                           {jobName(j)}
                         </option>
                       ))}
-                  </select>
+                  </Select>
                 </label>
               </div>
             )}
@@ -1503,7 +1543,141 @@ function Editor({
       {willLock && !locked && (
         <p className="mdoc-warning">이미 지원한 공고예요. 저장하면 제출본으로 잠겨요.</p>
       )}
-      <div className="mdoc-layout">
+      <button
+        className="btn mdoc-nav-toggle"
+        aria-expanded={navigationOpen}
+        onClick={() => setNavigationOpen(!navigationOpen)}
+      >
+        <Folders size={16} />
+        {navigationOpen ? '문서 탐색 닫기' : '폴더와 버전 보기'}
+        <ChevronDown size={14} />
+      </button>
+      <div className={'mdoc-layout mdoc-reader-layout' + (navigationOpen ? ' nav-open' : '')}>
+        <nav className="mdoc-reader-nav" aria-label="문서 탐색">
+          <section className="mdoc-nav-section">
+            <h3>
+              <Folders size={16} />
+              폴더와 문서
+            </h3>
+            <FolderPicker
+              label="탐색할 폴더"
+              name={browsing?.key === common ? '' : browsing?.name || ''}
+              folders={folderList}
+              change={(name) => setBrowseGroup(folderKey(name))}
+            />
+            <div className="mdoc-siblings">
+              {browsing?.docs.length ? (
+                [...browsing.docs]
+                  .sort((a, b) => byName(a.title, b.title))
+                  .map((sibling) => (
+                    <button
+                      type="button"
+                      key={sibling.id}
+                      aria-current={sibling.id === doc?.id ? 'page' : undefined}
+                      disabled={busy}
+                      onClick={() => {
+                        if (sibling.id !== doc?.id) void navigate(() => select(sibling.id))
+                      }}
+                    >
+                      <FileText size={14} />
+                      <span>{sibling.title}</span>
+                      {isLocked(sibling, jobs) && <LockKeyhole size={12} aria-label="제출본" />}
+                    </button>
+                  ))
+              ) : (
+                <small>보관한 문서가 없어요.</small>
+              )}
+            </div>
+          </section>
+          {doc && (
+            <section className="mdoc-nav-section">
+              <h3>
+                <History size={16} />
+                버전 기록 <small>{doc.versions.length}</small>
+              </h3>
+              {!locked && !deleted && (
+                <button
+                  type="button"
+                  className="mdoc-version-add"
+                  disabled={readonly}
+                  onClick={() => void importVersion()}
+                >
+                  <Plus size={14} />
+                  파일 버전 추가
+                </button>
+              )}
+              <div className="mdoc-timeline">
+                {[...doc.versions].reverse().map((v, i) => (
+                  <button
+                    key={v.id}
+                    className={chosen?.id === v.id ? 'active' : ''}
+                    aria-current={chosen?.id === v.id ? 'true' : undefined}
+                    onClick={() => choose(i === 0 ? '' : v.id)}
+                  >
+                    <span className="mdoc-timeline-dot" aria-hidden />
+                    <span>
+                      <b>v{doc.versions.length - i}</b>
+                      {!i && <em>최신</em>}
+                      <small>{v.label || '수정본'}</small>
+                      <time dateTime={v.createdAt}>{dateOf(v.createdAt, true)}</time>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {doc.versions.length > 1 && (
+                <button
+                  className="mdoc-nav-link"
+                  onClick={() => {
+                    if (!past || past.id === current?.id) choose(doc.versions.at(-2)!.id)
+                    setCompare(true)
+                    setNavigationOpen(false)
+                  }}
+                >
+                  <Columns2 size={14} />
+                  버전 비교
+                </button>
+              )}
+            </section>
+          )}
+          {doc && (source || children.length > 0) && (
+            <section className="mdoc-nav-section">
+              <h3>
+                <Copy size={15} />
+                원본과 사본
+              </h3>
+              {source && (
+                <button
+                  className="mdoc-nav-link"
+                  disabled={busy}
+                  onClick={() => void navigate(() => select(source.id, sourceVersion?.id))}
+                >
+                  <ArrowUpRight size={14} />
+                  <span>
+                    <small>이 사본의 원본{sourceNumber ? ' · v' + sourceNumber : ''}</small>
+                    {source.title}
+                  </span>
+                </button>
+              )}
+              {children.map((child) => (
+                <button
+                  key={child.id}
+                  className="mdoc-nav-link"
+                  disabled={busy}
+                  onClick={() => void navigate(() => select(child.id))}
+                >
+                  <Copy size={13} />
+                  <span>
+                    <small>
+                      {jobs.find((j) => j.id === child.jobId)?.company || child.company || commonName} ·
+                      사본
+                    </small>
+                    {child.title}
+                  </span>
+                </button>
+              ))}
+            </section>
+          )}
+        </nav>
         <section
           className="panel mdoc-paper"
           onDragOver={(e) => {
@@ -1522,7 +1696,7 @@ function Editor({
           <div className="mdoc-meta">
             <label>
               종류
-              <select
+              <Select
                 aria-label="문서 종류"
                 disabled={readonly}
                 value={draft.kind}
@@ -1531,7 +1705,7 @@ function Editor({
                 {templates.map((t) => (
                   <option key={t.kind}>{t.kind}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label>
               보관 폴더
@@ -1545,7 +1719,7 @@ function Editor({
             </label>
             <label>
               지원 직무
-              <select
+              <Select
                 aria-label="연결할 공고"
                 disabled={readonly}
                 value={draft.jobId}
@@ -1570,7 +1744,7 @@ function Editor({
                       {jobName(j)}
                     </option>
                   ))}
-              </select>
+              </Select>
             </label>
           </div>
           <input
@@ -1586,9 +1760,11 @@ function Editor({
           {past && (
             <div className="mdoc-old">
               <Clock3 size={14} /> v{index + 1} / {past.label}
-              <button onClick={() => setCompare(!compare)}>
-                {compare ? '본문 보기' : '최신 버전과 비교'}
-              </button>
+              {past.id !== current?.id && (
+                <button onClick={() => setCompare(!compare)}>
+                  {compare ? '본문 보기' : '최신 버전과 비교'}
+                </button>
+              )}
               <button aria-label="최신 버전으로 돌아가기" onClick={() => choose('')}>
                 <X size={14} />
               </button>
@@ -1702,7 +1878,7 @@ function Editor({
                 title="파일을 선택하거나 이 문서 위에 끌어 놓으세요."
               >
                 <Upload size={14} />
-                {doc ? '새 파일로 교체' : '파일에서 가져오기'}
+                {doc ? '파일로 버전 추가' : '파일에서 가져오기'}
               </button>
             )}
           </div>
@@ -1717,17 +1893,7 @@ function Editor({
             />
           )}
         </section>
-        <aside className="mdoc-side">
-          {job && (
-            <div className="panel">
-              <h3>
-                <BriefcaseBusiness size={15} />
-                {job.company}
-              </h3>
-              <p>{job.role}</p>
-              <small>{job.stage}</small>
-            </div>
-          )}
+        <aside className="mdoc-side mdoc-reader-tools" aria-label="문서 작업">
           <div className="panel">
             <h3>
               <Download size={15} />
@@ -1757,12 +1923,6 @@ function Editor({
                 <ArrowUpRight size={13} />
               </button>
             )}
-            {!readonly && (
-              <button onClick={() => void importVersion()}>
-                <Paperclip size={14} />
-                {doc ? '새 버전 가져오기' : '파일 첨부'}
-              </button>
-            )}
             <button onClick={() => download('pdf')} disabled={busy || !text.trim()}>
               <FileText size={14} />
               본문을 A4 PDF로 저장
@@ -1772,35 +1932,6 @@ function Editor({
               Markdown으로 저장
             </button>
           </div>
-          {doc && (
-            <div className="panel">
-              <h3>
-                <History size={15} />
-                버전 기록 <small>{doc.versions.length}</small>
-              </h3>
-              {source && (
-                <button onClick={() => select(source.id)} disabled={busy}>
-                  원본 보기
-                  <ArrowUpRight size={13} />
-                </button>
-              )}
-              <div className="mdoc-versions">
-                {[...doc.versions].reverse().map((v, i) => (
-                  <button
-                    key={v.id}
-                    className={chosen?.id === v.id ? 'active' : ''}
-                    onClick={() => choose(i === 0 ? '' : v.id)}
-                  >
-                    <b>v{doc.versions.length - i}</b>
-                    <span>
-                      {v.label || '수정본'}
-                      <small>{dateOf(v.createdAt, true)}</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           {!deleted && (
             <div className="mdoc-tools">
               {!past && (dirty || !doc) && (

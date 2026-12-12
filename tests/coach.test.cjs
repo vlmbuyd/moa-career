@@ -1,7 +1,7 @@
 'use strict'
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { argsFor, coachAction, modelError, redact } = require('../electron/coach.cjs')
+const { aiChoice, argsFor, coachAction, modelError, redact } = require('../electron/coach.cjs')
 
 test('coach rejects unknown providers and actions before launching a process', async () => {
   await assert.rejects(coachAction('ask', { provider: 'other', prompt: '테스트' }), /모델/)
@@ -52,4 +52,25 @@ test('public company research uses only web tools and keeps the normal chat offl
   assert.equal(claude[claude.indexOf('--tools') + 1], 'WebSearch,WebFetch')
   assert.equal(claude[claude.indexOf('--allowedTools') + 1], 'WebSearch,WebFetch')
   assert.ok(claude.includes('--strict-mcp-config') && claude.includes('--safe-mode'))
+})
+
+test('saved account default and request overrides select the matching CLI model without changing permissions', () => {
+  const settings = { aiProvider: 'claude', aiModels: { claude: 'sonnet', codex: 'test-codex' } }
+  assert.deepEqual(aiChoice(undefined, settings), { provider: 'claude', model: 'sonnet' })
+  assert.deepEqual(aiChoice('codex', settings), { provider: 'codex', model: 'test-codex' })
+  assert.deepEqual(aiChoice(), { provider: 'codex', model: '' })
+  for (const provider of ['codex', 'claude']) {
+    const { model } = aiChoice(provider, settings)
+    for (const web of [true, false]) {
+      const args = argsFor(provider, 'output', web, model)
+      assert.equal(args[args.indexOf('--model') + 1], model)
+      assert.deepEqual(
+        args.filter((v) => v !== '--model' && v !== model),
+        argsFor(provider, 'output', web),
+      )
+    }
+    assert.ok(!argsFor(provider, 'output', false, '').includes('--model'))
+  }
+  for (const model of ['--flag', 'a b', 'x'.repeat(129)])
+    assert.throws(() => aiChoice('codex', { aiModels: { codex: model } }), /모델/)
 })

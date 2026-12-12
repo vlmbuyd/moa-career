@@ -1,6 +1,7 @@
 const fs = require('node:fs'),
   path = require('node:path'),
   { randomUUID } = require('node:crypto')
+const { normalizeDecisions, isCommitted } = require('./decisions.cjs')
 const pad = (n) => String(n).padStart(2, '0')
 const day = (d = new Date()) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
 const time = (d) => pad(d.getHours()) + ':' + pad(d.getMinutes())
@@ -67,6 +68,13 @@ function library(root) {
       state.routines = []
       save(file, state)
     }
+    const decisions = normalizeDecisions(state)
+    if (decisions.changed) {
+      const saved = path.join(backup, 'before-recommendation-review.json')
+      if (!fs.existsSync(saved)) save(saved, state)
+      state = { ...state, jobs: decisions.jobs }
+      save(file, state)
+    }
     const copy = path.join(backup, day() + '.json')
     if (!fs.existsSync(copy)) save(copy, state)
     for (const name of fs
@@ -78,6 +86,7 @@ function library(root) {
   } else save(file, state)
   function patch(changes) {
     const next = { ...state, ...changes }
+    if (changes.jobs) next.jobs = normalizeDecisions(next).jobs
     save(file, next)
     state = next
     return state
@@ -99,7 +108,49 @@ function library(root) {
         fs.renameSync(f, f + '.invalid')
         continue
       }
-      if (item.type === 'interview') {
+      if (item.type === 'edit') {
+        const { makeEdit, editChanges, receiptFor } = require('./mcp.cjs')
+        let request
+        try {
+          request = makeEdit(item.action, item.args)
+          if (request.hash !== item.hash) throw Error('접수한 요청과 내용이 다릅니다.')
+          if (receiptFor(request, state)) {
+            fs.unlinkSync(f)
+            continue
+          }
+        } catch (error) {
+          if (error.code) throw error
+          fs.renameSync(f, f + '.invalid')
+          continue
+        }
+        const at = new Date().toISOString()
+        const receipt = {
+          requestId: request.args.requestId,
+          hash: request.hash,
+          action: request.action,
+          source: 'MCP' + (request.args.client ? ' · ' + request.args.client : ''),
+          at,
+        }
+        let changes = {}
+        try {
+          const result = editChanges(state, request, at)
+          if (result.file) {
+            const target = path.join(root, result.file.path)
+            fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 })
+            fs.writeFileSync(target, result.file.text, { mode: 0o600, flush: true })
+          }
+          changes = result.changes
+          receipt.status = 'applied'
+          receipt.entityId = result.entityId
+        } catch (error) {
+          if (error.code) throw error
+          receipt.status = 'blocked'
+          receipt.message = error.message
+        }
+        changes.mcpChanges = [receipt, ...(state.mcpChanges || [])]
+        patch(changes)
+        for (const key of Object.keys(changes)) changed.add(key)
+      } else if (item.type === 'interview') {
         const { recordInterview } = require('./interviews.cjs')
         try {
           const result = recordInterview(root, state, item.data)
@@ -128,8 +179,9 @@ function library(root) {
         if (
           !job ||
           job.archived ||
-          !['관심 기업', '서류 작성'].includes(job.stage) ||
+          !['관심 기업', '관심 공고', '검토 전', '서류 작성', '작성 중'].includes(job.stage) ||
           doc.locked ||
+          doc.submittedAt ||
           doc.trashedAt
         ) {
           fs.renameSync(f, f + '.blocked')
@@ -178,7 +230,13 @@ function reminders(s, now = new Date()) {
     if (e.date === today && !e.done)
       add(e.id, e.time || '09:00', e.time ? '일정이 시작돼요' : '오늘 할 일', e.title)
   for (const j of s.settings.daru ? [] : s.jobs) {
-    if (!j.deadline || j.archived || !['관심 기업', '서류 작성'].includes(j.stage) || j.status === '마감')
+    if (
+      !j.deadline ||
+      j.archived ||
+      !isCommitted(j) ||
+      !['서류 작성', '작성 중'].includes(j.stage) ||
+      j.status === '마감'
+    )
       continue
     const days = (Date.parse(j.deadline) - Date.parse(today)) / 86400000
     const when = j.deadline.replaceAll('-', '.') + (j.time ? ' ' + j.time : '')

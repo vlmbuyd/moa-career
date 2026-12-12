@@ -1,9 +1,9 @@
-import { ArrowRight, CalendarDays, ChevronRight, FileText, Plus, Search, Clock3 } from 'lucide-react'
+import { ArrowRight, CalendarDays, ChevronRight, Plus, Search, Clock3 } from 'lucide-react'
 import { Mark } from './Company'
 import { active, iso, nice, dday, gap, type Tools } from './shared'
-import { workflowGroup, workflowGroups, stageLabel } from './workflow'
+import { workflowGroup, workflowGroups, stageLabel, isCommitted, reviewCandidates } from './workflow'
 export default function Today({ state: s, go, openJob }: Tools) {
-  const jobs = s.jobs.filter((j) => !j.archived),
+  const jobs = s.jobs.filter((j) => !j.archived && isCommitted(j)),
     writing = jobs.filter((j) => workflowGroup(j.stage) === '작성 중'),
     ongoing = jobs.filter((j) => workflowGroup(j.stage) === '제출·전형')
   const due = jobs
@@ -14,10 +14,7 @@ export default function Today({ state: s, go, openJob }: Tools) {
     .filter((e) => !e.done && e.date >= iso())
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
     .slice(0, 4)
-  const docs = s.docs
-    .filter((d) => !d.trashedAt)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, 4)
+  const pendingCount = reviewCandidates(s).pending.length
   return (
     <div className="home-page">
       <header className="page-head">
@@ -83,9 +80,9 @@ export default function Today({ state: s, go, openJob }: Tools) {
             ) : (
               <div className="home-empty">
                 <p>아직 작성 중인 지원서가 없어요.</p>
-                <p>관심 공고에서 ‘지원 준비 시작’을 누르면 여기에 모입니다.</p>
-                <button className="btn" onClick={() => go('jobs', { filter: '관심 공고' })}>
-                  관심 공고에서 선택하기 <ArrowRight size={14} />
+                <p>맞춤 공고에서 ‘지원할게요’를 누르면 작성을 시작할 수 있어요.</p>
+                <button className="btn" onClick={() => go('discover')}>
+                  지원할 공고 선택하기 <ArrowRight size={14} />
                 </button>
               </div>
             )}
@@ -111,31 +108,6 @@ export default function Today({ state: s, go, openJob }: Tools) {
               ))}
             </section>
           )}
-          <section className="panel home-section">
-            <header>
-              <h2>최근 자료</h2>
-              <button className="text-link" onClick={() => go('docs')}>
-                자료함 <ChevronRight size={14} />
-              </button>
-            </header>
-            {docs.length ? (
-              docs.map((d) => (
-                <button className="home-doc" key={d.id} onClick={() => go('docs', { focusId: d.id })}>
-                  <FileText size={18} />
-                  <span>
-                    <b>{d.title}</b>
-                    <small>
-                      {d.company || jobs.find((j) => j.id === d.jobId)?.company || '공통 자료'} · {d.kind}
-                      {d.locked ? ' · 제출본' : ''}
-                    </small>
-                  </span>
-                  <ChevronRight size={14} />
-                </button>
-              ))
-            ) : (
-              <p className="home-empty">자료함에 이력서나 이전 자기소개서를 추가해 주세요.</p>
-            )}
-          </section>
         </div>
         <aside className="stack home-aside">
           {focus && (
@@ -210,10 +182,10 @@ export default function Today({ state: s, go, openJob }: Tools) {
             </section>
           )}
           <section className="panel home-section home-scan">
-            <h2>새 공고 확인</h2>
+            <h2>검토할 추천 {pendingCount}개</h2>
             <p>
               {s.scan
-                ? `${s.scan.checked || 0}개 채용 페이지 확인 · 후보 ${s.scan.found.length}건`
+                ? `${s.scan.checked || 0}개 채용 페이지 확인 · 추천은 선택한 뒤 지원 관리에 추가됩니다.`
                 : '관심 회사의 공고를 정기적으로 확인합니다.'}
             </p>
             {s.scan?.at && (

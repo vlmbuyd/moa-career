@@ -112,7 +112,7 @@ test('routines are backed up once and job deadline notices delegate to Daru when
     s.routines,
   )
   const linked = initial()
-  linked.jobs = [{ ...job, deadline: '2026-12-15' }]
+  linked.jobs = [{ ...job, stage: '서류 작성', decision: 'accepted', deadline: '2026-12-15' }]
   assert.equal(reminders(linked, new Date(2026, 11, 12, 10)).length, 1)
   linked.settings.daru = true
   assert.equal(reminders(linked, new Date(2026, 11, 12, 10)).length, 0)
@@ -205,7 +205,7 @@ test(
       const s = initial(),
         original = '# 처음 보관한 모집 공고',
         current = '## 수정한 공고 메모'
-      s.jobs = [{ ...job, notes: current, notesFormat: 'markdown' }]
+      s.jobs = [{ ...job, stage: '서류 작성', notes: current, notesFormat: 'markdown' }]
       const page = await browser.newPage()
       page.setDefaultTimeout(6000)
       await page.addInitScript(
@@ -236,6 +236,7 @@ test(
       await page.getByRole('button', { name: '지원 관리', exact: true }).first().click()
       await page.getByText(job.company, { exact: true }).first().click()
       const d = page.getByRole('dialog')
+      await d.getByRole('button', { name: '공고', exact: true }).click()
       await d.getByText('공고 텍스트 보관됨', { exact: true }).waitFor()
       assert.equal((await d.locator('.notes').innerText()).trim(), '수정한 공고 메모')
       const stored = d.getByRole('heading', { name: '처음 보관한 모집 공고' })

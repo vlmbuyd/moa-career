@@ -167,7 +167,7 @@
   font-size: 13px;
   width: 100%;
 }
-.mdoc .mdoc-search select {
+.mdoc .mdoc-search .moa-select {
   width: auto;
   max-width: 38%;
   font-size: 13px;
@@ -254,14 +254,14 @@
   padding: 22px 26px;
   min-width: 0;
 }
-.mdoc .mdoc-meta select {
+.mdoc .mdoc-meta .moa-select {
   width: auto;
   max-width: 62%;
   min-width: 0;
   font-size: 12px;
   padding: 7px 9px;
 }
-.mdoc .mdoc-meta > label:first-child select {
+.mdoc .mdoc-meta > label:first-child .moa-select {
   max-width: 100%;
   flex-shrink: 0;
   color: var(--accent);
@@ -934,10 +934,10 @@
   width: 100%;
   margin: 0;
 }
-.mdoc .mdoc-filters select,
+.mdoc .mdoc-filters .moa-select,
 .mdoc .mdoc-folder-form input,
-.mdoc .mdoc-meta select,
-.mdoc .mdoc-location-pickers select {
+.mdoc .mdoc-meta .moa-select,
+.mdoc .mdoc-location-pickers .moa-select {
   font-size: 14px;
   color: var(--ink);
   min-width: 0;
@@ -979,7 +979,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 10px;
 }
-.mdoc .mdoc-meta select {
+.mdoc .mdoc-meta .moa-select {
   width: 100%;
 }
 @container workspace (max-width:610px) {
@@ -1011,4 +1011,183 @@
   flex-wrap: wrap;
   gap: 8px;
   margin: 0 0 15px;
+}
+.mdoc .mdoc-layout.mdoc-reader-layout {
+  grid-template-columns: clamp(164px, 20%, 208px) minmax(0, 1fr);
+  grid-template-areas: 'navigation reader' 'navigation tools';
+  gap: 16px 22px;
+}
+.mdoc-reader-layout .mdoc-paper {
+  grid-area: reader;
+}
+.mdoc-reader-nav {
+  grid-area: navigation;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: calc(100vh - 122px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.mdoc-nav-section {
+  margin: 0 0 14px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.mdoc .mdoc-reader-nav h3 {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 14px;
+  margin: 0 0 10px;
+  color: var(--ink);
+}
+.mdoc .mdoc-reader-nav button.moa-select {
+  font-size: 13px;
+  min-height: 34px;
+}
+.mdoc-siblings,
+.mdoc-timeline {
+  display: grid;
+  gap: 2px;
+  max-height: 205px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.mdoc-siblings {
+  margin-top: 6px;
+}
+.mdoc .mdoc-siblings button,
+.mdoc .mdoc-nav-link,
+.mdoc .mdoc-version-add,
+.mdoc .mdoc-timeline button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  text-align: left;
+  color: var(--muted);
+  background: transparent;
+  border-radius: 6px;
+  padding: 7px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-family: inherit;
+}
+.mdoc .mdoc-siblings button span,
+.mdoc .mdoc-nav-link span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mdoc .mdoc-siblings button[aria-current],
+.mdoc .mdoc-timeline button.active {
+  background: var(--soft);
+  color: var(--accent);
+}
+.mdoc-reader-nav button:not(:disabled):hover {
+  background: var(--hover, var(--soft));
+}
+.mdoc .mdoc-timeline button {
+  align-items: flex-start;
+  gap: 9px;
+}
+.mdoc .mdoc-timeline time {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mdoc .mdoc-timeline em {
+  font-size: 11px;
+  font-style: normal;
+  margin-left: 6px;
+  font-weight: 500;
+}
+.mdoc-timeline-dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--line);
+  border: 1px solid var(--muted);
+  margin-top: 6px;
+}
+.mdoc .mdoc-timeline button.active .mdoc-timeline-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.mdoc .mdoc-version-add,
+.mdoc .mdoc-nav-link {
+  color: var(--accent);
+}
+.mdoc .mdoc-side.mdoc-reader-tools {
+  grid-area: tools;
+  display: block;
+}
+.mdoc .mdoc-reader-tools .panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 9px;
+  border: 0;
+  background: transparent;
+  padding: 8px 0;
+}
+.mdoc .mdoc-reader-tools .panel h3 {
+  margin: 0 9px 0 0;
+}
+.mdoc .mdoc-reader-tools .panel button,
+.mdoc .mdoc-reader-tools .mdoc-tools button {
+  width: auto;
+}
+.mdoc .mdoc-reader-tools .mdoc-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mdoc .mdoc-reader-tools .mdoc-filename {
+  max-width: 100%;
+}
+.mdoc .mdoc-nav-toggle {
+  display: none;
+}
+@container workspace (max-width:760px) {
+  .mdoc .mdoc-layout.mdoc-reader-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'navigation' 'reader' 'tools';
+    row-gap: 0;
+  }
+  .mdoc .mdoc-nav-toggle {
+    display: inline-flex;
+    margin: 0 0 12px;
+  }
+  .mdoc-reader-nav {
+    display: none;
+    position: static;
+    max-height: 330px;
+  }
+  .mdoc-reader-layout.nav-open .mdoc-reader-nav {
+    display: block;
+  }
+}
+@media (max-width: 760px) {
+  .mdoc .mdoc-layout.mdoc-reader-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'navigation' 'reader' 'tools';
+    row-gap: 0;
+  }
+  .mdoc .mdoc-nav-toggle {
+    display: inline-flex;
+    margin: 0 0 12px;
+  }
+  .mdoc-reader-nav {
+    display: none;
+    position: static;
+    max-height: 330px;
+  }
+  .mdoc-reader-layout.nav-open .mdoc-reader-nav {
+    display: block;
+  }
 }

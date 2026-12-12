@@ -1,5 +1,7 @@
 export interface Job {
   id: string
+  decision?: 'pending' | 'accepted' | 'rejected'
+  decisionAt?: string
   company: string
   role: string
   stage: string
@@ -47,6 +49,7 @@ export interface Doc {
   trashedAt?: string
   locked?: boolean
   draftOriginJobId?: string
+  sourceVersionId?: string
   sourceId?: string
   updatedAt: string
 }
@@ -68,6 +71,8 @@ export interface Routine {
   done: string[]
 }
 export interface Settings {
+  aiProvider?: 'codex' | 'claude'
+  aiModels?: { codex?: string; claude?: string }
   theme?: 'dark' | 'light' | 'system'
   scanInterval?: number
   watchCompanies?: boolean
@@ -91,6 +96,16 @@ export interface CompanyLinks {
   logo?: string
 }
 export interface State {
+  mcpChanges?: {
+    requestId: string
+    action: string
+    status: 'applied' | 'blocked'
+    source: string
+    at: string
+    entityId?: string
+    message?: string
+    hash: string
+  }[]
   profile?: { strengths: string; preferences: string; avoid: string; lessons: string; updatedAt?: string }
   preparations?: Record<
     string,

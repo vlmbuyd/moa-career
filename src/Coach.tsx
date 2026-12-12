@@ -1,3 +1,4 @@
+import Select from './Select'
 import Markdown from './Markdown'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -17,10 +18,10 @@ import {
   Volume2,
   X,
 } from 'lucide-react'
-import type { Job, Doc } from './types'
+import AIProvider, { resolveProvider, providerNames as names, type Provider } from './AIProvider'
+import type { Job, Doc, Settings } from './types'
 import './coach.css'
 
-type Provider = 'codex' | 'claude'
 export type Kind = '종합' | '이력서' | '기술' | '컬처핏' | '과제'
 type Question = { q: string; follow: string[] }
 type Reply = { q: string; a: string; n: number; depth: number }
@@ -58,6 +59,7 @@ type Props = {
   toast: (msg: string) => void
   jobId?: string
   goal?: string
+  settings?: Settings
   embedded?: boolean
   saveAnswer?: (answer: string, jobId?: string) => void
 }
@@ -69,7 +71,6 @@ const kinds = [
   ['컬처핏', UsersRound, '협업과 동기'],
   ['과제', MessagesSquare, '설계와 검증'],
 ] as const
-const names = { codex: 'ChatGPT (Codex)', claude: 'Claude Code' }
 const id = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
 const dateLabel = (iso: string) =>
@@ -280,28 +281,6 @@ function record(s: Session) {
       (s.review ? '\n\n## 코치 의견\n\n' + s.review : ''),
   )
 }
-function Model({
-  provider,
-  set,
-  disabled,
-}: {
-  provider: Provider
-  set: (p: Provider) => void
-  disabled: boolean
-}) {
-  return (
-    <select
-      className="coach-model"
-      aria-label="연결할 구독 모델"
-      disabled={disabled}
-      value={provider}
-      onChange={(e) => set(e.target.value as Provider)}
-    >
-      <option value="codex">{names.codex}</option>
-      <option value="claude">{names.claude}</option>
-    </select>
-  )
-}
 function ReadAloud({ question }: { question: string }) {
   const [playing, setPlaying] = useState(false)
   const [missing, setMissing] = useState(false)
@@ -355,6 +334,7 @@ function CoachWorkspace({
   goal,
   saveAnswer,
   embedded,
+  settings,
 }: Props) {
   const [kind, setKind] = useState<Kind>('종합')
   const [count, setCount] = useState(10)
@@ -386,7 +366,8 @@ function CoachWorkspace({
   const threads = value.threads || []
   const s = sessions.find((item) => item.id === value.selected)
   const thread = threads.find((item) => item.id === value.threadId)
-  const provider = value.provider || 'codex'
+  const [override, setOverride] = useState('')
+  const provider = resolveProvider(override, settings)
   const job = jobs.find((j) => j.id === jobKey)
   const available = docs.filter((d) => !d.trashedAt && (!jobKey || !d.jobId || d.jobId === jobKey))
   const attachments = available.filter((d) => sources.includes(d.id))
@@ -590,11 +571,14 @@ function CoachWorkspace({
     })
   }
   const model = (
-    <Model
-      provider={provider}
+    <AIProvider
+      className="coach-model"
+      label="연결할 구독 모델"
+      settings={settings}
+      override={override}
       disabled={!!busy}
       set={(p) => {
-        patch({ provider: p })
+        setOverride(p)
         setError('')
       }}
     />
@@ -618,7 +602,7 @@ function CoachWorkspace({
     <div className="co-pick">
       <label>
         지원 공고
-        <select disabled={!!busy} value={jobKey} onChange={(e) => changeContext(e.target.value)}>
+        <Select disabled={!!busy} value={jobKey} onChange={(e) => changeContext(e.target.value)}>
           <option value="">선택 안 함</option>
           {jobs
             .filter((j) => !j.archived || j.id === jobKey)
@@ -627,11 +611,11 @@ function CoachWorkspace({
                 {j.company} / {j.role}
               </option>
             ))}
-        </select>
+        </Select>
       </label>
       <label>
         내 문서
-        <select
+        <Select
           disabled={!!busy || sources.length >= 3}
           value=""
           onChange={(e) => {
@@ -647,7 +631,7 @@ function CoachWorkspace({
                 {!textFor(d) ? ' (본문 없음)' : ''}
               </option>
             ))}
-        </select>
+        </Select>
       </label>
       {attachments.length > 0 && (
         <div className="co-tags">

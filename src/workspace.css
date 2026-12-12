@@ -44,7 +44,7 @@
 }
 .home-stages {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 1px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -330,9 +330,9 @@
 }
 
 .home-job > .mark {
-  flex:0 0 36px;
-  width:36px;
-  height:36px;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
 }
 
 body.browser-open .rail {

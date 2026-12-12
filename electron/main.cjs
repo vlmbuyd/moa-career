@@ -122,7 +122,9 @@ async function warmResearch() {
   try {
     const s = db.get(),
       seen = new Set()
-    for (const job of s.jobs.filter((j) => !j.archived && !['합격', '불합격', '포기'].includes(j.stage))) {
+    for (const job of s.jobs.filter(
+      (j) => !j.archived && j.decision !== 'rejected' && !['합격', '불합격', '포기'].includes(j.stage),
+    )) {
       if (!db.get().settings.auto || db.get().settings.researchAuto === false) break
       const key = 'org:' + normal(job.company)
       if (seen.has(key)) continue
@@ -191,7 +193,7 @@ function handle(channel, fn) {
 function setupIPC() {
   handle('document-drop', (_, p) => require('./documents.cjs').importFiles(root, p.paths))
   handle('doc', (a, p) => documentAction(a, p, root, win))
-  handle('coach', coachAction)
+  handle('coach', (action, payload) => coachAction(action, payload, db.get().settings))
   handle('daru', daru)
   handle('call', async (action, p) => {
     switch (action) {
@@ -205,6 +207,12 @@ function setupIPC() {
           root,
           login: app.getLoginItemSettings().openAtLogin,
         }
+      case 'decideJob': {
+        const out = require('./decisions.cjs').decideJob(db.get(), p)
+        if (Object.keys(out.changes).length) push(out.changes)
+        if (out.changes.jobs && !smoke) postingArchive.sync(out.changes.jobs)
+        return { id: out.job.id, decision: out.job.decision }
+      }
       case 'patch': {
         const changes = {}
         for (const field of [
@@ -401,7 +409,9 @@ async function launch() {
     : 'dark'
   failedSubmissions = await pendingSubmissions(root, db).catch(() => 1)
   companies = directory(root)
-  research = require('./company-research.cjs').createResearch(root)
+  research = require('./company-research.cjs').createResearch(root, {
+    getAISettings: () => db.get().settings,
+  })
   if (app.isPackaged && !smoke && process.argv.includes('--enable-login')) {
     app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true })
     db.patch({ settings: { ...db.get().settings, login: app.getLoginItemSettings().openAtLogin } })
@@ -461,7 +471,8 @@ async function launch() {
       },
     ]),
   )
-  db.receive()
+  const initialChanges = db.receive()
+  if (initialChanges.jobs && !smoke) postingArchive.sync(initialChanges.jobs)
   const loaded = buildWindow()
   if (smoke)
     return loaded.then(async () => {
@@ -476,7 +487,9 @@ async function launch() {
   setInterval(() => {
     try {
       const changes = db.receive()
-      if (Object.keys(changes).length) send({ changes, info: 'MCP에서 보낸 내용을 반영했어요.' })
+      if (changes.jobs && !smoke) postingArchive.sync(changes.jobs)
+      if (Object.keys(changes).length)
+        send({ changes, info: '외부 AI 요청을 처리했어요. 설정에서 처리 결과를 확인할 수 있습니다.' })
     } catch {
       send({ error: 'MCP에서 받은 요청을 저장하지 못했어요.' })
     }

@@ -423,7 +423,7 @@ button.result-row:hover {
   .workflow-filters .search-input {
     flex-basis: 100%;
   }
-  .workflow-filters select {
+  .workflow-filters :is(select, .moa-select) {
     width: 80px;
     max-width: none;
   }

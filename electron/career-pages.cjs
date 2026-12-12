@@ -113,6 +113,7 @@ function scanSources(s, directory = []) {
       if (typeof name === 'string') names.set(normal(name), item)
   const interests = new Map()
   for (const job of s.jobs || []) {
+    if (job.decision === 'rejected') continue
     if (job.archived || !job.company) continue
     const id = normal(job.company)
     const current = interests.get(id) || { company: job.company }

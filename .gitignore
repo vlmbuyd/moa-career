@@ -12,3 +12,5 @@ Library/
 *.zip
 *.app/
 .private/
+
+.build/

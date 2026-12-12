@@ -2,7 +2,7 @@
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { spawn } = require('node:child_process')
+const { spawn, execFile } = require('node:child_process')
 
 // Finder starts with a short PATH. Look for the same local CLIs a terminal would use.
 function locate(provider) {
@@ -59,11 +59,22 @@ function redact(raw) {
     )
 }
 
-function argsFor(provider, result, web = false) {
+function aiChoice(provider, settings = {}) {
+  const effective = provider || settings.aiProvider || 'codex'
+  if (!['codex', 'claude'].includes(effective)) throw Error('지원하는 AI 모델 연결을 선택해 주세요.')
+  const model = String(settings.aiModels?.[effective] || '').trim()
+  if (model && !/^[a-zA-Z0-9][a-zA-Z0-9._:/[\]-]{0,127}$/.test(model))
+    throw Error('설정에서 모델 ID를 확인해 주세요.')
+  return { provider: effective, model }
+}
+
+function argsFor(provider, result, web = false, model = '') {
+  const selection = model ? ['--model', model] : []
   if (provider === 'claude')
     return [
       '-p',
       '--safe-mode',
+      ...selection,
       '--tools',
       web ? 'WebSearch,WebFetch' : '',
       ...(web ? ['--allowedTools', 'WebSearch,WebFetch'] : []),
@@ -77,6 +88,7 @@ function argsFor(provider, result, web = false) {
   return [
     'exec',
     '--ignore-user-config',
+    ...selection,
     '--skip-git-repo-check',
     '--ephemeral',
     '--sandbox',
@@ -96,25 +108,7 @@ function argsFor(provider, result, web = false) {
   ]
 }
 
-function modelError(provider, log) {
-  const command = provider === 'codex' ? 'codex login' : 'claude auth login'
-  if (/limit|quota|capacity|429|balance|usage exceeded/i.test(log))
-    return new Error('모델의 사용 한도를 확인하고 잠시 뒤에 다시 시도해 주세요.')
-  if (/not logged|authenticat|login|log in|sign in|401|expired|oauth|api.key/i.test(log)) {
-    return new Error('터미널에서 ' + command + '을 실행해 계정을 다시 연결해 주세요.')
-  }
-  if (/unknown option|unexpected argument|unknown feature/i.test(log))
-    return new Error('모델 CLI를 최신 버전으로 업데이트해 주세요.')
-  return new Error('모델에서 응답을 받지 못했습니다. 인터넷 연결과 CLI의 로그인 상태를 확인해 주세요.')
-}
-
-async function ask(provider, prompt, { web = false } = {}) {
-  if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 64000) {
-    throw new Error('메시지와 첨부 자료를 합쳐 64,000자 이내로 작성해 주세요.')
-  }
-  const { exe, PATH } = locate(provider)
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'moa-coach-'))
-  const result = path.join(dir, 'reply.txt')
+function cliEnv(PATH) {
   // Never inherit API keys or service overrides from a development shell.
   const env = {
     PATH,
@@ -125,9 +119,72 @@ async function ask(provider, prompt, { web = false } = {}) {
     NO_COLOR: '1',
   }
   for (const key of ['USER', 'LOGNAME', 'SHELL']) if (process.env[key]) env[key] = process.env[key]
+  return env
+}
+
+function connection(provider) {
+  let cli
+  try {
+    cli = locate(provider)
+  } catch {
+    return Promise.resolve('missing')
+  }
+  return new Promise((resolve) => {
+    const args = provider === 'claude' ? ['auth', 'status', '--json'] : ['login', 'status']
+    execFile(
+      cli.exe,
+      args,
+      { cwd: os.tmpdir(), timeout: 6500, maxBuffer: 65536, env: cliEnv(cli.PATH) },
+      (error, out, err) => {
+        if (error?.killed || error?.signal) return resolve('unknown')
+        if (provider === 'claude') {
+          try {
+            const status = JSON.parse(out)
+            if (status.loggedIn && /api.?key/i.test(status.authMethod || '')) return resolve('key')
+            return resolve(
+              status.loggedIn === true ? 'connected' : status.loggedIn === false ? 'login' : 'unknown',
+            )
+          } catch {
+            return resolve('unknown')
+          }
+        }
+        if (!error && /logged in.*api.?key/i.test(out + err)) return resolve('key')
+        if (/not logged in/i.test(out + err)) return resolve('login')
+        resolve(!error && /logged in/i.test(out + err) ? 'connected' : 'unknown')
+      },
+    )
+  })
+}
+
+function modelError(provider, log) {
+  const command = provider === 'codex' ? 'codex login' : 'claude auth login'
+  if (/limit|quota|capacity|429|balance|usage exceeded/i.test(log))
+    return new Error('모델의 사용 한도를 확인하고 잠시 뒤에 다시 시도해 주세요.')
+  if (/not logged|authenticat|login|log in|sign in|401|expired|oauth|api.key/i.test(log)) {
+    return new Error('터미널에서 ' + command + '을 실행해 계정을 다시 연결해 주세요.')
+  }
+  if (
+    /model.{0,60}(not found|not available|not supported|does not exist|unknown)|invalid model|unknown model/i.test(
+      log,
+    )
+  )
+    return new Error('이 계정에서 사용할 수 있는 모델 ID인지 설정에서 확인해 주세요.')
+  if (/unknown option|unexpected argument|unknown feature/i.test(log))
+    return new Error('모델 CLI를 최신 버전으로 업데이트해 주세요.')
+  return new Error('모델에서 응답을 받지 못했습니다. 인터넷 연결과 CLI의 로그인 상태를 확인해 주세요.')
+}
+
+async function ask(provider, prompt, { web = false, model = '' } = {}) {
+  if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 64000) {
+    throw new Error('메시지와 첨부 자료를 합쳐 64,000자 이내로 작성해 주세요.')
+  }
+  const { exe, PATH } = locate(provider)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'moa-coach-'))
+  const result = path.join(dir, 'reply.txt')
+  const env = cliEnv(PATH)
   try {
     return await new Promise((resolve, reject) => {
-      const child = spawn(exe, argsFor(provider, result, web), {
+      const child = spawn(exe, argsFor(provider, result, web, model), {
         cwd: dir,
         stdio: 'pipe',
         env,
@@ -184,10 +241,17 @@ async function ask(provider, prompt, { web = false } = {}) {
   }
 }
 
-module.exports = { ask, locate, redact, argsFor, modelError }
+module.exports = { ask, locate, redact, argsFor, modelError, aiChoice }
 
-async function coachAction(action, payload) {
-  if (action === 'ask') return ask(payload?.provider, payload?.prompt)
+async function coachAction(action, payload, settings = {}) {
+  if (action === 'ask') {
+    const { provider, model } = aiChoice(payload?.provider, settings)
+    return ask(provider, payload?.prompt, { model })
+  }
+  if (action === 'connections') {
+    const [codex, claude] = await Promise.all(['codex', 'claude'].map(connection))
+    return { codex, claude }
+  }
   if (action === 'providers') {
     const present = (key) => {
       try {

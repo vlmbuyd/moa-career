@@ -1,4 +1,5 @@
 const { chromium } = require('playwright-core')
+const { chooseOption } = require('../tests/controls-helper.cjs')
 const { initial, day } = require('../electron/library.cjs')
 const path = require('node:path'),
   assert = require('node:assert/strict'),
@@ -20,7 +21,10 @@ async function verify() {
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text().slice(0, 250))
     })
-    page.on('dialog', (d) => d.accept())
+    page.on('dialog', async (d) => {
+      errors.push('Unexpected native ' + d.type())
+      await d.dismiss()
+    })
     const names = ['리프노트', '스튜디오 봄', '하루랩', '브리즈', '리프노트', '엔트리', '노을', '어반네트']
     s.jobs = names.map((company, i) => ({
       company,
@@ -34,6 +38,18 @@ async function verify() {
       deadline: day(new Date(Date.now() + (i + 2) * 86400000)),
     }))
     const timestamp = new Date().toISOString()
+    const previous = new Date(Date.now() - 3 * 86400000).toISOString()
+    const firstResume = '## 프론트엔드 개발 경험\n\n고객 피드백을 바탕으로 제품을 개선했습니다.'
+    const resumeText = [
+      '# 프론트엔드 개발자',
+      'React와 TypeScript로 제품을 만들고 사용자 피드백으로 개선합니다.',
+      '## 프로젝트 경험',
+      '### 예약 페이지 개선',
+      '- 예약 도중 이탈이 많았던 단계를 찾아 입력 항목을 정리했습니다.',
+      '- 입력값 검증을 추가해 저장 전에 오류를 바로 고칠 수 있게 했습니다.',
+      '## 사용 기술',
+      '**React · TypeScript · Playwright**',
+    ].join('\n\n')
     s.docs = [
       {
         id: 'sample-resume',
@@ -41,7 +57,8 @@ async function verify() {
         kind: '이력서',
         updatedAt: timestamp,
         versions: [
-          { id: 'v1', text: '## 맡았던 일\n\n서비스의 첫 화면을 개선했습니다.', createdAt: timestamp },
+          { id: 'v1', text: firstResume, createdAt: previous, label: '첫 버전' },
+          { id: 'v2', text: resumeText, createdAt: timestamp, label: '프로젝트 경험 추가' },
         ],
       },
       {
@@ -61,6 +78,16 @@ async function verify() {
         ],
       },
     ]
+    s.docs.push({
+      id: 'sample-copy',
+      title: '제품 개발 이력서 · 리프노트',
+      kind: '이력서',
+      sourceId: 'sample-resume',
+      sourceVersionId: 'v1',
+      jobId: 'j4',
+      updatedAt: timestamp,
+      versions: [{ id: 'company-v1', text: firstResume, createdAt: timestamp, label: '원본 v1에서 복사' }],
+    })
     s.documentFolders = [{ id: 'test-studio', name: '아침 스튜디오' }]
     await page.addInitScript((s) => {
       window.opened = []
@@ -113,7 +140,7 @@ async function verify() {
               window.openedArchives.push(p.jobId)
               return true
             }
-            return p.jobId === 'j0'
+            return p.jobId === 'j4'
               ? { status: 'saved', savedAt: '2026-12-10T09:00:00Z' }
               : { status: s.jobs.some((j) => j.id === p.jobId) ? 'none' : 'unsaved' }
           }
@@ -131,7 +158,7 @@ async function verify() {
       if (!output) return
       const toast = page.locator('.toast')
       if (await toast.count()) await toast.click()
-      await page.screenshot({ path: path.join(output, name + '.png') })
+      await page.screenshot({ path: path.join(output, name + '.png'), animations: 'disabled' })
     }
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url())
@@ -156,6 +183,9 @@ async function verify() {
         'Home company marker ' + type + ' remains 36px',
       )
     }
+    assert.match(await page.locator('.home-scan h2').innerText(), /검토할 추천 4개/)
+    assert.deepEqual(await page.locator('.home-page .home-job b').allTextContents(), names.slice(4))
+    assert.equal(await page.locator('.home-deadline-top b').innerText(), 'D-6')
     await capture('today')
     assert.equal(await page.locator('.routine-box,.shortcut-list,.no-plans').count(), 0)
     await page.locator('.focus-banner').click()
@@ -163,14 +193,14 @@ async function verify() {
     const detail = page.getByRole('dialog')
     await detail.getByRole('button', { name: '공고', exact: true }).click()
     await detail.getByRole('button', { name: '저장한 원문 보기' }).click()
-    assert.deepEqual(await page.evaluate(() => window.openedArchives), ['j0'])
+    assert.deepEqual(await page.evaluate(() => window.openedArchives), ['j4'])
     await detail.getByRole('button', { name: '리프노트 공식 사이트' }).click()
     await detail.getByRole('button', { name: '리프노트 채용 페이지' }).click()
     await detail.getByRole('button', { name: '리프노트 공고 원문' }).click()
     assert.deepEqual(await page.evaluate(() => window.opened), [
       'https://example.org/',
       'https://example.org/careers',
-      'https://example.org/0',
+      'https://example.org/4',
     ])
     await page.getByRole('button', { name: '지원 준비', exact: true }).click()
     await page.getByRole('button', { name: '면접 연습', exact: true }).click()
@@ -179,6 +209,23 @@ async function verify() {
     await jump('홈')
     await page.getByRole('button', { name: '공고 추가', exact: true }).click()
 
+    const jobForm = page.getByRole('dialog', { name: '공고 추가' })
+    const date = jobForm.getByRole('textbox', { name: '마감일', exact: true })
+    await date.fill('2028-01-31')
+    await jobForm.getByRole('button', { name: '마감일 날짜 선택', exact: true }).click()
+    await page
+      .getByRole('dialog', { name: '마감일', exact: true })
+      .getByRole('button', { name: '2028-01-29' })
+      .waitFor()
+    await capture('deadline-calendar')
+    await page.keyboard.press('Escape')
+    const time = jobForm.getByRole('textbox', { name: '마감 시각 (선택)', exact: true })
+    const fieldBoxes = await Promise.all([date.boundingBox(), time.boundingBox()])
+    assert.ok(
+      fieldBoxes.every((box) => box && box.width > 140 && box.height >= 34 && box.height < 56),
+      'Date and time fields retain their form column',
+    )
+    assert.equal(await date.inputValue(), '2028-01-31')
     await page.getByLabel('직무', { exact: true }).fill('React')
     await page.locator('.org-fields summary').click()
     await page.getByLabel('공식 사이트', { exact: true }).fill('https://brand.example.com')
@@ -188,6 +235,7 @@ async function verify() {
       await page.getByLabel('공식 사이트', { exact: true }).inputValue(),
       'https://brand.example.com',
     )
+    await chooseOption(page.getByRole('combobox', { name: '지원 단계', exact: true }), '서류 작성')
     await page.getByRole('button', { name: '저장', exact: true }).click()
     await jump('지원 관리')
     await page.getByText('테스트 기업', { exact: true }).waitFor()
@@ -195,11 +243,11 @@ async function verify() {
     await page.getByRole('button', { name: '테스트 기업 공식 사이트' }).click()
     assert.equal(await page.evaluate(() => window.opened.at(-1)), 'https://brand.example.com/')
     assert.equal(await page.getByRole('dialog').count(), 0)
-    assert.equal(await page.locator('.company-row .brand-image img').count(), 8)
+    assert.equal(await page.locator('.company-row .brand-image img').count(), 4)
     assert.equal(await page.locator('.company-row .mark:not(.brand-image)').count(), 1)
     await page.getByText('테스트 기업', { exact: true }).click()
     await page.getByRole('button', { name: '수정', exact: true }).click()
-    await page.getByRole('combobox', { name: '지원 단계' }).selectOption('면접')
+    await chooseOption(page.getByRole('combobox', { name: '지원 단계' }), '면접')
     await page.getByRole('button', { name: '저장', exact: true }).click()
     await page.getByRole('button', { name: '제출·전형', exact: true }).click()
     await page.getByText('테스트 기업', { exact: true }).waitFor()
@@ -214,10 +262,10 @@ async function verify() {
     await page.locator('.watch-companies').getByRole('button', { name: '새싹 팀' }).waitFor()
     await page.getByRole('button', { name: '일반', exact: true }).click()
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
-    await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('light')
+    await chooseOption(page.getByRole('combobox', { name: '테마', exact: true }), 'light')
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
     await capture('light-settings')
-    await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('dark')
+    await chooseOption(page.getByRole('combobox', { name: '테마', exact: true }), 'dark')
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
     for (const width of [1350, 1060]) {
       await page.setViewportSize({ width, height: width === 1350 ? 900 : 710 })
@@ -242,9 +290,29 @@ async function verify() {
         if (width === 1060) await capture('small-' + name)
       }
     }
+    await page.setViewportSize({ width: 1350, height: 900 })
+    await jump('자료함')
+    await page.getByRole('button', { name: '공통 자료 폴더 열기', exact: true }).click()
+    await page.getByRole('button', { name: /제품 개발 이력서/ }).click()
+    await page.locator('.mdoc-render h1').waitFor()
+    const rail = page.getByRole('navigation', { name: '문서 탐색' })
+    const reader = page.locator('.mdoc-paper')
+    const [railBox, readerBox] = await Promise.all([rail.boundingBox(), reader.boundingBox()])
+    assert.ok(
+      railBox &&
+        readerBox &&
+        railBox.x + railBox.width < readerBox.x &&
+        readerBox.width > railBox.width * 2.5,
+      'Document reader is wider than navigation',
+    )
+    await capture('document-reader')
+    await rail.getByRole('button', { name: '버전 비교', exact: true }).click()
+    assert.match(await page.locator('.mdoc-changes').innerText(), /프론트엔드 개발/)
+    await rail.locator('.mdoc-nav-link').filter({ hasText: '제품 개발 이력서 · 리프노트' }).click()
+    await rail.getByRole('button', { name: /이 사본의 원본 · v1/ }).click()
+    assert.equal(await rail.locator('.mdoc-timeline [aria-current] b').innerText(), 'v1')
     // Measure the actual hit areas, since an oversized rail can cover the
     // beginning of document text without increasing scrollWidth.
-    await jump('자료함')
     for (const width of [1350, 1060]) {
       await page.setViewportSize({ width, height: 710 })
       await page.evaluate(() => window.testSplit(true))
@@ -257,6 +325,19 @@ async function verify() {
         }),
       )
       assert.equal(boxes[0].width, 64)
+      const navToggle = page.getByRole('button', { name: '폴더와 버전 보기' })
+      await navToggle.click()
+      const picker = rail.getByRole('combobox', { name: '탐색할 폴더' })
+      await picker.click()
+      const splitHit = await page.getByRole('listbox').evaluate((el) => {
+        const popup = el.getBoundingClientRect()
+        return (
+          popup.width > 0 && popup.right <= document.querySelector('.mb-pane').getBoundingClientRect().left
+        )
+      })
+      assert.ok(splitHit, 'Select options remain on the app side')
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: '문서 탐색 닫기' }).click()
       assert.ok(
         boxes[0].right <= boxes[1].left + 1 && boxes[1].right <= boxes[2].left + 1,
         'split layout ' + width + 'px',

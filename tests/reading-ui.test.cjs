@@ -23,7 +23,7 @@ test(
     assert.ok(restoreNotes(legacy, parsed.notes))
     const rich =
       parsed.notes +
-      '\n\n```js\n' +
+      '\n\n첫 줄<br />다음 줄 **강조**\n\n```js\n' +
       'const value = "' +
       'x'.repeat(540) +
       '"\n```\n\n| 항목 | 설명 |\n| --- | --- |\n| 팀 | 사용자 경험 |'
@@ -34,7 +34,7 @@ test(
       company: '읽기 테스트',
       role: 'Frontend Engineer',
       url: 'https://example.org/job',
-      stage: '관심 기업',
+      stage: '서류 작성',
       notes: legacy,
       deadline: '',
     }
@@ -42,7 +42,18 @@ test(
     s.scan = {
       at: now,
       message: '공고 확인',
-      found: [{ ...job, id: 'new-job', company: '새 공고', notes: parsed.notes, notesFormat: 'markdown' }],
+      found: [
+        {
+          ...job,
+          id: 'new-job',
+          stage: '검토 전',
+          decision: 'pending',
+          url: 'https://example.org/new-job',
+          company: '새 공고',
+          notes: parsed.notes,
+          notesFormat: 'markdown',
+        },
+      ],
     }
     s.docs = [
       {
@@ -166,6 +177,7 @@ test(
           await page.getByRole('button', { name: '닫기', exact: true }).click()
           await nav('지원 관리')
           await page.getByText('읽기 테스트', { exact: true }).click()
+          await page.getByRole('dialog').getByRole('button', { name: '공고', exact: true }).click()
           await inspect('.notes.moa-markdown')
           assert.ok(
             !(await page.locator('.notes.moa-markdown').innerText()).includes('보관 당시 공고 원문'),
@@ -190,6 +202,11 @@ test(
           await inspect('.co-feedback')
         }
       }
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      assert.equal(
+        await page.locator('.content').evaluate((el) => getComputedStyle(el).animationName),
+        'none',
+      )
       assert.deepEqual(errors, [])
     } finally {
       await browser.close()

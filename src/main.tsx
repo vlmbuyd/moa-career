@@ -54,6 +54,10 @@ import logo from '../assets/mark.svg'
 import './theme.css'
 import BrowserPane from './BrowserPane'
 import Markdown from './Markdown'
+import Select from './Select'
+import { DialogHost } from './Dialogs'
+import { isCommitted, reviewCandidates } from './workflow'
+import './motion.css'
 const nav = [
   { id: 'today', name: '홈', icon: LayoutDashboard },
   { id: 'jobs', name: '지원 관리', icon: BriefcaseBusiness },
@@ -76,6 +80,7 @@ function App({ meta }: { meta: any }) {
     [search, searchFor] = useState<string>(),
     [message, setMessage] = useState(''),
     [error, setError] = useState(''),
+    [pendingSave, setPendingSave] = useState(false),
     [update, setUpdate] = useState<any>(meta.update),
     [updating, setUpdating] = useState(false),
     [sync, setSync] = useState(''),
@@ -114,7 +119,8 @@ function App({ meta }: { meta: any }) {
       const createdAt = new Date().toISOString(),
         id = crypto.randomUUID()
       const job = currentState.current.jobs.find((j) => j.id === answer.jobId)
-      const linked = job && ['관심 기업', '서류 작성'].includes(job.stage) && !job.archived
+      const linked =
+        job && isCommitted(job) && ['서류 작성', '작성 중'].includes(job.stage) && !job.archived
       const doc = {
         id,
         title: answer.title.trim(),
@@ -158,6 +164,7 @@ function App({ meta }: { meta: any }) {
   function patch(c: Partial<State>) {
     if (c.settings && !c.settings.updates && state.settings.updates) setUpdate(undefined)
     setState((s) => ({ ...s, ...c }))
+    setPendingSave(true)
     const seq = ++saveSeq.current
     retry.current = { ...retry.current, ...c }
     call('patch', retry.current)
@@ -165,9 +172,13 @@ function App({ meta }: { meta: any }) {
         if (saveSeq.current === seq) {
           retry.current = {}
           setError('')
+          setPendingSave(false)
         }
       })
-      .catch((e) => setError('저장하지 못했어요. ' + err(e)))
+      .catch((e) => {
+        setPendingSave(false)
+        setError('저장하지 못했어요. ' + err(e))
+      })
   }
   function openJob(id?: string) {
     searchFor(undefined)
@@ -194,7 +205,7 @@ function App({ meta }: { meta: any }) {
   useEffect(() => {
     if (meta.importedHistory?.imported || meta.importedHistory?.updated)
       toast(
-        `노션에서 관심 공고 ${meta.importedHistory.imported}개를 가져오고 과거 결과 ${meta.importedHistory.updated}개를 보완했어요.`,
+        `노션에서 검토할 공고 ${meta.importedHistory.imported}개를 가져오고 과거 결과 ${meta.importedHistory.updated}개를 보완했어요.`,
       )
     if (meta.importedHistory?.errors?.length)
       toast('일부 노션 기록을 가져오지 못했어요. 보관함의 imports 폴더에 원본을 보존했습니다.')
@@ -208,11 +219,13 @@ function App({ meta }: { meta: any }) {
       if (msg.daruStatus) setSync(msg.daruStatus)
     })
     const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector('.moa-dialog-backdrop, .moa-select-popup')) return
       if (e.key === 'Escape') {
-        if (document.querySelector('.overlay'))
-          (document.querySelector('.overlay .modal-head .icon-btn') as HTMLElement)?.click()
+        const closers = document.querySelectorAll<HTMLElement>('.overlay .modal-head .icon-btn')
+        closers[closers.length - 1]?.click()
         return
       }
+      if (document.querySelector('.overlay .modal')) return
       if (!(e.metaKey || e.ctrlKey)) return
       if (e.key === 'k') {
         e.preventDefault()
@@ -239,6 +252,7 @@ function App({ meta }: { meta: any }) {
   const tools: Tools = { state, patch, go, openJob, toast }
   const jobs = state.jobs.filter((j) => !j.archived),
     docs = state.docs.filter((d) => !d.trashedAt)
+  const pendingCount = reviewCandidates(state).pending.length
   const soon = jobs
     .filter((j) => active(j) && j.deadline && gap(j.deadline) <= 3)
     .sort((a, b) => gap(a.deadline) - gap(b.deadline))
@@ -315,8 +329,8 @@ function App({ meta }: { meta: any }) {
                 >
                   <t.icon size={17} />
                   <span className="nav-label">{t.name}</span>
-                  {t.id === 'discover' && !!state.scan?.found.length && (
-                    <span className="counter">{state.scan.found.length}</span>
+                  {t.id === 'discover' && pendingCount > 0 && (
+                    <span className="counter">{pendingCount}</span>
                   )}
                 </button>
               </div>
@@ -382,6 +396,12 @@ function App({ meta }: { meta: any }) {
               <b>{[...nav, ...secondary].find((x) => x.id === page)?.name}</b>
             </span>
             <span className="grow" />
+            {pendingSave && (
+              <span className="save-progress" role="status">
+                <RefreshCw size={12} className="spin" />
+                저장 중…
+              </span>
+            )}
             {update?.status === 'ready' && (
               <button className="text-link" onClick={updateApp}>
                 업데이트하고 재시작
@@ -422,6 +442,7 @@ function App({ meta }: { meta: any }) {
               {page === 'chat' && (
                 <Coach
                   mode={page}
+                  settings={state.settings}
                   jobs={jobs}
                   docs={docs}
                   value={state.coach}
@@ -521,11 +542,11 @@ function App({ meta }: { meta: any }) {
             </label>
             <label className="field" style={{ margin: '14px 0' }}>
               문서 종류
-              <select value={answer.kind} onChange={(e) => setAnswer({ ...answer, kind: e.target.value })}>
+              <Select value={answer.kind} onChange={(e) => setAnswer({ ...answer, kind: e.target.value })}>
                 {['자기소개서', '이력서', '포트폴리오', '경험', '기타'].map((k) => (
                   <option key={k}>{k}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <Markdown className="notes" text={answer.text} />
             <div className="modal-foot">
@@ -550,6 +571,7 @@ function App({ meta }: { meta: any }) {
         )}
       </div>
       <BrowserPane />
+      <DialogHost />
     </Companies>
   )
 }

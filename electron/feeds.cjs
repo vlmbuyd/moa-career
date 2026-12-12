@@ -329,7 +329,8 @@ async function scan(s, request, directory = [], { retryFailed = false, onProgres
         id: previous.get(id)?.id || randomUUID(),
         sourceUrl: url,
         deadline: job.deadline || '',
-        stage: '관심 기업',
+        stage: '검토 전',
+        decision: 'pending',
         status: '재확인',
         priority: score.priority,
         notes: [
@@ -454,7 +455,13 @@ function lookup(host, _options, callback) {
     else callback(null, records[0].address, 4)
   })
 }
-async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000), image = false, allowURL = () => true) {
+async function readPage(
+  raw,
+  redirects = 0,
+  signal = AbortSignal.timeout(16000),
+  image = false,
+  allowURL = () => true,
+) {
   const url = checkURL(raw)
   if (!allowURL(url.href)) throw Error('공개 회사 자료에 사용할 수 없는 주소입니다.')
   if (redirects > 4) throw Error('채용 페이지의 주소 이동이 너무 많습니다.')
@@ -479,7 +486,9 @@ async function readPage(raw, redirects = 0, signal = AbortSignal.timeout(16000),
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.destroy()
           try {
-            resolve(readPage(new URL(res.headers.location, url).href, redirects + 1, signal, image, allowURL))
+            resolve(
+              readPage(new URL(res.headers.location, url).href, redirects + 1, signal, image, allowURL),
+            )
           } catch (e) {
             reject(e)
           }

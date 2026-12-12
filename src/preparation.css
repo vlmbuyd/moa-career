@@ -103,8 +103,8 @@
   line-height: 1.7;
   color: var(--muted);
 }
-.company-brief select,
-.preparation select {
+.company-brief :is(select, .moa-select),
+.preparation :is(select, .moa-select) {
   font: inherit;
   font-size: 14px;
   color: var(--ink);

@@ -4,7 +4,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
-const { randomUUID } = require('node:crypto')
+const { randomUUID, createHash } = require('node:crypto')
 const readline = require('node:readline')
 
 const defaultRoot = path.join(os.homedir(), 'Library', 'Application Support', 'Moa', 'Library')
@@ -20,7 +20,84 @@ function tool(name, description, properties, required = [], readOnlyHint = true)
     annotations: { readOnlyHint, destructiveHint: false, openWorldHint: false },
   }
 }
+const requestId = { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_:-]{0,95}$' }
+const textBody = { type: 'string', minLength: 1, maxLength: 150000 }
+const shortText = { type: 'string', maxLength: 18000 }
+const client = { type: 'string', enum: ['Claude', 'ChatGPT', 'Codex', '기타'] }
+const jobFields = {
+  company: str,
+  role: str,
+  notes: { type: 'string', maxLength: 150000 },
+  url: { type: 'string', maxLength: 2500 },
+  deadline: { type: 'string', pattern: '^(?:\\d{4}-\\d{2}-\\d{2})?$' },
+  time,
+  priority: { type: 'string', enum: ['우선 지원', '함께 지원', '조건 확인'] },
+  status: { type: 'string', enum: ['모집 중', '재확인', '마감'] },
+}
+const docKind = { type: 'string', enum: ['이력서', '자기소개서', '포트폴리오', '경험', '기타'] }
+const profileFields = Object.fromEntries(
+  ['goal', 'strengths', 'preferences', 'avoid', 'lessons'].map((key) => [key, shortText]),
+)
+function editTool(name, description, properties, required) {
+  return tool(name, description, { requestId, client, ...properties }, ['requestId', ...required], false)
+}
 const tools = [
+  tool(
+    'moa_list_recommendations',
+    '검토 전, 거절 또는 보관한 추천 공고 목록을 읽습니다. 기본값은 검토 전입니다.',
+    { status: { type: 'string', enum: ['pending', 'rejected', 'archived'] } },
+  ),
+  tool(
+    'moa_list_changes',
+    'MCP 편집 요청의 처리 결과를 최신순으로 확인합니다. 요청 ID를 지정하면 접수 중인지도 확인합니다.',
+    { requestId },
+  ),
+  editTool(
+    'moa_create_job',
+    '새 공고를 검토 전 목록에 등록합니다. 지원 결정은 별도로 요청하세요.',
+    jobFields,
+    ['company', 'role'],
+  ),
+  editTool(
+    'moa_update_job',
+    '공고의 회사, 직무, 원문 링크, 메모, 마감 또는 접수 상태를 수정합니다. 전달한 필드만 반영됩니다.',
+    { id: str, ...jobFields },
+    ['id'],
+  ),
+  editTool(
+    'moa_create_document',
+    '공통 또는 회사 자료함에 문서를 만들고 텍스트를 첫 버전으로 저장합니다.',
+    { title: str, kind: docKind, text: textBody, jobId: str, company: str },
+    ['title', 'kind', 'text'],
+  ),
+  editTool(
+    'moa_copy_document',
+    '원본의 특정 버전을 회사 자료함에 복사합니다. 원본 문서와 버전 ID를 보존합니다. 공고를 연결할 때는 작성 중인 공고를 선택하세요.',
+    { sourceId: str, sourceVersionId: str, company: str, jobId: str, title: str },
+    ['sourceId', 'sourceVersionId'],
+  ),
+  editTool(
+    'moa_update_document',
+    '자료 제목을 수정하거나 본문을 새 버전으로 저장합니다. 읽은 버전 ID를 expectedVersionId에 넣으세요. 제출본은 보호됩니다.',
+    { id: str, title: str, text: textBody, expectedVersionId: str },
+    ['id', 'expectedVersionId'],
+  ),
+  editTool(
+    'moa_update_profile',
+    '내 지원 목표와 선호, 강점, 피하고 싶은 환경, 회고를 수정합니다. 전달한 필드만 반영됩니다.',
+    profileFields,
+    [],
+  ),
+  editTool(
+    'moa_decide_recommendation',
+    '사용자가 이 공고의 승인, 거절 또는 다시 검토를 명시적으로 요청했을 때만 호출하세요. 공고 추천이나 자동 수집은 승인 요청이 아닙니다.',
+    {
+      id: str,
+      decision: { type: 'string', enum: ['accepted', 'rejected', 'pending'] },
+      userConfirmed: { type: 'boolean', enum: [true] },
+    },
+    ['id', 'decision', 'userConfirmed'],
+  ),
   tool(
     'moa_read_profile',
     '사용자가 저장한 지원 목표, 팀 문화 선호, 강점과 배운 점을 읽습니다. 이력서 본문이나 연락처는 포함하지 않습니다.',
@@ -108,6 +185,209 @@ function enqueue(root, item) {
     message: '모아에 요청을 보냈어요. 앱에서 반영 결과를 확인해 주세요.',
   }
 }
+const digest = (value) => createHash('sha256').update(value).digest('hex')
+const editActions = new Set(
+  tools.filter((t) => t.inputSchema.required.includes('requestId')).map((t) => t.name),
+)
+function makeEdit(name, args) {
+  validate(
+    tools.find((tool) => tool.name === name && editActions.has(name)),
+    args,
+  )
+  const ordered = Object.fromEntries(
+    Object.keys(args)
+      .sort()
+      .map((key) => [key, args[key]]),
+  )
+  return { type: 'edit', action: name, args: ordered, hash: digest(name + '\n' + JSON.stringify(ordered)) }
+}
+function receiptView(record) {
+  const { hash, ...visible } = record
+  return visible
+}
+function receiptFor(item, state) {
+  const record = state.mcpChanges?.find((entry) => entry.requestId === item.args.requestId)
+  if (!record) return
+  if (record.hash !== item.hash)
+    throw Error('이 요청 ID는 다른 내용에 사용했어요. 새 요청 ID를 입력해 주세요.')
+  return { queued: false, ...receiptView(record) }
+}
+const editFile = (root, id) => path.join(root, 'inbox', 'edit-' + digest(id) + '.json')
+function queueEdit(root, state, item) {
+  const previous = receiptFor(item, state)
+  if (previous) return previous
+  const target = editFile(root, item.args.requestId)
+  const pending = () => {
+    try {
+      const entry = JSON.parse(fs.readFileSync(target, 'utf8'))
+      if (entry.hash !== item.hash) throw Error('같은 요청 ID로 다른 내용이 접수됐어요.')
+      return true
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+      return false
+    }
+  }
+  if (!pending()) {
+    editChanges(state, item)
+    fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 })
+    const temp = target + '.' + randomUUID() + '.part'
+    fs.writeFileSync(temp, JSON.stringify(item), { flag: 'wx', mode: 0o600, flush: true })
+    try {
+      fs.linkSync(temp, target)
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+      pending()
+    } finally {
+      fs.unlinkSync(temp)
+    }
+  }
+  return { queued: true, requestId: item.args.requestId, status: 'queued' }
+}
+function docLocked(doc, job) {
+  if (doc.locked || doc.submittedAt) return true
+  if (!job || !['이력서', '자기소개서', '포트폴리오'].includes(doc.kind)) return false
+  return (
+    [
+      '지원 완료',
+      '서류 검토',
+      '전형 진행',
+      '과제',
+      '면접',
+      '합격',
+      '불합격',
+      '서류 탈락',
+      '면접 탈락',
+      '과제 탈락',
+    ].includes(job.stage) ||
+    (job.stage === '포기' && !!job.appliedAt)
+  )
+}
+function editChanges(state, item, at = new Date().toISOString()) {
+  const { action, args, hash } = item
+  const safe = makeEdit(action, args)
+  if (hash !== safe.hash) throw Error('접수한 요청의 내용이 달라졌어요.')
+  const source = 'MCP' + (args.client ? ' · ' + args.client : '')
+  const entityId = 'mcp-' + digest(args.requestId).slice(0, 32)
+  const fields = Object.fromEntries(
+    Object.entries(args).filter(([k]) => !['requestId', 'id', 'client', 'expectedVersionId'].includes(k)),
+  )
+  if (!Object.keys(fields).length) throw Error('수정할 항목을 한 가지 이상 입력해 주세요.')
+  if (action === 'moa_decide_recommendation') {
+    const { changes, job } = require('./decisions.cjs').decideJob(state, args, at)
+    return { changes, entityId: job.id }
+  }
+  if (action === 'moa_update_profile') {
+    const profile = { ...(state.profile || { strengths: '', preferences: '', avoid: '', lessons: '' }) }
+    const changes = {}
+    if (Object.hasOwn(fields, 'goal')) {
+      changes.settings = { ...state.settings, goal: fields.goal }
+      delete fields.goal
+    }
+    if (Object.keys(fields).length) changes.profile = { ...profile, ...fields, updatedAt: at }
+    return { changes, entityId: 'profile' }
+  }
+  if (action.endsWith('_job')) {
+    if (
+      fields.deadline &&
+      (!Number.isFinite(Date.parse(fields.deadline)) ||
+        new Date(fields.deadline).toISOString().slice(0, 10) !== fields.deadline)
+    )
+      throw Error('마감 날짜를 확인해 주세요.')
+    if (fields.url) {
+      let url
+      try {
+        url = new URL(fields.url)
+      } catch {}
+      if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+        throw Error('공고의 웹 주소를 확인해 주세요.')
+    }
+    for (const k of ['company', 'role']) if (fields[k]) fields[k] = fields[k].trim()
+    if (Object.hasOwn(fields, 'notes')) fields.notesFormat = 'markdown'
+    const rows = state.jobs,
+      selected = rows.find((j) => j.id === args.id && !j.archived)
+    if (args.id && !selected) throw Error('수정할 공고를 찾지 못했어요.')
+    const { postingKey } = require('./decisions.cjs')
+    if (
+      fields.url &&
+      (!selected || fields.url !== selected.url) &&
+      [...rows, ...(state.scan?.found || [])].some(
+        (j) => j.id !== selected?.id && j.url && postingKey(j.url) === postingKey(fields.url),
+      )
+    )
+      throw Error('같은 주소의 공고가 있어요. 기존 공고를 선택해 주세요.')
+    const job = {
+      ...(selected || {
+        id: entityId,
+        stage: '검토 전',
+        decision: 'pending',
+        url: '',
+        notes: '',
+        deadline: '',
+        source,
+        priority: '조건 확인',
+        status: '재확인',
+      }),
+      ...fields,
+    }
+    return {
+      changes: { jobs: selected ? rows.map((j) => (j === selected ? job : j)) : [job, ...rows] },
+      entityId: job.id,
+    }
+  }
+  if (action === 'moa_copy_document') {
+    const original = state.docs.find((doc) => doc.id === args.sourceId && !doc.trashedAt)
+    const version = original?.versions.find((v) => v.id === args.sourceVersionId)
+    if (!version) throw Error('복사할 원본과 버전을 다시 확인해 주세요.')
+    const job = state.jobs.find((j) => j.id === args.jobId && !j.archived)
+    if (args.jobId && (!job || !['서류 작성', '작성 중'].includes(job.stage)))
+      throw Error('사본을 연결할 작성 중 공고를 선택해 주세요.')
+    const company = job?.company || args.company?.trim()
+    if (!company) throw Error('사본을 보관할 회사나 공고를 입력해 주세요.')
+    const doc = {
+      id: entityId,
+      title: args.title?.trim() || company + ' / ' + original.title,
+      kind: original.kind,
+      sourceId: original.id,
+      sourceVersionId: version.id,
+      company,
+      jobId: job?.id,
+      updatedAt: at,
+      versions: [{ ...version, id: entityId + '-v', label: source + ' · 원본 사본', createdAt: at }],
+    }
+    return { changes: { docs: [doc, ...state.docs] }, entityId: doc.id }
+  }
+  const prev = state.docs.find((d) => d.id === args.id && !d.trashedAt)
+  if (args.id && !prev) throw Error('수정할 자료를 찾지 못했어요.')
+  const job = state.jobs.find((j) => j.id === (prev?.jobId || fields.jobId))
+  if (fields.jobId && (!job || job.archived)) throw Error('연결할 공고를 찾지 못했어요.')
+  const doc = prev || {
+    id: entityId,
+    kind: fields.kind,
+    title: fields.title.trim(),
+    company: job?.company || fields.company?.trim(),
+    jobId: job?.id,
+    versions: [],
+  }
+  if (docLocked(doc, job)) throw Error('제출본은 보호됩니다. 새 문서를 만들어 수정해 주세요.')
+  if (prev && prev.versions.at(-1)?.id !== args.expectedVersionId)
+    throw Error('자료에 새 버전이 있어요. 최신 본문을 읽고 다시 요청해 주세요.')
+  const next = { ...doc, title: fields.title?.trim() || doc.title, updatedAt: at }
+  let file
+  if (fields.text) {
+    const versionId = entityId + '-v'
+    const local = path.join('Documents', versionId, 'MCP.md')
+    next.versions = [
+      ...doc.versions,
+      { id: versionId, text: fields.text, label: source, file: local, createdAt: at },
+    ]
+    file = { path: local, text: fields.text }
+  }
+  return {
+    changes: { docs: prev ? state.docs.map((d) => (d === prev ? next : d)) : [next, ...state.docs] },
+    entityId: doc.id,
+    file,
+  }
+}
 function readState(root) {
   try {
     const state = JSON.parse(fs.readFileSync(path.join(root, 'state.json'), 'utf8'))
@@ -123,6 +403,7 @@ function execute(root, name, args = {}) {
     args,
   )
   const state = readState(root)
+  if (editActions.has(name)) return queueEdit(root, state, makeEdit(name, args))
   const jobs = state.jobs.filter((job) => !job.archived)
   const docs = state.docs.filter((doc) => !doc.trashedAt)
   const jobSummary = ({
@@ -138,6 +419,7 @@ function execute(root, name, args = {}) {
     closedAt,
     resultStage,
     resultNote,
+    decision,
   }) => ({
     id,
     company,
@@ -151,20 +433,49 @@ function execute(root, name, args = {}) {
     closedAt,
     resultStage,
     resultNote,
+    decision,
   })
-  const docSummary = ({ id, title, kind, jobId, company, submittedAt, locked, versions, updatedAt }) => ({
+  const docSummary = ({
     id,
     title,
     kind,
     jobId,
     company,
     submittedAt,
+    locked,
+    versions,
+    updatedAt,
+    sourceId,
+    sourceVersionId,
+  }) => ({
+    id,
+    title,
+    kind,
+    jobId,
+    company,
+    submittedAt,
+    sourceId,
+    sourceVersionId,
     locked: !!locked,
     updatedAt,
     versions: versions.map(({ id, createdAt, label }) => ({ id, createdAt, label })),
   })
   const matches = (s) => s.toLocaleLowerCase().includes((args.search || '').trim().toLocaleLowerCase())
   switch (name) {
+    case 'moa_list_changes': {
+      const entries = state.mcpChanges || []
+      if (!args.requestId) return entries.slice(0, 100).map(receiptView)
+      const previous = entries.find((e) => e.requestId === args.requestId)
+      if (previous) return receiptView(previous)
+      return {
+        requestId: args.requestId,
+        status: fs.existsSync(editFile(root, args.requestId)) ? 'queued' : 'unknown',
+      }
+    }
+    case 'moa_list_recommendations':
+      return require('./decisions.cjs')
+        .reviewCandidates(state)
+        [args.status || 'pending'].map((j) => ({ ...jobSummary(j), url: j.url, notes: j.notes }))
     case 'moa_read_profile':
       return { goal: state.settings?.goal || '', profile: state.profile || {} }
     case 'moa_list':
@@ -212,9 +523,14 @@ function execute(root, name, args = {}) {
       if (
         !doc?.jobId ||
         doc.locked ||
-        !jobs.some((j) => j.id === doc.jobId && ['관심 기업', '서류 작성'].includes(j.stage))
+        doc.submittedAt ||
+        !jobs.some(
+          (j) =>
+            j.id === doc.jobId &&
+            ['관심 기업', '관심 공고', '검토 전', '서류 작성', '작성 중'].includes(j.stage),
+        )
       )
-        throw Error('관심 기업 또는 서류 작성 중인 공고에 연결한 편집 가능한 문서를 선택해 주세요.')
+        throw Error('검토 전이나 작성 중인 공고에 연결한 편집 가능한 문서를 선택해 주세요.')
       return enqueue(root, { type: 'version', docId: doc.id, text: args.text })
     }
   }
@@ -282,4 +598,4 @@ if (require.main === module) {
     if (response) process.stdout.write(JSON.stringify(response) + '\n')
   })
 }
-module.exports = { reply, execute }
+module.exports = { reply, execute, editChanges, receiptFor, makeEdit }

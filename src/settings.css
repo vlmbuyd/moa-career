@@ -287,3 +287,30 @@
     transition: none;
   }
 }
+
+.ms-model-edit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.ms-model-edit input {
+  width: min(220px, 100%);
+}
+.ms-model-hint {
+  display: block;
+  margin-top: 6px;
+}
+
+.ms-mcp-history {
+  margin: 15px 0;
+  font-size: 13px;
+}
+.ms-mcp-history li {
+  padding: 7px 0;
+}
+.ms-mcp-history li span {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}

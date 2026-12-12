@@ -1,3 +1,5 @@
+import Select from './Select'
+import { providerNames, resolveProvider, type Provider } from './AIProvider'
 import { companyKey } from './Company'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -28,6 +30,23 @@ import { call, err, type Tools } from './shared'
 import type { Settings as Preferences } from './types'
 import './settings.css'
 
+type Connection = 'missing' | 'login' | 'unknown' | 'connected' | 'key'
+const editLabels: Record<string, string> = {
+  moa_create_job: '공고 등록',
+  moa_update_job: '공고 수정',
+  moa_update_profile: '지원 기준 수정',
+  moa_create_document: '자료 만들기',
+  moa_copy_document: '회사별 사본 만들기',
+  moa_update_document: '자료 수정',
+  moa_decide_recommendation: '추천 검토',
+}
+const connectionLabels = {
+  key: 'CLI에 API 키 연결됨',
+  missing: '미설치',
+  login: '로그인 필요',
+  unknown: '로그인 상태 확인 필요',
+  connected: '로그인됨',
+}
 type Update = { status: string; message: string; version: string }
 type Props = Tools & {
   meta: { version: string; root: string; login: boolean }
@@ -109,6 +128,39 @@ function Status({ active, children }: { active: boolean; children: ReactNode }) 
     <span className={'ms-state' + (active ? ' is-ok' : '')}>
       <i />
       {children}
+    </span>
+  )
+}
+function ModelId({
+  value,
+  label,
+  onSave,
+}: {
+  value: string
+  label: string
+  onSave: (value: string) => void
+}) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const valid = !draft.trim() || /^[a-zA-Z0-9][a-zA-Z0-9._:/[\]-]{0,127}$/.test(draft.trim())
+  const commit = () => {
+    if (valid && draft.trim() !== value) onSave(draft.trim())
+  }
+  return (
+    <span>
+      <input
+        aria-label={label}
+        placeholder="CLI 기본 모델"
+        value={draft}
+        maxLength={128}
+        aria-invalid={!valid}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+        }}
+      />
+      {!valid && <small role="alert">공백 없이 모델 ID를 입력해 주세요.</small>}
     </span>
   )
 }
@@ -294,13 +346,13 @@ function Sources({
         >
           <label>
             채용 서비스
-            <select value={provider} onChange={(e) => choose(e.target.value)}>
+            <Select value={provider} onChange={(e) => choose(e.target.value)}>
               {Object.entries(providers).map(([id, item]) => (
                 <option key={id} value={id}>
                   {item}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label>
             공고판 ID
@@ -344,7 +396,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
   const [busy, setBusy] = useState<Record<string, boolean>>({})
   const [latest, setLatest] = useState<Update | undefined>(update)
   const [daru, setDaru] = useState<boolean>()
-  const [models, setModels] = useState<{ codex: boolean; claude: boolean }>()
+  const [models, setModels] = useState<Record<Provider, Connection>>()
   const [watchForm, setWatchForm] = useState(false)
   const [watchName, setWatchName] = useState('')
   const [watchURL, setWatchURL] = useState('')
@@ -406,7 +458,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
         if (mounted) setDaru(false)
       })
     window.moa
-      .coach('providers')
+      .coach('connections')
       .then((result) => {
         if (mounted) setModels(result)
       })
@@ -487,7 +539,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
             <Row
               name="테마"
               action={
-                <select
+                <Select
                   aria-label="테마"
                   value={prefs.theme || 'dark'}
                   onChange={(e) => save({ theme: e.target.value as Preferences['theme'] })}
@@ -495,7 +547,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                   <option value="dark">다크</option>
                   <option value="light">라이트</option>
                   <option value="system">시스템 설정</option>
-                </select>
+                </Select>
               }
             >
               기본 테마는 다크예요. 원하는 밝기로 바꿔 사용할 수 있어요.
@@ -630,7 +682,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
               action={
                 <div className="actions">
                   {prefs.auto && (
-                    <select
+                    <Select
                       aria-label="공고 확인 간격"
                       value={prefs.scanInterval || 60}
                       onChange={(e) => save({ scanInterval: Number(e.target.value) })}
@@ -640,7 +692,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                       <option value={60}>1시간마다</option>
                       <option value={180}>3시간마다</option>
                       <option value={360}>6시간마다</option>
-                    </select>
+                    </Select>
                   )}
                   <Toggle
                     label="새 공고 주기적으로 확인"
@@ -827,20 +879,63 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
             }
           >
             <Row
-              name="이 Mac의 모델 연결"
+              name="기본 AI 연결"
               action={
-                models && (
-                  <div className="actions">
-                    <Status active={models.codex}>Codex {models.codex ? '설치됨' : '미설치'}</Status>
-                    <Status active={models.claude}>
-                      Claude Code {models.claude ? '설치됨' : '미설치'}
-                    </Status>
-                  </div>
-                )
+                <Select
+                  aria-label="기본 AI 연결"
+                  value={resolveProvider(undefined, prefs)}
+                  onChange={(e) => save({ aiProvider: e.target.value as Provider })}
+                >
+                  <option value="codex">ChatGPT (Codex)</option>
+                  <option value="claude">Claude Code</option>
+                </Select>
               }
             >
-              설치한 도구에서 로그인한 계정을 사용해요. AI에 보낸 질문과 선택한 자료는 해당 서비스로
-              전송돼요.
+              채팅, 지원 준비, 회사 조사와 텍스트 면접에서 먼저 사용할 계정을 선택하세요. 각 화면에서 이번
+              요청의 연결을 바꿀 수 있어요.
+            </Row>
+            {(['codex', 'claude'] as const).map((id) => (
+              <Row
+                key={id}
+                name={providerNames[id]}
+                action={
+                  <label className="ms-model-edit">
+                    모델 ID
+                    <ModelId
+                      key={id}
+                      value={prefs.aiModels?.[id] || ''}
+                      label={providerNames[id] + ' 모델 ID'}
+                      onSave={(model) => save({ aiModels: { ...current.current.aiModels, [id]: model } })}
+                    />
+                  </label>
+                }
+              >
+                <Status active={models?.[id] === 'connected'}>
+                  {models ? connectionLabels[models[id]] : '확인 중…'}
+                </Status>
+                <span className="ms-model-hint">
+                  터미널 연결 명령 <code>{id === 'codex' ? 'codex login' : 'claude auth login'}</code>
+                </span>
+              </Row>
+            ))}
+            <Row
+              name="구독 계정과 모델"
+              action={
+                <button
+                  className="btn"
+                  disabled={busy.ai}
+                  onClick={() =>
+                    run('ai', async () => {
+                      setModels(await window.moa.coach('connections'))
+                    })
+                  }
+                >
+                  {busy.ai ? '확인 중…' : '로그인 상태 확인'}
+                </button>
+              }
+            >
+              설치한 CLI의 로그인을 사용해요. 모델 ID를 비우면 CLI가 모델을 선택해요. 질문과 선택한 자료는
+              해당 서비스에 전송돼요.
             </Row>
             <Row
               name="외부 AI에 모아 연결하기"
@@ -859,9 +954,28 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 </button>
               }
             >
-              연결한 AI는 공고와 일정, 문서의 원문을 읽을 수 있어요. 일정 수정과 지원용 문서의 새 버전
-              추가도 요청할 수 있어요. 문서의 연락처는 가리지 않아요.
+              연결한 AI가 공고와 내 지원 기준을 수정하거나 자료에 새 버전을 추가할 수 있어요. 자료 원문에는
+              연락처가 포함될 수 있어요.
             </Row>
+            {!!state.mcpChanges?.length && (
+              <details className="ms-mcp-history">
+                <summary>외부 AI 편집 기록</summary>
+                <ul>
+                  {state.mcpChanges.slice(0, 30).map((entry) => (
+                    <li key={entry.requestId}>
+                      <strong>
+                        {editLabels[entry.action] || entry.action} ·{' '}
+                        {entry.status === 'blocked' ? '미반영' : '반영됨'}
+                      </strong>
+                      <span>
+                        {entry.source} · {new Date(entry.at).toLocaleString('ko-KR')}
+                      </span>
+                      {entry.message && <span>{entry.message}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </Section>
         </>
       )}

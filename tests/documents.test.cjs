@@ -1,4 +1,5 @@
 const test = require('node:test')
+const { chooseOption } = require('./controls-helper.cjs')
 const assert = require('node:assert/strict')
 const path = require('node:path')
 const fs = require('node:fs/promises')
@@ -48,13 +49,13 @@ test('reveal accepts version files only, including MCP versions', async (t) => {
 
 test('PDF title uses the first rendered h1 in both ATX and Setext syntax', () => {
   const body = (text) => printHTML('파일 제목', text).split('<body>')[1]
-  for (const text of ['# 이름\n\n본문', '\n이름\n===\n\n본문', '  # 이름\n\n본문']) {
+  for (const text of ['# 이름\n\n본문', '\n이름\n===\n\n본문', '  # 이름\n\n본문', '<h1>이름</h1>']) {
     const result = body(text)
     assert.equal(result.match(/<h1>/g)?.length, 1)
     assert.match(result, /^<h1>이름<\/h1>/)
     assert.ok(!result.includes('파일 제목'))
   }
-  for (const text of ['소개\n---', '## 소개', '    # 코드 예시', '<h1>본문 예시</h1>']) {
+  for (const text of ['소개\n---', '## 소개', '    # 코드 예시']) {
     assert.match(body(text), /^<h1>파일 제목<\/h1>/)
   }
 })
@@ -174,6 +175,7 @@ test(
   import {useState} from 'react'
   import Documents from './src/Documents'
   import Planner from './src/Planner'
+  import {DialogHost} from './src/Dialogs'
   const jobs=[{id:'a',company:'테스트 기업',role:'웹 개발자',stage:'서류 작성',deadline:'2026-12-15'}]
   function App() {
    const [s,set]=useState({docs:[],documentFolders:[],jobs,events:[],routines:[],settings:{daru:true}})
@@ -197,7 +199,7 @@ test(
    }}
    return screen==='docs'?<Documents docs={s.docs} folders={s.documentFolders} onFoldersChange={documentFolders=>patch({documentFolders})} onChange={docs=>patch({docs})} jobs={s.jobs} toast={toast}/>:<Planner state={s} patch={patch} toast={toast} openJob={console.log}/>
   }
-  createRoot(document.getElementById('root')).render(<App/>)
+  createRoot(document.getElementById('root')).render(<><App/><DialogHost/></>)
   `
     const bundle = await esbuild.build({
       stdin: { contents: app, loader: 'tsx', resolveDir: process.cwd() },
@@ -251,11 +253,26 @@ test(
       assert.ok((await page.locator('.mdoc-changes').innerText()).includes('수정 내용'))
       await click('이 버전 복원')
       assert.equal((await data()).docs[0].versions[2].text, '첫 번째 내용')
+      await click('버전 비교')
+      assert.match(await page.locator('.mdoc-changes').innerText(), /수정 내용/)
+      await page
+        .locator('.mdoc-timeline button')
+        .filter({ has: txt('v1') })
+        .click()
       await click('사본 만들기')
-      await label('사본을 연결할 공고').selectOption('a')
+      await chooseOption(label('사본을 연결할 공고'), 'a')
       await click('복사')
       assert.equal((await data()).docs.length, 2)
-      assert.equal((await data()).docs[0].jobId, 'a')
+      const [copy, source] = (await data()).docs
+      assert.equal(copy.jobId, 'a')
+      assert.equal(copy.sourceId, source.id)
+      assert.equal(copy.sourceVersionId, source.versions[0].id)
+      assert.equal(copy.versions[0].file, source.versions[0].file)
+      assert.equal(copy.versions[0].text, source.versions[0].text)
+      await click('이 사본의 원본 · v1')
+      assert.equal(await page.locator('.mdoc-timeline [aria-current] b').innerText(), 'v1')
+      assert.equal(await label('문서 본문').inputValue(), source.versions[0].text)
+      await page.locator('.mdoc-nav-link').filter({ hasText: copy.title }).click()
       await click('편집')
       await label('문서 본문').fill('기업용 수정')
       await page.keyboard.press('Control+s')
@@ -263,6 +280,7 @@ test(
       await click('제출본 잠그기')
       await click('잠그기')
       assert.equal(await label('문서 본문').isEditable(), false)
+      assert.equal(await page.getByRole('button', { name: '파일 버전 추가', exact: true }).count(), 0)
       assert.equal((await data()).docs[1].versions.at(-1).text, '첫 번째 내용')
       await click('휴지통으로 이동')
       await page.locator('.mdoc-confirm .primary').click()
@@ -285,7 +303,7 @@ test(
       await page.locator('.mdoc-render h2').waitFor()
       await page.keyboard.press('Control+s')
       await txt('v2 저장됨').waitFor()
-      await click('새 버전 가져오기')
+      await click('파일 버전 추가')
       await page.getByAltText('PDF 원본 1페이지').waitFor()
       await click('편집')
       await label('문서 본문').fill('PDF에서 수정한 내용')
@@ -316,9 +334,9 @@ test(
       await page.evaluate(() => window.switchScreen('docs'))
       await folder('아침 스튜디오').click()
       await click('새 문서')
-      assert.equal(await label('보관 폴더').inputValue(), 'org:아침스튜디오')
+      assert.equal(await label('보관 폴더').getAttribute('value'), 'org:아침스튜디오')
       await label('문서 제목').fill('지원 동기 정리')
-      await label('문서 종류').selectOption('자기소개서')
+      await chooseOption(label('문서 종류'), '자기소개서')
       await label('문서 본문').fill('팀 문화와 피드백')
       await page.keyboard.press('Control+s')
       await txt('v1 저장됨').waitFor()
@@ -349,9 +367,9 @@ test(
       assert.deepEqual(withDrop.slice(1), beforeDrop)
       await page.locator('.mdoc-back').click()
       await click('필터 · 정렬')
-      await label('문서 종류').selectOption('자기소개서')
+      await chooseOption(label('문서 종류'), '자기소개서')
       assert.equal(await page.locator('button.mdoc-row').count(), 1)
-      await label('정렬').selectOption('이름순')
+      await chooseOption(label('정렬'), '이름순')
       await click('필터 닫기')
       assert.equal(await page.locator('button.mdoc-row').count(), 1)
       await rootFolders()
@@ -442,6 +460,7 @@ test(
       assert.deepEqual(await page.evaluate(() => window.daruCalls), ['status'])
       await page.locator('.mpl-detail').first().click()
       await click('다루에도 저장')
+      await page.getByRole('alertdialog').getByRole('button', { name: '저장', exact: true }).click()
       await page.waitForFunction(() => window.sendCount === 2)
       assert.deepEqual(await page.evaluate(() => window.daruCalls), ['status', 'save', 'save'])
       assert.equal((await data()).events[0].daruId, 'z')

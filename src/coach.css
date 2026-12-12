@@ -38,7 +38,7 @@
   color: var(--ink);
   box-sizing: border-box;
 }
-.coach select {
+.coach :is(select, .moa-select) {
   height: 37px;
   padding: 0 10px;
   text-overflow: ellipsis;
@@ -403,7 +403,7 @@
   margin-bottom: 7px;
   font-size: 14px;
 }
-.coach .co-compose select {
+.coach .co-compose :is(select, .moa-select) {
   border: 0;
   background: var(--bg);
   font-size: 12px;

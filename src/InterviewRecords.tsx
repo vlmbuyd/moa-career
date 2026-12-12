@@ -1,3 +1,4 @@
+import Select from './Select'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -113,7 +114,12 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
     } catch {
       /* Private draft storage may be unavailable. */
     }
-    return { ...blank, job: initialJob?.id || '', company: initialJob?.company || '' }
+    return {
+      ...blank,
+      provider: state.settings.aiProvider === 'claude' ? 'Claude' : 'ChatGPT',
+      job: initialJob?.id || '',
+      company: initialJob?.company || '',
+    }
   })
   const [pane, setPane] = useState<Pane>('voice')
   const [step, setStep] = useState<Step>('materials')
@@ -230,16 +236,16 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
     <div className="iv-two">
       <label className="iv-field">
         회사 폴더
-        <select value={company} onChange={(e) => changeCompany(e.target.value)}>
+        <Select value={company} onChange={(e) => changeCompany(e.target.value)}>
           <option value="">공통 자료</option>
           {companies.map((name) => (
             <option key={name}>{name}</option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="iv-field">
         지원 공고
-        <select value={draft.job} onChange={(e) => update({ job: e.target.value, docs: [], extra: '' })}>
+        <Select value={draft.job} onChange={(e) => update({ job: e.target.value, docs: [], extra: '' })}>
           <option value="">공고 연결 안 함</option>
           {state.jobs
             .filter((j) => !j.archived && !!company && companyKey(j.company) === companyKey(company))
@@ -248,18 +254,18 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
                 {j.role}
               </option>
             ))}
-        </select>
+        </Select>
       </label>
     </div>
   )
   const kindPicker = (
     <label className="iv-field">
       면접 유형
-      <select value={draft.kind} onChange={(e) => update({ kind: e.target.value as Kind })}>
+      <Select value={draft.kind} onChange={(e) => update({ kind: e.target.value as Kind })}>
         {kinds.map((k) => (
           <option key={k}>{k}</option>
         ))}
-      </select>
+      </Select>
     </label>
   )
   function materialUI() {
@@ -279,7 +285,7 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
         </div>
         <div className="iv-field">
           <label htmlFor="iv-doc">참고 문서</label>
-          <select
+          <Select
             id="iv-doc"
             value=""
             disabled={picked.length >= 3}
@@ -298,7 +304,7 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
                   {d.versions.at(-1)?.text?.trim() ? '' : ' (텍스트 없음)'}
                 </option>
               ))}
-          </select>
+          </Select>
           {picked.length > 0 && (
             <div className="iv-tags">
               {picked.map((d) => (
@@ -436,11 +442,11 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
           {kindPicker}
           <label className="iv-field">
             면접을 진행한 곳
-            <select value={draft.provider} onChange={(e) => update({ provider: e.target.value })}>
+            <Select value={draft.provider} onChange={(e) => update({ provider: e.target.value })}>
               <option>ChatGPT</option>
               <option>Claude</option>
               <option>기타</option>
-            </select>
+            </Select>
           </label>
         </div>
         <label className="iv-field">
@@ -567,7 +573,7 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
         <aside className="iv-panel iv-list">
           <label className="iv-field">
             회사별 기록
-            <select
+            <Select
               value={recordFilter}
               onChange={(e) => {
                 setRecordFilter(e.target.value)
@@ -578,7 +584,7 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
               {companies.map((name) => (
                 <option key={name}>{name}</option>
               ))}
-            </select>
+            </Select>
           </label>
           {visible.map((r) => (
             <button
@@ -693,6 +699,7 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
         <Coach
           embedded
           mode="interview"
+          settings={state.settings}
           jobs={state.jobs}
           docs={state.docs}
           value={state.coach}

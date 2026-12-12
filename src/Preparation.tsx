@@ -1,3 +1,5 @@
+import Select from './Select'
+import AIProvider, { resolveProvider } from './AIProvider'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Sparkles, Save, ArrowUpRight } from 'lucide-react'
 import type { Job, State } from './types'
@@ -24,7 +26,8 @@ function PreparationForm({ job, state, patch, go, toast }: Props) {
   const [question, setQuestion] = useState(previous?.question || '')
   const [selected, setSelected] = useState<string[]>(previous?.sources || [])
   const [result, setResult] = useState<Result | undefined>(previous)
-  const [provider, setProvider] = useState('codex')
+  const [override, setOverride] = useState('')
+  const provider = resolveProvider(override, state?.settings)
   const [operation, setOperation] = useState<'' | 'generate' | 'save'>('')
   const [error, setError] = useState('')
   const lock = useRef(false)
@@ -133,11 +136,11 @@ function PreparationForm({ job, state, patch, go, toast }: Props) {
       <div className="prep-form">
         <label className="field">
           준비할 문서
-          <select disabled={busy} value={kind} onChange={(e) => setKind(e.target.value)}>
+          <Select disabled={busy} value={kind} onChange={(e) => setKind(e.target.value)}>
             {['자기소개서', '이력서', '포트폴리오', '지원 전략'].map((k) => (
               <option key={k}>{k}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="field stretch">
           자기소개서 문항 또는 요청
@@ -201,7 +204,7 @@ function PreparationForm({ job, state, patch, go, toast }: Props) {
       {!!other.length && (
         <label className="field">
           다른 자료 추가
-          <select
+          <Select
             disabled={busy}
             value=""
             onChange={(e) => {
@@ -214,19 +217,17 @@ function PreparationForm({ job, state, patch, go, toast }: Props) {
                 {d.title} / {d.kind}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
       <div className="actions">
-        <select
-          disabled={busy}
-          aria-label="지원 준비 모델"
-          value={provider}
-          onChange={(e) => setProvider(e.target.value)}
-        >
-          <option value="codex">ChatGPT (Codex)</option>
-          <option value="claude">Claude Code</option>
-        </select>
+        <AIProvider
+          label="지원 준비 모델"
+          settings={state?.settings}
+          override={override}
+          set={setOverride}
+          disabled={!!busy}
+        />
         <button className="btn primary" disabled={busy} onClick={generate}>
           <Sparkles size={15} />
           {operation === 'generate' ? '선택한 자료로 작성 중…' : '맞춤 초안 만들기'}

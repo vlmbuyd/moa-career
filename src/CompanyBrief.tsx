@@ -1,3 +1,4 @@
+import AIProvider, { resolveProvider, type Provider } from './AIProvider'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Building2, RefreshCw, Search } from 'lucide-react'
 import { useBrand } from './Company'
@@ -11,7 +12,8 @@ export default function CompanyBrief({ job, state }: { job: Job; state?: State }
     [data, setData] = useState<any>(),
     [busy, setBusy] = useState(''),
     [error, setError] = useState(''),
-    [provider, setProvider] = useState('codex')
+    [override, setOverride] = useState('')
+  const provider = resolveProvider(override, state?.settings)
   const latest = useRef(0)
   const inputs = { company: job.company, url: job.url, website: brand.website, careers: brand.careers }
   const fingerprint = JSON.stringify(inputs)
@@ -97,14 +99,13 @@ export default function CompanyBrief({ job, state }: { job: Job; state?: State }
           </p>
         </div>
         <div className="actions">
-          <select
-            aria-label="회사 조사 모델"
-            value={provider}
-            onChange={(e) => setProvider(e.target.value)}
-          >
-            <option value="codex">ChatGPT (Codex)</option>
-            <option value="claude">Claude Code</option>
-          </select>
+          <AIProvider
+            label="회사 조사 모델"
+            settings={state?.settings}
+            override={override}
+            set={setOverride}
+            disabled={!!busy}
+          />
           <button className="btn primary" disabled={!!busy} onClick={() => load(true, true)}>
             <Search size={14} />
             {busy === 'deep' ? '공개 자료 조사 중…' : '공개 자료 조사'}
@@ -183,7 +184,7 @@ function CompanyFit({
   job: Job
   state: State
   data?: ComparisonInput
-  provider: string
+  provider: Provider
   collecting: boolean
 }) {
   const key = 'moa.company-comparison.v1.' + job.id
@@ -191,7 +192,7 @@ function CompanyFit({
     () => comparisonMaterials(state, job, data || {}),
     [state.settings.goal, state.profile, job.company, job.notes, job.url, job.role, data],
   )
-  const signature = provider + '\n' + materials.prompt
+  const signature = provider + '\n' + (state.settings.aiModels?.[provider] || '') + '\n' + materials.prompt
   const [fingerprint, setFingerprint] = useState<{ input: string; stamp: string }>()
   const [saved, setSaved] = useState<SavedFit | null>(() => {
     try {

@@ -1,13 +1,19 @@
 const test = require('node:test'),
   assert = require('node:assert/strict')
-const { workflowGroup, groupFilter, changeWorkflow, resultLabel } = require('../src/workflow.ts')
+const {
+  workflowGroup,
+  groupFilter,
+  changeWorkflow,
+  resultLabel,
+  mergeJobEdit,
+} = require('../src/workflow.ts')
 const now = '2026-12-12T10:00:00.000Z'
 test('compatibility with saved stages and old filters', () => {
   for (const stage of ['면접', '과제', '전형 진행', '서류 검토', '지원 완료'])
     assert.equal(workflowGroup(stage), '제출·전형')
   for (const stage of ['서류 탈락', '면접 탈락', '합격', '불합격', '포기'])
     assert.equal(workflowGroup(stage), '결과 기록')
-  assert.equal(groupFilter('관심 기업'), '관심 공고')
+  assert.equal(groupFilter('관심 기업'), '전체')
   assert.equal(groupFilter('서류 작성'), '작성 중')
   assert.equal(groupFilter('보관함'), '보관함')
   assert.equal(groupFilter('unknown'), '전체')
@@ -61,8 +67,24 @@ test('legacy result notes survive reopening, and missing application dates stay 
   )
 })
 
+test('MCP로 지원을 결정하는 동안 편집한 메모를 저장해도 최신 결정과 이력이 유지된다', () => {
+  const base = { id: 'j', stage: '검토 전', decision: 'pending', notes: '이전 메모' }
+  const updated = {
+    ...base,
+    stage: '서류 작성',
+    decision: 'accepted',
+    decisionAt: now,
+    history: [{ stage: '서류 작성', at: now }],
+  }
+  assert.deepEqual(mergeJobEdit(base, { ...base, notes: '수정 메모' }, updated), {
+    ...updated,
+    notes: '수정 메모',
+  })
+  assert.throws(() => mergeJobEdit(base, { ...base, stage: '불합격' }, updated), /다른 창/)
+})
+
 test(
-  'discovery, separate saves, submission, outcome and retry work together in the renderer',
+  'review, decline, reconsider, explicit acceptance, submission and outcome work in the renderer',
   { skip: process.env.MOA_UI_TEST !== '1' },
   async () => {
     const { chromium } = require('playwright-core'),
@@ -78,6 +100,27 @@ test(
       notes: '예시 업무',
       notesFormat: 'markdown',
     }
+    s.docs = [
+      {
+        id: 'linked',
+        title: '보관한 이력서',
+        kind: '이력서',
+        jobId: seed.id,
+        updatedAt: now,
+        versions: [{ id: 'v1', createdAt: now, text: '기존 이력서 본문' }],
+      },
+    ]
+    s.jobs = [
+      { ...seed, stage: '검토 전', decision: 'pending' },
+      {
+        ...seed,
+        id: 'existing',
+        company: '가상 검토 회사',
+        stage: '검토 전',
+        decision: 'pending',
+        url: 'https://example.org/pending',
+      },
+    ]
     s.scan = {
       at: now,
       found: [seed, { ...seed, company: '예시 저장 회사', id: 'b', url: 'https://example.org/b' }],
@@ -105,6 +148,9 @@ test(
       p.setDefaultTimeout(4500)
       const errors = []
       p.on('pageerror', (e) => errors.push(e.message))
+      await p.exposeFunction('decideFixture', (state, payload) =>
+        require('../electron/decisions.cjs').decideJob(state, payload),
+      )
       await p.addInitScript((state) => {
         window.workflowData = state
         window.workflowCalls = []
@@ -125,6 +171,12 @@ test(
           call: async (a, payload) => {
             if (a === 'init') return { state, version: 'test', root: 'demo' }
             if (a === 'patch') Object.assign(state, payload)
+            if (a === 'decideJob') {
+              const out = await window.decideFixture(state, payload)
+              Object.assign(state, out.changes)
+              for (const f of listeners) f({ changes: out.changes })
+              return { id: out.job.id, decision: out.decision }
+            }
             if (a === 'scanStatus') return window.workflowScanStatus
             if (a === 'scan') {
               window.workflowCalls.push(payload)
@@ -151,30 +203,54 @@ test(
       )
       await click('실패한 회사만 다시 수집')
       assert.deepEqual(await p.evaluate(() => window.workflowCalls), [{ retryFailed: true }])
-      await click('관심에 저장', p.locator('.candidate').filter({ hasText: '예시 저장 회사' }))
-      assert.equal((await data()).jobs[0].stage, '관심 기업')
-      await click('지원 준비 시작', p.locator('.candidate').filter({ hasText: '예시 준비 회사' }))
+      const candidate = (company) => p.locator('.candidate').filter({ hasText: company })
+      await candidate('가상 검토 회사').waitFor()
+      await click('지원 관리')
+      assert.equal(await p.getByText('가상 검토 회사', { exact: true }).count(), 0)
+      await click('맞춤 공고')
+      await click('지원하지 않을게요', candidate('예시 저장 회사'))
+      await p.getByRole('button', { name: /지원하지 않을 공고 1/ }).click()
+      assert.equal((await data()).jobs.find((j) => j.id === 'b').decision, 'rejected')
+      await click('다시 검토하기', candidate('예시 저장 회사'))
+      await p.getByRole('button', { name: /검토할 추천 3/ }).click()
+      assert.equal((await data()).jobs.find((j) => j.id === 'b').decision, 'pending')
+      await click('지원할게요', candidate('예시 준비 회사'))
       const d = p.getByRole('dialog')
       await d.locator('.preparation').waitFor()
-      assert.equal((await data()).jobs[0].stage, '서류 작성')
+      assert.equal((await data()).jobs.find((j) => j.id === seed.id).stage, '서류 작성')
       await click('지원서 제출함', d)
-      assert.equal((await data()).jobs[0].stage, '서류 작성')
+      assert.equal((await data()).jobs.find((j) => j.id === seed.id).stage, '서류 작성')
       await d.getByLabel('제출일', { exact: true }).fill('2026-12-01')
       await click('제출 기록 저장', d)
-      assert.equal((await data()).jobs[0].appliedAt, '2026-12-01')
+      await click('취소', p.getByRole('alertdialog'))
+      assert.equal((await data()).jobs.find((j) => j.id === seed.id).stage, '서류 작성')
+      assert.ok(!(await data()).docs[0].locked)
+      await click('제출 기록 저장', d)
+      await click('제출본으로 잠그기', p.getByRole('alertdialog'))
+      assert.ok((await data()).docs[0].locked)
+      assert.equal((await data()).jobs.find((j) => j.id === seed.id).appliedAt, '2026-12-01')
       await click('전형 단계 변경', d)
-      await d.getByLabel('진행 중인 전형').selectOption('면접')
+      await require('./controls-helper.cjs').chooseOption(
+        d.getByRole('combobox', { name: '진행 중인 전형' }),
+        '면접',
+      )
       await click('단계 저장', d)
       await click('결과 기록', d)
-      await d.getByLabel('지원 결과', { exact: true }).selectOption('불합격')
-      await d.getByLabel('종료일').fill('2026-12-10')
+      await require('./controls-helper.cjs').chooseOption(
+        d.getByRole('combobox', { name: '지원 결과', exact: true }),
+        '불합격',
+      )
+      await d.getByRole('textbox', { name: '종료일', exact: true }).fill('2026-12-10')
       await d.getByLabel('결과 메모').fill('면접에서 받은 피드백')
       await click('결과 저장', d)
-      assert.equal((await data()).jobs[0].resultStage, '면접')
+      assert.equal((await data()).jobs.find((j) => j.id === seed.id).resultStage, '면접')
       await click('결과 수정', d)
       await d.getByLabel('결과 메모').fill('면접에서 받은 피드백과 다음 준비 계획')
       await click('결과 저장', d)
-      assert.equal((await data()).jobs[0].history[1].resultNote, '면접에서 받은 피드백')
+      assert.equal(
+        (await data()).jobs.find((j) => j.id === seed.id).history[1].resultNote,
+        '면접에서 받은 피드백',
+      )
       await click('닫기', d)
       await click('지원 관리')
       await click('결과 기록')
@@ -186,8 +262,11 @@ test(
       assert.match(await result.innerText(), /다음 준비 계획/)
       await click('카드 보기')
       assert.equal(await p.locator('.job-card').count(), 1)
-      await click('관심 공고')
-      assert.match(await p.locator('.job-card').innerText(), /예시 저장 회사/)
+      await click('전체')
+      assert.equal(await p.locator('.job-card').count(), 1)
+      await click('맞춤 공고')
+      await candidate('예시 저장 회사').waitFor()
+      assert.equal(await candidate('예시 준비 회사').count(), 0)
       assert.deepEqual(errors, [])
     } finally {
       await browser.close()

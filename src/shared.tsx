@@ -1,8 +1,9 @@
+import { isCommitted } from './workflow'
 import { Mark } from './Company'
 import { ArrowUpRight, ChevronRight, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Job, State } from './types'
-export const stages = ['관심 기업', '서류 작성', '지원 완료', '과제', '면접', '합격', '불합격', '포기']
+export const stages = ['검토 전', '서류 작성', '지원 완료', '과제', '면접', '합격', '불합격', '포기']
 export const priorities = ['우선 지원', '함께 지원', '조건 확인']
 export const pad = (n: number) => String(n).padStart(2, '0')
 export const iso = (d = new Date()) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
@@ -16,7 +17,8 @@ export const dday = (s: string) =>
   !s ? '미정' : gap(s) < 0 ? '기한 지남' : gap(s) === 0 ? 'D-Day' : 'D-' + gap(s)
 export const active = (j: Job) =>
   !j.archived &&
-  stages.slice(0, 2).includes(j.stage) &&
+  isCommitted(j) &&
+  ['서류 작성', '작성 중'].includes(j.stage) &&
   j.status !== '마감' &&
   (!j.deadline ||
     gap(j.deadline) > 0 ||
@@ -108,6 +110,52 @@ export function Modal({
   wide?: boolean
   className?: string
 }) {
+  const panel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const host = panel.current
+    if (!host) return
+    const focusables = () =>
+      [
+        ...host.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
+        ),
+      ].filter((el) => el.getClientRects().length && !el.closest('[inert]'))
+    if (!host.contains(document.activeElement)) (focusables()[0] || host).focus({ preventScroll: true })
+    const key = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Tab' ||
+        event.defaultPrevented ||
+        document.querySelector('.moa-dialog-backdrop, .moa-select-popup')
+      )
+        return
+      const dialogs = document.querySelectorAll('.overlay .modal')
+      if (dialogs[dialogs.length - 1] !== host) return
+      const items = focusables(),
+        first = items[0],
+        last = items.at(-1)
+      if (!items.length) {
+        event.preventDefault()
+        host.focus()
+        return
+      }
+      if (event.shiftKey && (document.activeElement === first || !host.contains(document.activeElement))) {
+        event.preventDefault()
+        last?.focus()
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last || !host.contains(document.activeElement))
+      ) {
+        event.preventDefault()
+        first?.focus()
+      }
+    }
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('keydown', key)
+      if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({ preventScroll: true })
+    }
+  }, [])
   return (
     <div
       className="overlay"
@@ -117,6 +165,8 @@ export function Modal({
     >
       <div
         className={'modal ' + (wide ? 'wide ' : '') + className}
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}

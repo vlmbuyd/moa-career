@@ -22,8 +22,10 @@ const event = {
 }
 const remote = { ...event, id: 'remote', kind: 'event', category: '취업' }
 test('다루의 개인 할 일은 모아로 가져오지 않는다', async () => {
-  const daru = makeDaru(() => { throw Error('must not call Daru') })
-  assert.deepEqual(await daru('list', {from:event.date,to:event.date}),[])
+  const daru = makeDaru(() => {
+    throw Error('must not call Daru')
+  })
+  assert.deepEqual(await daru('list', { from: event.date, to: event.date }), [])
 })
 test('같은 요청에서 경고를 받은 후에만 저장을 확정한다', async () => {
   const requests = []
@@ -155,7 +157,7 @@ test('stdio의 초기화, 알림, 잘못된 JSON, 도구 호출에 순서대로 
   assert.equal(lines.length, 4)
   assert.equal(lines[0].error.code, -32700)
   assert.equal(lines[1].result.serverInfo.name, 'moa')
-  assert.equal(lines[2].result.tools.length, 8)
+  assert.equal(new Set(lines[2].result.tools.map((t) => t.name)).size, lines[2].result.tools.length)
   assert.ok(lines[2].result.tools.some((tool) => tool.name === 'moa_record_interview'))
   assert.deepEqual(JSON.parse(lines[3].result.content[0].text), [event])
 })

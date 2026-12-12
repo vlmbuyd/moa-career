@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID, createHash } = require('node:crypto')
 const { createReadStream } = require('node:fs')
-const MarkdownIt = require('markdown-it')
+const { renderMarkdown } = require('./markdown.cjs')
 const { execFile } = require('node:child_process')
 const run = require('node:util').promisify(execFile)
 
@@ -92,24 +92,8 @@ function escapeHTML(input) {
   )
 }
 
-// Same Markdown rules as the in-app preview. No remote image loads or raw HTML.
-const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
-md.validateLink = (value) => {
-  try {
-    const u = new URL(value)
-    return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password
-  } catch {
-    return false
-  }
-}
-md.renderer.rules.image = (tokens, i) => escapeHTML(tokens[i].content || '이미지')
 function printHTML(title, text) {
-  const markup = md
-    .render(text)
-    .replace(
-      /<li>(<p>)?\[([ xX])\]\s/g,
-      (_, p, check) => '<li class="check-item">' + (p || '') + (check === ' ' ? '☐ ' : '☑ '),
-    )
+  const markup = renderMarkdown(text)
   // Both "# Title" and an underlined Setext title render an h1. Code samples do not.
   const heading = markup.trimStart().startsWith('<h1>') ? '' : '<h1>' + escapeHTML(title) + '</h1>'
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
