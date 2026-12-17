@@ -620,7 +620,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 />
               }
             >
-              12시간마다 비공개 GitHub 저장소를 확인해요. 새 버전은 서명을 검증한 뒤 앱을 종료할 때
+              12시간마다 GitHub 릴리스를 확인해요. 새 버전은 서명을 검증한 뒤 앱을 종료할 때
               설치해요.
             </Row>
             <Row
@@ -640,7 +640,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
               }
             >
               <span role="status" className={latest?.status === 'error' ? 'ms-error' : ''}>
-                {latest?.message || '비공개 릴리스를 받으려면 GitHub CLI에 로그인해야 해요.'}
+                {latest?.message || '새 버전을 받기 전에 앱 서명을 확인해요.'}
               </span>
             </Row>
           </Section>

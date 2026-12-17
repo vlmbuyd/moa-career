@@ -121,6 +121,8 @@ export interface State {
   settings: Settings
   coach: any
   scan?: {
+    unread?: string[]
+    retired?: Job[]
     fullAt?: string
     lastRun?: {
       mode: 'all' | 'retry'

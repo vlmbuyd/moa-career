@@ -100,7 +100,11 @@ function decideJob(state, { id, decision }, at = new Date().toISOString()) {
   const jobs = saved ? state.jobs.map((j) => (j.id === saved.id ? job : j)) : [job, ...state.jobs]
   const changes = { jobs }
   if (state.scan?.found?.some(same))
-    changes.scan = { ...state.scan, found: state.scan.found.filter((j) => !same(j)) }
+    changes.scan = {
+      ...state.scan,
+      ...(state.scan.unread ? { unread: state.scan.unread.filter((key) => key !== id) } : {}),
+      found: state.scan.found.filter((j) => !same(j)),
+    }
   return { changes, job, decision }
 }
 

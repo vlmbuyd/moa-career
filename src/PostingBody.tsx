@@ -2,12 +2,20 @@ import { useEffect, useState } from 'react'
 import Markdown from './Markdown'
 import type { Job } from './types'
 
-type Archive = { status: string; savedAt?: string; message?: string; text?: string }
+type Archive = {
+  status: string
+  savedAt?: string
+  message?: string
+  text?: string
+  pageMarkdown?: string
+  pageText?: string
+}
 
 export default function PostingBody({ job }: { job: Job }) {
   const [restored, setRestored] = useState<{ key: string; notes: string }>()
   const [archive, setArchive] = useState<Archive>({ status: 'unsaved' })
   const [refresh, setRefresh] = useState(0)
+  const [reading, setReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -25,6 +33,7 @@ export default function PostingBody({ job }: { job: Job }) {
         if (alive) timer = window.setTimeout(check, 3000)
       }
     }
+    setReading(false)
     setArchive({ status: 'unsaved' })
     void check()
     return () => {
@@ -57,6 +66,7 @@ export default function PostingBody({ job }: { job: Job }) {
       await window.moa.call('postingArchive', { jobId: job.id, action })
       if (action === 'save') setRefresh((n) => n + 1)
     } catch (e) {
+      if (action === 'open') setReading(true)
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
@@ -68,7 +78,7 @@ export default function PostingBody({ job }: { job: Job }) {
   const savedNotes = (job.notes || '').trim()
   const differs = !!savedNotes && !!original.trim() && original.trim() !== savedNotes
   const labels: Record<string, string> = {
-    saved: '원문 보관됨',
+    saved: '페이지 보관됨',
     pending: '원문을 보관하고 있어요',
     text: '공고 텍스트 보관됨',
   }
@@ -81,18 +91,40 @@ export default function PostingBody({ job }: { job: Job }) {
             {archive.savedAt && new Date(archive.savedAt).toLocaleDateString('ko-KR') + ' · '}
             {archive.status === 'saved'
               ? '공고가 내려가도 이 Mac에서 볼 수 있어요.'
-              : archive.message || '지원 준비를 시작하면 공고 원문도 함께 보관합니다.'}
+              : archive.status === 'text' && !!job.url
+                ? '페이지를 가져오지 못해 본문을 보관했어요. 원문은 자동으로 다시 확인합니다.'
+                : archive.message || '공고를 받으면 이 Mac에 자동으로 저장합니다.'}
           </small>
         </div>
-        {archive.status === 'saved' ? (
-          <button className="btn" type="button" disabled={busy} onClick={() => void act('open')}>
-            저장한 원문 보기
+        {(archive.pageText || original || archive.status === 'saved') && (
+          <button className="btn" onClick={() => setReading(!reading)}>
+            {reading ? '본문 닫기' : '저장한 원문 보기'}
           </button>
-        ) : ['failed', 'text', 'none'].includes(archive.status) ? (
-          <button className="btn" type="button" disabled={busy} onClick={() => void act('save')}>
-            보관 다시 시도
-          </button>
-        ) : null}
+        )}
+        {reading && (
+          <div className="offline-reader">
+            {archive.status === 'saved' && (
+              <button className="btn" disabled={busy} onClick={() => void act('open')}>
+                저장한 페이지 열기
+              </button>
+            )}
+            {archive.pageText ? (
+              <>
+                <h3>저장한 페이지 본문</h3>
+                <div className="offline-text">{archive.pageText}</div>
+              </>
+            ) : archive.pageMarkdown ? (
+              <Markdown text={archive.pageMarkdown} />
+            ) : original ? (
+              <>
+                <h3>처음 수집한 공고 내용</h3>
+                <Markdown text={original} />
+              </>
+            ) : (
+              <p>저장한 페이지에서 원문을 확인하세요.</p>
+            )}
+          </div>
+        )}
         {differs && (
           <details>
             <summary>처음 보관한 공고 텍스트 보기</summary>

@@ -1,3 +1,4 @@
+import { dday } from './shared'
 import './discovery.css'
 import PostingBody from './PostingBody'
 import CompanyBrief from './CompanyBrief'
@@ -343,11 +344,13 @@ type ScanActivity = {
   completed: number
   error?: string
 }
-export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
+export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools & { jobId?: string }) {
   const [busy, setBusy] = useState<'all' | 'retry' | ''>(''),
-    [preview, setPreview] = useState<Job>(),
+    [preview, setPreview] = useState<Job | undefined>(() =>
+      reviewCandidates(s).pending.find((j) => j.id === jobId),
+    ),
     [previewTab, setPreviewTab] = useState<'공고' | '회사 정보'>('공고'),
-    [view, setView] = useState<'jobs' | 'sources' | 'rejected' | 'archived'>('jobs')
+    [view, setView] = useState<'jobs' | 'sources' | 'rejected' | 'archived' | 'retired'>('jobs')
   const [search, setSearch] = useState(''),
     [onlyPriority, setOnlyPriority] = useState(false)
   const [activity, setActivity] = useState<ScanActivity>({ state: 'idle', completed: 0, total: 0 })
@@ -373,11 +376,13 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
   const running = activity.state === 'running' ? activity.mode || 'all' : busy
   const recommendations = reviewCandidates(s)
   const pool =
-    view === 'rejected'
-      ? recommendations.rejected
-      : view === 'archived'
-        ? recommendations.archived
-        : recommendations.pending
+    view === 'retired'
+      ? s.scan?.retired || []
+      : view === 'rejected'
+        ? recommendations.rejected
+        : view === 'archived'
+          ? recommendations.archived
+          : recommendations.pending
   const term = search.trim().toLowerCase()
   const filtering = !!term || onlyPriority
   const found = pool.filter(
@@ -388,6 +393,11 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
         .toLowerCase()
         .includes(term),
   )
+  found.sort((a, b) => Number(!!s.scan?.unread?.includes(b.id)) - Number(!!s.scan?.unread?.includes(a.id)))
+  useEffect(() => {
+    if (preview && s.scan?.unread?.includes(preview.id))
+      void call('readPostingNotice', { id: preview.id }).catch(() => {})
+  }, [preview?.id])
   const scan = s.scan,
     sources = scan?.sources || [],
     failed = sources.filter((x) => !x.ok).length
@@ -422,7 +432,7 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
     }
   }
   const buttons = (j: Job) =>
-    view === 'rejected' || view === 'archived' ? (
+    view === 'retired' ? null : view === 'rejected' || view === 'archived' ? (
       <button className="btn" disabled={!!deciding} onClick={() => void take(j, 'pending')}>
         <ArchiveRestore size={14} />
         다시 검토
@@ -457,6 +467,7 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
         </div>
       </div>
       <div className="collect-status" role="status">
+        <b>{s.settings.auto ? (s.settings.scanInterval || 60) + '분마다 자동 확인' : '자동 확인 꺼짐'}</b>
         <span>
           {running
             ? (running === 'retry' ? '실패한 회사 재수집 중' : '전체 공고 수집 중') +
@@ -465,14 +476,19 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
               ? '수집을 마치지 못했어요. ' + activity.error
               : scan
                 ? (scan.lastRun?.mode === 'retry' ? '마지막 재수집 ' : '마지막 수집 ') +
-                  new Date(scan.at).toLocaleString('ko-KR')
+                  new Date(scan.at).toLocaleString('ko-KR', {
+                    month: 'numeric',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
                 : '아직 수집한 적이 없어요.'}
         </span>
-        {!running && scan?.lastRun && <span>이번에 새로 찾은 공고 {scan.lastRun.added}건</span>}
+        {!running && scan?.lastRun && <span>신규 {scan.lastRun.added}건</span>}
         {!running && sources.length > 0 && (
           <>
-            <span>성공 {sources.length - failed}곳</span>
-            <span className={failed ? 'source-failed' : ''}>실패 {failed}곳</span>
+            <span>{sources.length - failed}개 확인</span>
+            <span className={failed ? 'source-failed' : ''}>{failed}개 실패</span>
           </>
         )}
         {failed > 0 && (
@@ -513,6 +529,11 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
         >
           회사별 수집 내역
         </button>
+        {!!scan?.retired?.length && (
+          <button className={view === 'retired' ? 'selected' : ''} onClick={() => setView('retired')}>
+            지난 공고 {scan.retired.length}
+          </button>
+        )}
       </nav>
       {view === 'sources' ? (
         <section className="panel block">
@@ -545,7 +566,13 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
         <section className="panel block">
           <div className="between">
             <h2>
-              {view === 'rejected' ? '제외한 추천' : view === 'archived' ? '보관한 추천' : '검토할 추천'}
+              {view === 'retired'
+                ? '지난 공고'
+                : view === 'rejected'
+                  ? '제외한 추천'
+                  : view === 'archived'
+                    ? '보관한 추천'
+                    : '검토할 추천'}
             </h2>
             {view === 'rejected' && s.dismissed.length > 0 && (
               <button
@@ -597,7 +624,15 @@ export function Discover({ state: s, patch, go, toast, openJob }: Tools) {
                 <span className="stretch">
                   <b>{j.company}</b>
                   <small>{j.role}</small>
-                  <Recommendation value={j.priority} />
+                  <span className="listing-meta">
+                    {scan?.unread?.includes(j.id) && <strong>새 공고</strong>}
+                    <Recommendation value={j.priority} />
+                    {j.deadline && (
+                      <span>
+                        {nice(j.deadline)} {j.time} {j.deadline === iso() ? '오늘 마감' : dday(j.deadline)}
+                      </span>
+                    )}
+                  </span>
                 </span>
               </button>
               <CompanyActions compact job={j} />
@@ -868,7 +903,9 @@ export function JobDialog({
     [edit, setEdit] = useState(!existing),
     [busy, setBusy] = useState(false)
   const job = edit ? formJob : existing || formJob
-  const [section, setSection] = useState(workflowGroup(existing?.stage || '') === '작성 중' ? '지원 준비' : '공고')
+  const [section, setSection] = useState(
+    workflowGroup(existing?.stage || '') === '작성 중' ? '지원 준비' : '공고',
+  )
   const [flow, setFlow] = useState<StepMode>()
   const group = workflowGroup(job.stage)
   const brand = useBrand(job)

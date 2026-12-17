@@ -1,7 +1,15 @@
+import { useState } from 'react'
 import { ArrowRight, CalendarDays, ChevronRight, Plus, Search, Clock3 } from 'lucide-react'
 import { Mark } from './Company'
 import { active, iso, nice, dday, gap, type Tools } from './shared'
-import { workflowGroup, workflowGroups, stageLabel, isCommitted, reviewCandidates } from './workflow'
+import {
+  sortApplications,
+  workflowGroup,
+  workflowGroups,
+  stageLabel,
+  isCommitted,
+  reviewCandidates,
+} from './workflow'
 export default function Today({ state: s, go, openJob }: Tools) {
   const jobs = s.jobs.filter((j) => !j.archived && isCommitted(j)),
     writing = jobs.filter((j) => workflowGroup(j.stage) === '작성 중'),
@@ -14,7 +22,28 @@ export default function Today({ state: s, go, openJob }: Tools) {
     .filter((e) => !e.done && e.date >= iso())
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
     .slice(0, 4)
-  const pendingCount = reviewCandidates(s).pending.length
+  const pending = reviewCandidates(s).pending
+  const pendingCount = pending.length
+  const [expanded, setExpanded] = useState(false)
+  const deadlines = [
+    ...due,
+    ...pending.filter(
+      (j) =>
+        j.status !== '마감' &&
+        j.deadline &&
+        (gap(j.deadline) > 0 ||
+          (gap(j.deadline) === 0 && (!j.time || Date.now() < Date.parse(j.deadline + 'T' + j.time)))),
+    ),
+  ].sort(
+    (a, b) =>
+      (a.deadline + (a.time || '24')).localeCompare(b.deadline + (b.time || '24')) ||
+      Number(isCommitted(b)) - Number(isCommitted(a)),
+  )
+  const visible = deadlines.slice(0, Math.max(3,deadlines.filter(j=>gap(j.deadline)===0).length))
+  if (focus && !visible.includes(focus)) {
+    if (visible.length === 3 && gap(visible[2].deadline) > 0) visible.pop()
+    visible.push(focus)
+  }
   return (
     <div className="home-page">
       <header className="page-head">
@@ -40,12 +69,52 @@ export default function Today({ state: s, go, openJob }: Tools) {
           <button key={g} onClick={() => go('jobs', { filter: g })}>
             <span>
               <i>{String(i + 1).padStart(2, '0')}</i>
-              {g}
+              {g === '결과 기록' ? '지난 결과' : g}
             </span>
             <strong>{jobs.filter((j) => workflowGroup(j.stage) === g).length}</strong>
             <ChevronRight size={16} />
           </button>
         ))}
+      </section>
+      <section className="panel home-section deadline-board">
+        <header>
+          <h2>
+            다가오는 마감 <small>{deadlines.length}</small>
+          </h2>
+          <button className="text-link" onClick={() => go('planner')}>
+            <CalendarDays size={15} />
+            지원 일정
+          </button>
+        </header>
+        {(expanded ? deadlines : visible).map((j) => (
+          <button
+            key={j.id}
+            className={'deadline-entry ' + (j === focus ? 'focus-banner' : '')}
+            onClick={() => (isCommitted(j) ? openJob(j.id) : go('discover', { jobId: j.id }))}
+          >
+            <span className={gap(j.deadline) === 0 ? 'today-due' : ''}>
+              <b>{gap(j.deadline) === 0 ? '오늘 마감' : dday(j.deadline)}</b>
+              <small>
+                {Number(j.deadline.slice(5, 7))}월 {Number(j.deadline.slice(8))}일 {j.time}
+              </small>
+            </span>
+            <Mark job={j} />
+            <span className="deadline-name">
+              <b>{j.company}</b>
+              <small>{j.role}</small>
+            </span>
+            <span className={isCommitted(j) ? 'writing-label' : 'review-label'}>
+              {isCommitted(j) ? '작성 중' : '추천 검토'}
+            </span>
+            <ChevronRight size={15} />
+          </button>
+        ))}
+        {!deadlines.length && <p className="muted">마감일이 정해진 지원서나 추천 공고가 없어요.</p>}
+        {deadlines.length > visible.length && (
+          <button className="text-link more-dates" onClick={() => setExpanded(!expanded)}>
+            {expanded ? '접기' : '마감 ' + (deadlines.length - visible.length) + '건 더 보기'}
+          </button>
+        )}
       </section>
       <div className="home-columns">
         <div className="stack">
@@ -60,9 +129,7 @@ export default function Today({ state: s, go, openJob }: Tools) {
               </button>
             </header>
             {writing.length ? (
-              writing
-                .slice()
-                .sort((a, b) => (a.deadline || 'z').localeCompare(b.deadline || 'z'))
+              sortApplications(writing, '작성 중', '마감 임박순')
                 .slice(0, 5)
                 .map((j) => (
                   <button className="home-job" key={j.id} onClick={() => openJob(j.id)}>
@@ -110,48 +177,6 @@ export default function Today({ state: s, go, openJob }: Tools) {
           )}
         </div>
         <aside className="stack home-aside">
-          {focus && (
-            <button className="focus-banner home-deadline" onClick={() => openJob(focus.id)}>
-              <span className="home-deadline-top">
-                가장 가까운 지원 마감 <b>{dday(focus.deadline)}</b>
-              </span>
-              <div className="focus-org">
-                <Mark job={focus} />
-                <div>
-                  <h2>{focus.company}</h2>
-                  <p>{focus.role}</p>
-                </div>
-              </div>
-              <span>
-                {nice(focus.deadline)} {focus.time}
-              </span>
-              <span className="banner-link">
-                공고와 준비 자료 열기 <ArrowRight size={15} />
-              </span>
-            </button>
-          )}
-          {due.length > 1 && (
-            <section className="panel home-section">
-              <header>
-                <h2>다음 마감</h2>
-                <button className="icon-btn" aria-label="지원 일정 보기" onClick={() => go('planner')}>
-                  <CalendarDays size={16} />
-                </button>
-              </header>
-              {due
-                .filter((j) => j.id !== focus?.id)
-                .slice(0, 3)
-                .map((j) => (
-                  <button className="home-small-row" key={j.id} onClick={() => openJob(j.id)}>
-                    <span>
-                      {j.company}
-                      <small>{nice(j.deadline)}</small>
-                    </span>
-                    <b>{dday(j.deadline)}</b>
-                  </button>
-                ))}
-            </section>
-          )}
           {events.length > 0 && (
             <section className="panel home-section">
               <header>
@@ -183,6 +208,7 @@ export default function Today({ state: s, go, openJob }: Tools) {
           )}
           <section className="panel home-section home-scan">
             <h2>검토할 추천 {pendingCount}개</h2>
+            {!!s.scan?.unread?.length && <strong>새 공고 {s.scan.unread.length}건</strong>}
             <p>
               {s.scan
                 ? `${s.scan.checked || 0}개 채용 페이지 확인 · 추천은 선택한 뒤 지원 관리에 추가됩니다.`

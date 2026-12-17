@@ -200,3 +200,24 @@ test('진행 상태를 알리고 중복 실행을 합치며 수집 중 사용자
   assert.equal(runner.lastFullAttempt(), observed)
   assert.equal(persisted.lastRun.mode, 'all')
 })
+test('새 추천을 한 번 알리고 읽지 않은 상태와 목록에서 사라진 공고를 보존한다', async () => {
+  const current = { jobs: [], dismissed: [] },
+    notices = []
+  let rows = [{ url: 'https://example.org/jobs/123', id: 'sample', company: 'sample' }]
+  const scanner = createScanner({
+    getState: () => current,
+    getDirectory: () => [],
+    broadcast: () => {},
+    save: (scan) => (current.scan = scan),
+    notifyNew: (n) => notices.push(n),
+    scan: async () => ({ found: rows, lastRun: { attempted: 1, succeeded: 1, failed: 0 } }),
+  })
+  await scanner.run()
+  await scanner.run()
+  assert.deepEqual(current.scan.unread, ['sample'])
+  assert.deepEqual(notices, [1])
+  rows = []
+  await scanner.run()
+  assert.equal(current.scan.retired[0].id, 'sample')
+  assert.deepEqual(current.scan.unread, [])
+})

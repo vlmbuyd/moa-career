@@ -46,11 +46,23 @@ function createScanner({
         ])
         const old = new Set((current.scan?.found || []).map((j) => feeds.key(j.url)))
         result.found = result.found.filter((j) => !suppressed.has(feeds.key(j.url)))
-        result.lastRun.added = result.found.filter((j) => !old.has(feeds.key(j.url))).length
+        const prior = new Map((current.scan?.retired || []).map((j) => [feeds.key(j.url), j.id]))
+        for (const j of result.found) if (prior.has(feeds.key(j.url))) j.id = prior.get(feeds.key(j.url))
+        const live = new Set(result.found.map((j) => feeds.key(j.url)))
+        result.retired = [...(current.scan?.found || []), ...(current.scan?.retired || [])].filter(
+          (j) => !live.has(feeds.key(j.url)) && !suppressed.has(feeds.key(j.url)),
+        )
+        const fresh = result.found.filter((j) => !old.has(feeds.key(j.url)))
+        const unread = new Set(current.scan?.unread || [])
+        result.unread = [
+          ...fresh.map((j) => j.id),
+          ...result.found.filter((j) => unread.has(j.id) && old.has(feeds.key(j.url))).map((j) => j.id),
+        ]
+        result.lastRun.added = fresh.length
         result.message = feeds.scanSummary(result.lastRun)
         save(result)
         update({ state: 'idle' })
-        if (result.lastRun.added) notifyNew(result.lastRun.added)
+        if (result.lastRun.added) notifyNew(result.lastRun.added, fresh[0])
         return result
       })
       .catch((error) => {

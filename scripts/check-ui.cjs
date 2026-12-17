@@ -25,7 +25,7 @@ async function verify() {
       errors.push('Unexpected native ' + d.type())
       await d.dismiss()
     })
-    const names = ['리프노트', '스튜디오 봄', '하루랩', '브리즈', '리프노트', '엔트리', '노을', '어반네트']
+    const names = ['오렌지랩', '스튜디오 봄', '하루랩', '브리즈', '리프노트', '엔트리', '노을', '어반네트']
     s.jobs = names.map((company, i) => ({
       company,
       id: 'j' + i,
@@ -35,9 +35,11 @@ async function verify() {
       status: '모집 중',
       url: 'https://example.org/' + i,
       priority: ['우선 지원', '함께 지원', '조건 확인'][i % 3],
-      deadline: day(new Date(Date.now() + (i + 2) * 86400000)),
+      deadline: i === 0 ? day(new Date()) : day(new Date(Date.now() + (i + 2) * 86400000)),
     }))
     const timestamp = new Date().toISOString()
+    s.scan = {at:timestamp,fullAt:timestamp,found:[],checked:19,failed:5,lastRun:{mode:'all',added:0},sources:Array.from({length:24},(_,i)=>({company:'예시 회사 '+i,ok:i<19,total:2,matched:0,provider:'web'}))}
+
     const previous = new Date(Date.now() - 3 * 86400000).toISOString()
     const firstResume = '## 프론트엔드 개발 경험\n\n고객 피드백을 바탕으로 제품을 개선했습니다.'
     const resumeText = [
@@ -127,7 +129,7 @@ async function verify() {
               website: p.manual?.website || 'https://example.org/',
               careers: 'https://example.org/careers',
               image:
-                p.company === '노을'
+                ['노을','오렌지랩','스튜디오 봄','하루랩','브리즈'].includes(p.company)
                   ? undefined
                   : 'data:image/svg+xml;base64,' +
                     btoa(
@@ -141,7 +143,11 @@ async function verify() {
               return true
             }
             return p.jobId === 'j4'
-              ? { status: 'saved', savedAt: '2026-12-10T09:00:00Z' }
+              ? {
+                  status: 'saved',
+                  pageText: '지원 공고를 기기에 저장했습니다.',
+                  savedAt: '2026-12-10T09:00:00Z',
+                }
               : { status: s.jobs.some((j) => j.id === p.jobId) ? 'none' : 'unsaved' }
           }
           if (a === 'open') {
@@ -185,8 +191,14 @@ async function verify() {
     }
     assert.match(await page.locator('.home-scan h2').innerText(), /검토할 추천 4개/)
     assert.deepEqual(await page.locator('.home-page .home-job b').allTextContents(), names.slice(4))
-    assert.equal(await page.locator('.home-deadline-top b').innerText(), 'D-6')
+    assert.equal(await page.locator('.deadline-entry.focus-banner > span:first-child b').innerText(), 'D-6')
+    assert.equal(await page.locator('.deadline-entry').count(), 3)
+    assert.match(await page.locator('.deadline-entry').first().innerText(), /오늘 마감/)
     await capture('today')
+    await page.locator('.deadline-entry').first().click()
+    await page.locator('.posting-preview').waitFor()
+    await page.keyboard.press('Escape')
+    await jump('홈')
     assert.equal(await page.locator('.routine-box,.shortcut-list,.no-plans').count(), 0)
     await page.locator('.focus-banner').click()
     assert.ok(
@@ -197,6 +209,7 @@ async function verify() {
     const detail = page.getByRole('dialog')
     await detail.getByRole('button', { name: '공고', exact: true }).click()
     await detail.getByRole('button', { name: '저장한 원문 보기' }).click()
+    await detail.getByRole('button', { name: '저장한 페이지 열기' }).click()
     assert.deepEqual(await page.evaluate(() => window.openedArchives), ['j4'])
     await detail.getByRole('button', { name: '리프노트 공식 사이트' }).click()
     await detail.getByRole('button', { name: '리프노트 채용 페이지' }).click()

@@ -76,25 +76,35 @@ async function inspectBundle(bundle, version) {
   if (!hash) throw Error('앱 서명을 확인하지 못했어요.')
   return hash
 }
-async function github(args) {
-  const gh = [
-    '/opt/homebrew/bin/gh',
-    '/usr/local/bin/gh',
-    path.join(os.homedir(), '.local', 'bin', 'gh'),
-  ].find((file) => fs.existsSync(file))
-  if (!gh) throw Error('비공개 업데이트를 받으려면 GitHub CLI를 설치해 주세요.')
+async function publicRelease() {
+  const response = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
+    signal: AbortSignal.timeout(20000),
+  })
+  if (!response.ok) throw Error('GitHub에서 최신 버전을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  const info = await response.json()
+  return { ...info, tagName: info.tag_name, isDraft: info.draft, isPrerelease: info.prerelease }
+}
+async function downloadAsset(tag, name, stage, size) {
+  const url =
+    'https://github.com/' +
+    repo +
+    '/releases/download/' +
+    encodeURIComponent(tag) +
+    '/' +
+    encodeURIComponent(name)
+  const response = await fetch(url, { signal: AbortSignal.timeout(240000) })
+  if (!response.ok || !response.body) throw Error('업데이트 파일을 받지 못했어요.')
+  const out = await fs.promises.open(path.join(stage, name), 'wx', 0o600)
+  let total = 0
   try {
-    return (
-      await run(gh, ['release', ...args, '--repo', repo], {
-        timeout: 240000,
-        maxBuffer: 1024 * 1024,
-        env: { ...process.env, GH_HOST: 'github.com', GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' },
-      })
-    ).stdout
-  } catch {
-    throw Error(
-      '비공개 릴리스를 불러오지 못했어요. 네트워크와 gh 로그인, 저장소 접근 권한을 확인해 주세요.',
-    )
+    for await (const chunk of response.body) {
+      total += chunk.length
+      if (total > size) throw Error('업데이트 파일이 예상보다 커요.')
+      await out.writeFile(chunk)
+    }
+    if (total !== size) throw Error('업데이트 파일을 끝까지 받지 못했어요.')
+  } finally {
+    await out.close()
   }
 }
 
@@ -141,7 +151,7 @@ function createUpdater(app) {
         message: '설치한 Apple Silicon용 Moa.app에서 업데이트를 확인할 수 있어요.',
       }
     if (staged) return ready()
-    const info = JSON.parse(await github(['view', '--json', 'tagName,isDraft,isPrerelease,assets']))
+    const info = await publicRelease()
     const tag = info.tagName
     if (info.isDraft || info.isPrerelease || typeof tag !== 'string' || !tag.startsWith('v'))
       throw Error('정식 릴리스를 찾지 못했어요.')
@@ -170,7 +180,7 @@ function createUpdater(app) {
     const archive = path.join(stage, asset)
     try {
       const download = async (names) =>
-        github(['download', tag, '--dir', stage, ...names.flatMap((n) => ['--pattern', n])])
+        Promise.all(names.map((name) => downloadAsset(tag, name, stage, size(name))))
       await download(['moa-update.json', 'moa-update.sig'])
       const manifest = path.join(stage, 'moa-update.json'),
         signature = path.join(stage, 'moa-update.sig')

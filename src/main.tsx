@@ -255,6 +255,7 @@ function App({ meta }: { meta: any }) {
   const jobs = state.jobs.filter((j) => !j.archived),
     docs = state.docs.filter((d) => !d.trashedAt)
   const pendingCount = reviewCandidates(state).pending.length
+  const unread = state.scan?.found.filter((j) => state.scan?.unread?.includes(j.id)) || []
   const soon = jobs
     .filter((j) => active(j) && j.deadline && gap(j.deadline) <= 3)
     .sort((a, b) => gap(a.deadline) - gap(b.deadline))
@@ -411,7 +412,7 @@ function App({ meta }: { meta: any }) {
             )}
             <button className="icon-btn bell" aria-label="알림" onClick={() => setAlerts(true)}>
               <Bell size={17} />
-              {(!!soon.length || !!upcoming.length) && <i />}
+              {(!!soon.length || !!upcoming.length || !!unread.length) && <i />}
             </button>
           </div>
           {error && (
@@ -426,7 +427,7 @@ function App({ meta }: { meta: any }) {
             <div className="content" key={loc.key}>
               {page === 'today' && <Today {...tools} />}
               {page === 'jobs' && <Jobs {...tools} filter={target?.filter} />}
-              {page === 'discover' && <Discover {...tools} />}
+              {page === 'discover' && <Discover {...tools} jobId={target?.jobId} />}
               {page === 'docs' && (
                 <Documents
                   docs={state.docs}
@@ -511,6 +512,17 @@ function App({ meta }: { meta: any }) {
         )}
         {alerts && (
           <Modal title="알림" close={() => setAlerts(false)}>
+            {!!unread.length && (
+              <button
+                className="related"
+                onClick={() => {
+                  setAlerts(false)
+                  go('discover')
+                }}
+              >
+                새 맞춤 공고 {unread.length}건 보기　{unread[0].company}
+              </button>
+            )}
             {soon.map((j) => (
               <button className="related" key={j.id} onClick={() => openJob(j.id)}>
                 <Mark job={j} small />
@@ -522,7 +534,7 @@ function App({ meta }: { meta: any }) {
                 {e.time}　{e.title}
               </button>
             ))}
-            {!soon.length && !upcoming.length && (
+            {!unread.length && !soon.length && !upcoming.length && (
               <Empty>오늘 일정과 3일 안에 마감하는 공고가 없어요.</Empty>
             )}
             <div className="modal-foot">

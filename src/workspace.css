@@ -339,3 +339,170 @@ body.browser-open .rail {
   width: 64px;
   flex-basis: 64px;
 }
+.home-page .home-stages {
+  margin-bottom: 18px;
+}
+.home-page .home-stages button {
+  grid-template-columns: 1fr auto auto;
+  gap: 14px;
+  padding: 14px 20px;
+}
+.home-page .home-stages span {
+  grid-column: auto;
+}
+.home-page .home-stages i {
+  display: none;
+}
+.home-page .home-stages strong {
+  font-size: 21px;
+}
+.deadline-board {
+  margin-bottom: 20px;
+  padding: 20px 24px 10px;
+}
+.deadline-board header {
+  margin-bottom: 12px;
+}
+.deadline-board h2 small {
+  color: var(--muted);
+  font-size: 13px;
+  margin-left: 5px;
+}
+.deadline-board .deadline-entry {
+  display: grid;
+  grid-template-columns: 106px auto minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  width: 100%;
+  min-height: 0;
+  padding: 14px 4px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--body);
+  font-size: 14px;
+}
+.deadline-board .deadline-entry:hover {
+  background: var(--hover);
+}
+.deadline-entry small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.deadline-entry .today-due b {
+  color: var(--amber);
+}
+.deadline-entry .deadline-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.deadline-entry .writing-label,
+.deadline-entry .review-label {
+  font-size: 12px;
+  background: var(--soft);
+  color: var(--accent);
+  padding: 5px 9px;
+  border-radius: 6px;
+}
+.deadline-entry .review-label {
+  background: var(--hover);
+  color: var(--muted);
+}
+.deadline-board .more-dates {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+.deadline-board > p {
+  padding: 8px 0 14px;
+}
+.collect-status[role] {
+  gap: 12px 20px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin: 0 0 22px;
+  font-size: 13px;
+}
+.collect-status[role] b {
+  color: var(--body);
+}
+.collect-status[role] .sub-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 6px 10px;
+  background: var(--soft);
+  border-radius: 7px;
+}
+.panel .recommendation-filters {
+  margin: 18px 0 8px;
+  align-items: center;
+}
+.listing-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 8px;
+}
+.listing-meta strong {
+  color: var(--accent);
+}
+.found.candidate {
+  padding-block: 18px;
+}
+@container workspace (max-width:590px) {
+  .home-page .home-stages button {
+    padding: 10px;
+    gap: 6px;
+    grid-template-columns: 1fr;
+  }
+  .home-page .home-stages svg,
+  .deadline-entry > .mark,
+  .deadline-entry > svg {
+    display: none;
+  }
+  .deadline-board .deadline-entry {
+    grid-template-columns: 78px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .deadline-board {
+    padding-inline: 14px;
+  }
+  .collect-status[role] .sub-link {
+    margin-left: 0;
+  }
+  .home-page .home-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.posting-archive .offline-reader {
+  grid-column: 1/-1;
+  flex: 1 0 100%;
+  min-width: 0;
+  padding: 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.offline-reader h3 {
+  margin: 18px 0 12px;
+}
+.offline-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.85;
+}

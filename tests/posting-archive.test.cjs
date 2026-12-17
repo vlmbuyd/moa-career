@@ -84,8 +84,9 @@ test('stored jobs in legacy and custom stages keep the original text after edits
   let captures = 0
   const archive = createArchive({
     root,
-    capture: async () => {
+    capture: async (_url, folder) => {
       captures++
+      fs.writeFileSync(path.join(folder, 'index.html'), 'sample')
     },
     open: () => {},
   })
@@ -249,3 +250,26 @@ test(
     }
   },
 )
+test('수집 즉시 본문을 저장하고 페이지 파일이 사라지면 원본 본문을 유지하며 복구한다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'moa-repair-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  let file,
+    attempts = 0
+  const archive = createArchive({
+    root,
+    capture: async (url, folder) => {
+      attempts++
+      file = path.join(folder, 'index.html')
+      fs.writeFileSync(file, 'saved')
+    },
+  })
+  archive.sync([job])
+  assert.equal(archive.status(job).text, job.notes)
+  await archive.ensure(job)
+  fs.unlinkSync(file)
+  assert.equal(archive.status(job).status, 'text')
+  await archive.ensure({ ...job, notes: 'edited' })
+  assert.equal(attempts, 2)
+  assert.equal(archive.status(job).text, job.notes)
+  assert.equal(archive.status(job).status, 'saved')
+})

@@ -81,9 +81,17 @@ function companyDirectory() {
 const scanner = require('./scan-runner.cjs').createScanner({
   getState: () => db.get(),
   getDirectory: companyDirectory,
-  save: (scan) => push({ scan }),
+  save: (scan) => {
+    push({ scan })
+    if (!smoke) postingArchive.sync(scan.found)
+  },
   broadcast: (scanStatus) => send({ scanStatus }),
-  notifyNew: (count) => notify('새 맞춤 공고 ' + count + '건', '맞춤 공고에서 열어 보세요.', 'discover'),
+  notifyNew: (count, first) => {
+    const title = '새 맞춤 공고 ' + count + '건이 도착했어요'
+    const body = first.company + ' / ' + first.role + (count > 1 ? ' 외 ' + (count - 1) + '건' : '')
+    if (db.get().settings.notify) send({ info: title + ' · ' + body })
+    notify(title, body, 'discover')
+  },
 })
 function check() {
   if (!checking)
@@ -150,11 +158,12 @@ async function warmResearch() {
     researching = false
   }
 }
+let lastRetry = 0
 function tick() {
   const now = new Date(),
     s = db.get(),
     today = day(now)
-  if (!smoke) postingArchive.sync(s.jobs)
+  if (!smoke) postingArchive.sync([...s.jobs, ...(s.scan?.found || [])])
   if (s.settings.notify) {
     const due = reminders({ ...s, routines: [] }, now).filter((n) => !notified[n.id])
     if (due.length > 2)
@@ -174,6 +183,15 @@ function tick() {
   }
   if (scanner.status().state !== 'running' && scanDue(s, Date.now(), scanner.lastFullAttempt())) {
     scanner.run().catch((e) => send({ error: e.message }))
+  } else if (
+    s.settings.auto &&
+    scanner.status().state !== 'running' &&
+    s.scan?.sources?.some((source) => !source.ok && source.url) &&
+    Date.now() - Date.parse(s.scan.at) >= 900000 &&
+    Date.now() - lastRetry >= 900000
+  ) {
+    lastRetry = Date.now()
+    scanner.run({ retryFailed: true }).catch((e) => send({ error: e.message }))
   }
   if (s.settings.auto && s.settings.researchAuto !== false && Date.now() - lastResearch > 3600000)
     void warmResearch()
@@ -249,6 +267,12 @@ function setupIPC() {
       case 'notify':
         notify('모아 알림', '모아에서 새 공고 알림을 받을 수 있어요.')
         return true
+      case 'readPostingNotice': {
+        const scan = db.get().scan
+        if (scan?.unread?.includes(p.id))
+          push({ scan: { ...scan, unread: scan.unread.filter((id) => id !== p.id) } })
+        return true
+      }
       case 'scanStatus':
         return scanner.status()
       case 'scan':
@@ -274,10 +298,13 @@ function setupIPC() {
       case 'fetch':
         return feeds.fetchPosting(p.url)
       case 'postingArchive': {
-        const job = db.get().jobs.find((j) => j.id === p.jobId)
+        const job =
+          db.get().jobs.find((j) => j.id === p.jobId) ||
+          db.get().scan?.found?.find((j) => j.id === p.jobId) ||
+          db.get().scan?.retired?.find((j) => j.id === p.jobId)
         if (!job) {
           if (!p.action) return { status: 'unsaved' }
-          throw Error('관심 기업에 추가하면 원문을 보관할 수 있어요.')
+          throw Error('목록이 변경됐어요. 공고를 다시 열어 주세요.')
         }
         if (p.action === 'save') return postingArchive.ensure(job, true)
         if (p.action === 'open') return postingArchive.open(job)
@@ -404,7 +431,7 @@ async function launch() {
     root,
     ...require('./posting-capture.cjs'),
   })
-  if (!smoke) postingArchive.sync(db.get().jobs)
+  if (!smoke) postingArchive.sync([...db.get().jobs, ...(db.get().scan?.found || [])])
   nativeTheme.themeSource = ['light', 'system'].includes(db.get().settings.theme)
     ? db.get().settings.theme
     : 'dark'
