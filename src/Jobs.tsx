@@ -2,14 +2,21 @@ import { dday } from './shared'
 import './discovery.css'
 import { explanations, fitSummary, levels, reviewGroups, reviewSorts } from './review'
 import PostingBody from './PostingBody'
+import CompanyOverview from './CompanyOverview'
 import CompanyBrief from './CompanyBrief'
 import Preparation from './Preparation'
 import { Mark, CompanyActions, companyKey, useBrand } from './Company'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useId, type ReactNode } from 'react'
 import Select from './Select'
 import { DateField, TimeField } from './DateTimeField'
 import { confirmDialog } from './Dialogs'
 import {
+  ChevronDown,
+  Clock3,
+  CalendarDays,
+  CalendarClock,
+  Layers3,
+  ListFilter,
   Archive,
   ArchiveRestore,
   List,
@@ -345,6 +352,36 @@ type ScanActivity = {
   completed: number
   error?: string
 }
+function ReviewGroup({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  const [expanded, toggle] = useState(true)
+  const id = useId()
+  const Icon =
+    title === '오늘 마감'
+      ? Clock3
+      : title === '7일 이내 마감'
+        ? CalendarClock
+        : title.includes('마감')
+          ? CalendarDays
+          : Layers3
+  return (
+    <section className="review-group" data-urgent={title === '오늘 마감'}>
+      <h3>
+        <button aria-expanded={expanded} onClick={() => toggle(!expanded)} aria-controls={id}>
+          <Icon size={17} />
+          {title}
+          <span>{count}</span>
+          <ChevronDown className="fold-indicator" size={16} />
+        </button>
+      </h3>
+      <div className="fold-content" id={id} inert={!expanded}>
+        <div>
+          <div className="review-rows">{children}</div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function FitPanel({ job, state }: { job: Job; state: Tools['state'] }) {
   const { role, preferences, source, strengths, caution, resume, evidence, benefit } = fitSummary(
     job,
@@ -352,63 +389,66 @@ function FitPanel({ job, state }: { job: Job; state: Tools['state'] }) {
   )
   const matches = [role, ...preferences].filter(Boolean)
   return (
-    <section className="fit-panel" aria-label="지원 판단">
-      <header>
-        <h4>지원 판단</h4>
-        <strong>
-          {job.status === '마감'
-            ? '모집 마감'
-            : job.deadline
-              ? nice(job.deadline) +
-                ' ' +
-                (job.time || '') +
-                ' · ' +
-                (job.deadline === iso() && (!job.time || job.time > new Date().toTimeString().slice(0, 5))
-                  ? '오늘 마감'
-                  : job.deadline === iso()
-                    ? '기한 지남'
-                    : dday(job.deadline))
-              : '마감일 미정'}
-        </strong>
-      </header>
-      <dl>
-        <dt>내 기준과 맞는 점</dt>
-        <dd>
-          {matches.length ? (
-            <b>{matches.join(' · ')}</b>
-          ) : (
-            '등록한 직무나 선호 표현과 일치하는 항목이 없어요.'
+    <>
+      <CompanyOverview key={job.id} job={job} state={state} />
+      <section className="fit-panel" aria-label="지원 판단">
+        <header>
+          <h4>직무와 지원 요건</h4>
+          <strong>
+            {job.status === '마감'
+              ? '모집 마감'
+              : job.deadline
+                ? nice(job.deadline) +
+                  ' ' +
+                  (job.time || '') +
+                  ' · ' +
+                  (job.deadline === iso() && (!job.time || job.time > new Date().toTimeString().slice(0, 5))
+                    ? '오늘 마감'
+                    : job.deadline === iso()
+                      ? '기한 지남'
+                      : dday(job.deadline))
+                : '마감일 미정'}
+          </strong>
+        </header>
+        <dl>
+          <dt>관련 기술과 경험</dt>
+          <dd>
+            {matches.length ? (
+              <b>{matches.join(' · ')}</b>
+            ) : (
+              '등록한 직무나 선호 표현과 일치하는 항목이 없어요.'
+            )}
+            {benefit && <span>{benefit}</span>}
+            {!!strengths.length && !benefit && (
+              <span>내 강점에 적은 {strengths.join(', ')} 경험을 활용할 수 있어요.</span>
+            )}
+            {source && (
+              <span className="fit-source">
+                <b>{source.title}</b>에서도 {source.terms.join(', ')} 관련 내용을 찾았어요.
+              </span>
+            )}
+            {evidence && !benefit && <span>{evidence}</span>}
+          </dd>
+          {(caution || job.priority === '조건 확인' || job.status === '재확인') && (
+            <>
+              <dt className="fit-check">확인할 조건</dt>
+              <dd>
+                {caution ||
+                  (job.status === '재확인'
+                    ? '공식 채용 페이지에서 현재 접수 여부와 자격 요건을 확인하세요.'
+                    : '지원 가능한 경력과 실제 담당 업무를 공고 원문에서 확인하세요.')}
+              </dd>
+            </>
           )}
-          {benefit && <span>{benefit}</span>}
-          {!!strengths.length && !benefit && (
-            <span>내 강점에 적은 {strengths.join(', ')} 경험을 활용할 수 있어요.</span>
+          {resume && (
+            <>
+              <dt>이력서에 담을 경험</dt>
+              <dd>{resume}</dd>
+            </>
           )}
-          {source && (
-            <span className="fit-source">
-              <b>{source.title}</b>에서도 {source.terms.join(', ')} 관련 내용을 찾았어요.
-            </span>
-          )}
-          {evidence && !benefit && <span>{evidence}</span>}
-        </dd>
-        {(caution || job.priority === '조건 확인' || job.status === '재확인') && (
-          <>
-            <dt className="fit-check">확인할 조건</dt>
-            <dd>
-              {caution ||
-                (job.status === '재확인'
-                  ? '공식 채용 페이지에서 현재 접수 여부와 자격 요건을 확인하세요.'
-                  : '지원 가능한 경력과 실제 담당 업무를 공고 원문에서 확인하세요.')}
-            </dd>
-          </>
-        )}
-        {resume && (
-          <>
-            <dt>이력서에 담을 경험</dt>
-            <dd>{resume}</dd>
-          </>
-        )}
-      </dl>
-    </section>
+        </dl>
+      </section>
+    </>
   )
 }
 export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools & { jobId?: string }) {
@@ -421,6 +461,8 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
   const [search, setSearch] = useState(''),
     [priority, setPriority] = useState(''),
     [order, setOrder] = useState(reviewSorts[0])
+  const [criteriaOpen, showCriteria] = useState(false)
+  const criteriaId = useId()
   const [activity, setActivity] = useState<ScanActivity>({ state: 'idle', completed: 0, total: 0 })
   useEffect(() => {
     let received = false,
@@ -632,7 +674,7 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
           )}
         </section>
       ) : (
-        <section className="panel block review-list">
+        <section className="review-list">
           <div className="between">
             {view === 'rejected' && s.dismissed.length > 0 && (
               <button
@@ -670,6 +712,16 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
                   <option key={p}>{p}</option>
                 ))}
               </Select>
+              <button
+                className="btn review-toggle"
+                aria-expanded={criteriaOpen}
+                aria-controls={criteriaId}
+                onClick={() => showCriteria(!criteriaOpen)}
+              >
+                <ListFilter size={16} />
+                추천 기준
+                <ChevronDown className="fold-indicator" size={15} />
+              </button>
               {filtering && (
                 <small aria-live="polite">
                   검색 결과 {found.length} / {pool.length}건
@@ -678,23 +730,31 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
             </div>
           )}
           {!!pool.length && (
-            <details className="review-key">
-              <summary>추천 기준 보기</summary>
-              {levels.map((p, i) => (
-                <p key={p}>
-                  <b>{priorityLabel(p)}</b>
-                  {explanations[i]}
-                </p>
-              ))}
-            </details>
+            <div id={criteriaId} className="fold-content" inert={!criteriaOpen}>
+              <div>
+                <div className="review-key">
+                  {levels.map((p, i) => (
+                    <button
+                      key={p}
+                      onClick={() => setPriority(priority === p ? '' : p)}
+                      aria-pressed={priority === p}
+                    >
+                      <span>
+                        <Recommendation value={p} />
+                        <small>{pool.filter((j) => j.priority === p).length}건</small>
+                        {priority === p && <Check size={15} />}
+                      </span>
+                      {explanations[i]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           )}
           {groups.map(([title, items]) => (
-            <section className="review-group" key={title}>
-              <h3>
-                {title} <span>{items.length}</span>
-              </h3>
+            <ReviewGroup title={title} count={items.length} key={view + order + title + String(filtering)}>
               {items.map((j) => (
-                <article className="found candidate" key={j.id}>
+                <article className="candidate" key={j.id}>
                   <button
                     className="company"
                     onClick={() => {
@@ -719,24 +779,31 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
                             </span>
                           )
                         })()}
-                        {j.deadline && (
-                          <span className="review-deadline">
-                            {nice(j.deadline)} {j.time}{' '}
-                            {title === '마감된 공고'
-                              ? '마감'
-                              : j.deadline === iso()
-                                ? '오늘 마감'
-                                : dday(j.deadline)}
-                          </span>
-                        )}
                       </span>
                     </span>
+                    {j.deadline && (
+                      <span
+                        className="review-deadline"
+                        data-today={j.deadline === iso() && title !== '마감된 공고'}
+                      >
+                        <b>
+                          {title === '마감된 공고'
+                            ? '마감'
+                            : j.deadline === iso()
+                              ? '오늘'
+                              : dday(j.deadline)}
+                        </b>
+                        <span>
+                          {nice(j.deadline)} {j.time}
+                        </span>
+                      </span>
+                    )}
                   </button>
                   <CompanyActions compact job={j} />
                   <div className="candidate-actions">{buttons(j)}</div>
                 </article>
               ))}
-            </section>
+            </ReviewGroup>
           ))}
           {pool.length > 0 && !found.length && (
             <Empty>
@@ -1493,6 +1560,7 @@ export function JobDialog({
       {section === '회사 정보' && <CompanyBrief job={job} state={s} />}
       {section === '지원 준비' && (
         <>
+          <CompanyOverview key={job.id} job={job} state={s} compact />
           <Preparation
             job={job}
             state={s}

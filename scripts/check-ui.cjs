@@ -109,6 +109,7 @@ async function verify() {
     })
     s.documentFolders = [{ id: 'test-studio', name: '아침 스튜디오' }]
     await page.addInitScript((s) => {
+      const checked = s.jobs[0].deadline
       window.opened = []
       window.openedArchives = []
       const listeners = new Set()
@@ -142,6 +143,21 @@ async function verify() {
               login: false,
               root: '~/Library/Application Support/Moa/Library',
             }
+          if (a === 'companySnapshot')
+            return p.jobId === 'j0'
+              ? {
+                  note: {
+                    overview:
+                      '오렌지랩은 작은 매장이 예약과 결제를 한곳에서 관리할 수 있는 서비스를 만들어요.',
+                    practice:
+                      '개발자와 디자이너가 함께 매장을 방문해 예약이 끊기는 지점을 찾고, 배포 후에는 예약 완료율을 확인해요.',
+                    fit: '직접 고객의 문제를 찾고 출시 결과까지 확인하고 싶다는 기준과 잘 맞아요. 주니어가 과제 선정에 참여하는 범위는 공개하지 않았어요.',
+                    question: '최근 매장 인터뷰를 계기로 개발팀이 우선순위를 바꾼 사례가 있나요?',
+                    checked,
+                    links: [{ url: 'https://example.org/team', label: '제품 팀 소개' }],
+                  },
+                }
+              : {}
           if (a === 'company')
             return {
               website: p.manual?.website || 'https://example.org/',
@@ -362,10 +378,28 @@ async function verify() {
     }
     await page.setViewportSize({ width: 1350, height: 900 })
     await jump('맞춤 공고')
+    const toggle = page.locator('.review-toggle')
+    await toggle.click()
+    const choice = page.locator('.review-key button').first()
+    await choice.click()
+    assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+    await choice.click()
+    await toggle.click()
+    const group = page.locator('.review-group h3 button').first()
+    await group.click()
+    assert.equal(await group.getAttribute('aria-expanded'), 'false')
+    await page.locator('.review-group .fold-content[inert]').first().waitFor({ state: 'attached' })
+    await group.click()
+    await page.waitForTimeout(250)
+    await capture('recommendations')
     await page.locator('.review-group .company').first().click()
     await page
       .locator('.fit-panel')
       .getByText(/학사 요건/)
+      .waitFor()
+    await page
+      .locator('.company-overview')
+      .getByText(/직접 고객의 문제/)
       .waitFor()
     await capture('review')
     await page.getByText('저장한 원문 보기', { exact: true }).click()

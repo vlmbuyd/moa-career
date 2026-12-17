@@ -124,3 +124,56 @@ test('심층 조사에서는 공개 회사 정보만 전송하고 실제 본문�
   assert.equal(previous.deep.at, r.deep.at)
   assert.ok(previous.refreshError)
 })
+
+test('로컬 조사 메모는 회사, 공고, 직무, 원문 주소가 모두 같을 때만 읽는다', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'moa-notes-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(root, 'Research'))
+  const job = { ...company, role: '개발', jobId: 'a', url: careers }
+  const file = path.join(root, 'Research', 'company-notes-v1.json')
+  fs.writeFileSync(
+    file,
+    JSON.stringify([
+      {
+        ...job,
+        id: 'a',
+        overview: quote,
+        practice: culture,
+        fit: '기준',
+        question: '질문',
+        checked: '2026-12-17',
+        links: [
+          { url: official, label: '공식' },
+          { url: 'javascript:alert(1)', label: '차단' },
+        ],
+      },
+    ]),
+  )
+  const research = createResearch(root)
+  assert.equal(research.snapshot(job).note.links.length, 1)
+  for (const field of ['company', 'role', 'jobId', 'url'])
+    assert.equal(research.snapshot({ ...job, [field]: 'b' }).note, null)
+  fs.writeFileSync(file, '{')
+  assert.equal(research.snapshot(job).note, null)
+})
+test('새 공고에서 팀과 제품에 관한 근거를 추려 캐시에 저장하고 실패한 출처를 표시한다', async (t) => {
+  let offline = false
+  const research = fixture(t, {
+    read: async (url) => {
+      if (url === official)
+        return '<main><p>소매점의 매출 관리를 돕는 플랫폼을 운영합니다.</p><nav>멘토링을 진행하고 있어요.</nav></main>'
+      if (offline) throw Error('offline')
+      return '<p>제품 팀은 스쿼드 단위로 목표를 정해요.</p><p>출시한 뒤 전환율 변화를 측정하고 실험합니다.</p><p>동료와 매주 코드 리뷰를 진행합니다.</p><p>고객 인터뷰 경험이 있으신 분을 찾습니다.</p>'
+    },
+  })
+  const first = await research.run(company)
+  assert.deepEqual(
+    first.signals.map((s) => s.topic),
+    ['product', 'team', 'results', 'feedback'],
+  )
+  assert.deepEqual(research.snapshot(company).cached.signals, first.signals)
+  assert.ok(first.signals.slice(1).every((s) => s.url === careers))
+  offline = true
+  const updated = await research.run({ ...company, refresh: true })
+  assert.equal(updated.signals.filter((s) => s.stale).length, 3)
+})

@@ -106,9 +106,9 @@ export function fitSummary(job: Job, state: State, compact = false) {
 export const reviewSorts = ['마감일순', '추천순', '새 공고 먼저', '회사명순']
 export const levels = ['우선 지원', '함께 지원', '조건 확인']
 export const explanations = [
-  '자동 수집 시 코드 리뷰, 멘토링, 사용자 피드백 등 내가 선호하는 일하는 방식이 나온 공고예요.',
-  '직무와 기술이 맞지만 일하는 방식에 대한 단서가 적은 공고예요.',
-  '경력, 전공이나 업무 범위 등 지원 전에 확인할 조건이 있어요.',
+  '코드 리뷰나 사용자 피드백 등 선호하는 협업 방식이 공고에 나와요.',
+  '직무와 기술은 맞지만 팀이 일하는 방식은 더 알아봐야 해요.',
+  '경력이나 전공 제한, 실제 담당할 업무를 먼저 확인하세요.',
 ]
 export function reviewGroups(jobs: Job[], sort: string, unread: string[], today: string, time: string) {
   const expired = (j: Job) =>

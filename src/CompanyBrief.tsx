@@ -1,3 +1,4 @@
+import CompanyOverview from './CompanyOverview'
 import AIProvider, { resolveProvider, type Provider } from './AIProvider'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Building2, RefreshCw, Search } from 'lucide-react'
@@ -32,140 +33,158 @@ export default function CompanyBrief({ job, state }: { job: Job; state?: State }
   }
   useEffect(() => {
     setData(undefined)
-    if (job.company && brand.website) void load()
+    if (
+      job.company &&
+      (brand.website || brand.careers || job.url) &&
+      state?.settings.researchAuto !== false
+    )
+      void load()
+    else {
+      const ticket = ++latest.current
+      setBusy('')
+      call('companySnapshot', { ...inputs, role: job.role, jobId: job.id })
+        .then((s) => {
+          if (ticket === latest.current) setData(s?.cached)
+        })
+        .catch(() => {})
+    }
     return () => {
       latest.current++
     }
-  }, [fingerprint])
+  }, [fingerprint, state?.settings.researchAuto])
   const facts = data?.facts || [],
     deep = data?.deep
   return (
-    <section className="company-brief">
-      <div className="between">
-        <div>
-          <h3>
-            <Building2 size={17} /> 회사 알아보기
-          </h3>
-          <p className="muted">회사 소개와 일하는 방식을 출처와 함께 살펴보세요.</p>
-        </div>
-        <button className="btn" disabled={!!busy} onClick={() => load(false, true)}>
-          <RefreshCw size={14} className={busy === 'official' ? 'spin' : ''} />
-          {busy === 'official' ? '공식 자료 읽는 중…' : '공식 정보 갱신'}
-        </button>
-      </div>
-      {error && (
-        <p className="prep-error" role="alert">
-          {error}
-        </p>
-      )}
-      {data?.refreshError && <p className="prep-error">{data.refreshError}</p>}
-      {data?.at && <p className="prep-meta">공식 자료 수집 {new Date(data.at).toLocaleString('ko-KR')}</p>}
-      {facts.length > 0 ? (
-        <div className="brief-facts">
-          {facts.map((f: any, i: number) => (
-            <article key={i}>
-              <h4>{f.topic}</h4>
-              <p>{f.text}</p>
-              <Link url={f.url}>공식 출처</Link>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <div className="prep-empty">
-          {busy === 'official'
-            ? '공개된 회사 소개를 읽고 있어요.'
-            : '아직 읽을 수 있는 공식 소개가 없어요. 공개 자료 조사를 실행하거나 아래 원문을 확인해 주세요.'}
-        </div>
-      )}
-      {!!data?.sources?.length && (
-        <div className="brief-sources">
-          {data.sources.map((s: any) => (
-            <div key={s.url}>
-              <Link url={s.url}>{s.title || new URL(s.url).hostname}</Link>
-              <small>{s.ok ? '본문 수집 완료' : '본문을 읽지 못했어요'}</small>
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="brief-research">
-        <div>
-          <h3>문화와 공개 평판 조사</h3>
-          <p>
-            공식 글, 기사와 공개 블라인드 글을 연결된 AI로 조사합니다. 회사 이름과 공개 주소만 전달합니다.
-          </p>
-          <p className="prep-meta">
-            블라인드 글은 개인의 경험입니다. 게시 시점과 직군을 함께 보고, 로그인해야 하는 내용은 미확인으로
-            남깁니다.
-          </p>
-        </div>
-        <div className="actions">
-          <AIProvider
-            label="회사 조사 모델"
-            settings={state?.settings}
-            override={override}
-            set={setOverride}
-            disabled={!!busy}
-          />
-          <button className="btn primary" disabled={!!busy} onClick={() => load(true, true)}>
-            <Search size={14} />
-            {busy === 'deep' ? '공개 자료 조사 중…' : '공개 자료 조사'}
+    <>
+      {state && <CompanyOverview key={job.id} job={job} state={state} research={data} />}
+      <section className="company-brief">
+        <div className="between">
+          <div>
+            <h3>
+              <Building2 size={17} /> 조사 자료
+            </h3>
+          </div>
+          <button className="btn" disabled={!!busy} onClick={() => load(false, true)}>
+            <RefreshCw size={14} className={busy === 'official' ? 'spin' : ''} />
+            {busy === 'official' ? '공식 자료 읽는 중…' : '공식 정보 갱신'}
           </button>
         </div>
-      </div>
-      {deep && (
-        <>
-          <p className="prep-meta">
-            AI 조사 {new Date(deep.at).toLocaleString('ko-KR')} · 각 원문도 함께 읽어 주세요.
+        {error && (
+          <p className="prep-error" role="alert">
+            {error}
           </p>
+        )}
+        {data?.refreshError && <p className="prep-error">{data.refreshError}</p>}
+        {data?.at && (
+          <p className="prep-meta">공식 자료 수집 {new Date(data.at).toLocaleString('ko-KR')}</p>
+        )}
+        {facts.length > 0 ? (
           <div className="brief-facts">
-            {deep.facts.map((f: any, i: number) => (
+            {facts.map((f: any, i: number) => (
               <article key={i}>
-                <div className="between">
-                  <h4>{f.topic}</h4>
-                  <span className="tag">
-                    {f.kind === 'review' ? '개인 후기' : f.kind === 'news' ? '기사' : '공식 자료'}
-                  </span>
-                </div>
-                {f.verified ? (
-                  <>
-                    <p>{f.text}</p>
-                    <blockquote>{f.quote}</blockquote>
-                  </>
-                ) : (
-                  <p className="muted">
-                    원문 인용을 대조하지 못했습니다. 아래 출처에서 직접 확인해 주세요.
-                  </p>
-                )}
-                <div className="between">
-                  <Link url={f.url}>근거 원문</Link>
-                  <small>{f.publishedAt}</small>
-                </div>
+                <h4>{f.topic}</h4>
+                <p>{f.text}</p>
+                <Link url={f.url}>공식 출처</Link>
               </article>
             ))}
           </div>
-          {!!deep.unknowns?.length && (
-            <div className="prep-empty">
-              <h4>추가로 확인할 내용</h4>
-              <ul>
-                {deep.unknowns.map((x: string) => (
-                  <li key={x}>{x}</li>
-                ))}
-              </ul>
+        ) : (
+          <div className="prep-empty">
+            {busy === 'official'
+              ? '공개된 회사 소개를 읽고 있어요.'
+              : '아직 읽을 수 있는 공식 소개가 없어요. 공개 자료 조사를 실행하거나 아래 원문을 확인해 주세요.'}
+          </div>
+        )}
+        {!!data?.sources?.length && (
+          <div className="brief-sources">
+            {data.sources.map((s: any) => (
+              <div key={s.url}>
+                <Link url={s.url}>{s.title || new URL(s.url).hostname}</Link>
+                <small>{s.ok ? '본문 수집 완료' : '본문을 읽지 못했어요'}</small>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="brief-research">
+          <div>
+            <h3>문화와 공개 평판 조사</h3>
+            <p>
+              공식 글, 기사와 공개 블라인드 글을 연결된 AI로 조사합니다. 회사 이름과 공개 주소만 전달합니다.
+            </p>
+            <p className="prep-meta">
+              블라인드 글은 개인의 경험입니다. 게시 시점과 직군을 함께 보고, 로그인해야 하는 내용은
+              미확인으로 남깁니다.
+            </p>
+          </div>
+          <div className="actions">
+            <AIProvider
+              label="회사 조사 모델"
+              settings={state?.settings}
+              override={override}
+              set={setOverride}
+              disabled={!!busy}
+            />
+            <button className="btn primary" disabled={!!busy} onClick={() => load(true, true)}>
+              <Search size={14} />
+              {busy === 'deep' ? '공개 자료 조사 중…' : '공개 자료 조사'}
+            </button>
+          </div>
+        </div>
+        {deep && (
+          <>
+            <p className="prep-meta">
+              AI 조사 {new Date(deep.at).toLocaleString('ko-KR')} · 각 원문도 함께 읽어 주세요.
+            </p>
+            <div className="brief-facts">
+              {deep.facts.map((f: any, i: number) => (
+                <article key={i}>
+                  <div className="between">
+                    <h4>{f.topic}</h4>
+                    <span className="tag">
+                      {f.kind === 'review' ? '개인 후기' : f.kind === 'news' ? '기사' : '공식 자료'}
+                    </span>
+                  </div>
+                  {f.verified ? (
+                    <>
+                      <p>{f.text}</p>
+                      <blockquote>{f.quote}</blockquote>
+                    </>
+                  ) : (
+                    <p className="muted">
+                      원문 인용을 대조하지 못했습니다. 아래 출처에서 직접 확인해 주세요.
+                    </p>
+                  )}
+                  <div className="between">
+                    <Link url={f.url}>근거 원문</Link>
+                    <small>{f.publishedAt}</small>
+                  </div>
+                </article>
+              ))}
             </div>
-          )}
-        </>
-      )}
-      {state && (
-        <CompanyFit
-          key={job.id}
-          job={job}
-          state={state}
-          data={data}
-          provider={provider}
-          collecting={!!busy}
-        />
-      )}
-    </section>
+            {!!deep.unknowns?.length && (
+              <div className="prep-empty">
+                <h4>추가로 확인할 내용</h4>
+                <ul>
+                  {deep.unknowns.map((x: string) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+        {state && (
+          <CompanyFit
+            key={job.id}
+            job={job}
+            state={state}
+            data={data}
+            provider={provider}
+            collecting={!!busy}
+          />
+        )}
+      </section>
+    </>
   )
 }
 

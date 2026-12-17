@@ -83,7 +83,11 @@ const scanner = require('./scan-runner.cjs').createScanner({
   getDirectory: companyDirectory,
   save: (scan) => {
     push({ scan })
-    if (!smoke) postingArchive.sync(scan.found)
+    if (!smoke) {
+      postingArchive.sync(scan.found)
+      const { settings } = db.get()
+      if (settings.auto && settings.researchAuto !== false) void warmResearch()
+    }
   },
   broadcast: (scanStatus) => send({ scanStatus }),
   notifyNew: (count, first) => {
@@ -130,20 +134,22 @@ async function warmResearch() {
   try {
     const s = db.get(),
       seen = new Set()
-    for (const job of s.jobs.filter(
+    const { pending } = require('./decisions.cjs').reviewCandidates(s)
+    for (const job of [...pending, ...s.jobs].filter(
       (j) => !j.archived && j.decision !== 'rejected' && !['합격', '불합격', '포기'].includes(j.stage),
     )) {
       if (!db.get().settings.auto || db.get().settings.researchAuto === false) break
       const key = 'org:' + normal(job.company)
-      if (seen.has(key)) continue
-      seen.add(key)
+      const roleKey = JSON.stringify([key, job.url])
+      if (seen.has(roleKey)) continue
+      seen.add(roleKey)
       try {
         const brand = await companies.lookup({
           company: job.company,
           url: job.url,
           manual: s.companies?.[key],
         })
-        if (brand.website)
+        if (brand.website || brand.careers || job.url)
           await research.run({
             company: job.company,
             url: job.url,
@@ -324,6 +330,8 @@ function setupIPC() {
           throw Error('면접 자료 길이를 확인해 주세요.')
         clipboard.writeText(p.text)
         return true
+      case 'companySnapshot':
+        return research.snapshot(p)
       case 'companyResearch':
         return research.run(p)
       case 'open':
@@ -389,7 +397,7 @@ function buildWindow() {
     title: '모아',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 19, y: 18 },
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181d' : '#f8f9fc',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#18191b' : '#f8f8f7',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,

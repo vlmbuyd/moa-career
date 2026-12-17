@@ -60,8 +60,8 @@ summary:focus-visible {
   background: var(--blue-soft);
 }
 .mdoc-templates button:nth-child(4) .mdoc-symbol {
-  color: var(--purple);
-  background: var(--purple-soft);
+  color: var(--cyan);
+  background: var(--cyan-soft);
 }
 .mdoc .mdoc-changes [data-op='-'],
 .co-error {

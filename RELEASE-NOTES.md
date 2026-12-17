@@ -1,3 +1,16 @@
+## Moa 1.10.0 (2026-12-17)
+
+[Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.10.0/Moa-1.10.0-arm64.zip) | [사용 안내](https://github.com/vlmbuyd/moa-career/blob/v1.10.0/docs/guide.md)
+
+**공고를 열면 회사가 만드는 제품과 팀이 일하는 방식을 먼저 볼 수 있습니다.** 고객의 문제를 누가 정하는지, 출시 후 어떤 지표를 보는지, 동료가 어떻게 코드를 리뷰하는지 내 지원 기준과 비교해 보세요.
+
+- 맞춤 공고에서 오늘 마감하는 공고와 7일 안에 마감하는 공고를 따로 모았습니다. 각 목록의 제목을 누르면 접거나 펼칠 수 있습니다.
+- ‘추천 기준’을 열고 원하는 항목을 고르면 해당 공고만 보입니다. 같은 항목을 다시 누르면 선택이 풀립니다.
+- 회사 설명 아래에 출처와 확인 날짜를 표시합니다. 공개 자료만으로 판단하기 어려운 부분은 면접에서 물어볼 질문으로 남깁니다.
+- 서류 세 장을 펼친 모양으로 모아 아이콘을 바꾸고 라이트 모드와 다크 모드에 주황색을 적용했습니다.
+
+![회사 소개와 팀 문화, 면접에서 확인할 질문](https://raw.githubusercontent.com/vlmbuyd/moa-career/v1.10.0/docs/images/review.png)
+
 ## Moa 1.9.0 (2026-12-17)
 
 [Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.9.0/Moa-1.9.0-arm64.zip) | [사용 안내](https://github.com/vlmbuyd/moa-career/blob/v1.9.0/docs/guide.md)
