@@ -7,9 +7,9 @@ async function icon() {
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   })
   try {
-    const page = await browser.newPage({ viewport: { width: 1024, height: 1024 } })
+    const page = await browser.newPage({ viewport: { width: 1024, height: 1024 }, colorScheme: 'light' })
     await page.setContent(
-      '<style>body{margin:0;display:grid;place-items:center;height:100vh}svg{width:89%;filter:drop-shadow(0 15px 13px #0C286926)}</style>' +
+      '<style>body{margin:0;display:grid;place-items:center;height:100vh}svg{width:89%;filter:drop-shadow(0 15px 13px #54210c26)}</style>' +
         fs.readFileSync('assets/mark.svg', 'utf8'),
     )
     await page.screenshot({ path: 'assets/icon.png', omitBackground: true })

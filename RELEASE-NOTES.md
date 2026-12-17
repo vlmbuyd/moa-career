@@ -1,3 +1,9 @@
+## Moa 1.10.2 (2026-12-17)
+
+[Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.10.2/Moa-1.10.2-arm64.zip)
+
+모아 로고의 배경을 앱의 포인트 색상에 맞췄습니다. 사이드바와 회사 로고가 없는 공고에서는 테마에 따라 주황색의 밝기가 바뀝니다. Dock 아이콘에는 라이트 모드의 짙은 주황색을 적용했습니다.
+
 ## Moa 1.10.1 (2026-12-17)
 
 [Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.10.1/Moa-1.10.1-arm64.zip)

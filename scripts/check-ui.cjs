@@ -195,6 +195,23 @@ async function verify() {
         },
       }
     }, s)
+    // Sample the rendered SVG so the check follows the app theme even when it differs from the OS.
+    const checkAccent = async (logo) => {
+      const png = await logo.screenshot({ animations: 'disabled' })
+      const { actual, expected } = await page.evaluate(
+        async (bytes) => {
+          const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+          const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')
+          ctx.drawImage(image, 0, 0)
+          const actual = [...ctx.getImageData(image.width / 2, image.height / 6, 1, 1).data]
+          ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+          ctx.fillRect(0, 0, 1, 1)
+          return { actual, expected: [...ctx.getImageData(0, 0, 1, 1).data] }
+        },
+        [...png],
+      )
+      assert.deepEqual(actual, expected, 'Moa logo background matches the active accent')
+    }
     const capture = async (name) => {
       if (!output) return
       const toast = page.locator('.toast')
@@ -234,6 +251,8 @@ async function verify() {
       await fallback.getAttribute('src'),
       await page.locator('.rail .brand img').getAttribute('src'),
     )
+    await checkAccent(fallback)
+    await checkAccent(page.locator('.rail .brand img'))
     await capture('today')
     await page.locator('.deadline-entry').first().click()
     await page.locator('.posting-preview').waitFor()
@@ -341,6 +360,7 @@ async function verify() {
     await capture('light-settings')
     await chooseOption(page.getByRole('combobox', { name: '테마', exact: true }), 'dark')
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+    await checkAccent(page.locator('.rail .brand img'))
     await capture('dark-settings')
     await chooseOption(page.getByRole('combobox', { name: '테마', exact: true }), 'light')
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
