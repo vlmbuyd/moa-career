@@ -210,7 +210,7 @@
 .moa-settings .ms-time:focus,
 .moa-settings .ms-add :is(select, input):focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px #12756113;
+  box-shadow: 0 0 0 3px #5046d518;
 }
 .moa-settings .ms-box .ms-note {
   max-width: none;

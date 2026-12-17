@@ -97,3 +97,15 @@ test('legacy recommendation migration backs up records and preserves submitted d
   assert.deepEqual(library(root).get(), db.get())
   assert.equal(fs.readFileSync(backup, 'utf8'), saved)
 })
+test('예전 기본 다크 테마는 라이트로 전환하고 이후 직접 선택한 다크 모드는 유지한다', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'moa-theme-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  assert.equal(initial().settings.theme, 'light')
+  const old = initial()
+  old.settings = { theme: 'dark' }
+  fs.writeFileSync(path.join(root, 'state.json'), JSON.stringify(old))
+  const db = library(root)
+  assert.equal(db.get().settings.theme, 'light')
+  db.patch({ settings: { ...db.get().settings, theme: 'dark' } })
+  assert.equal(library(root).get().settings.theme, 'dark')
+})

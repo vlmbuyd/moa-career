@@ -541,16 +541,16 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
               action={
                 <Select
                   aria-label="테마"
-                  value={prefs.theme || 'dark'}
+                  value={prefs.theme || 'light'}
                   onChange={(e) => save({ theme: e.target.value as Preferences['theme'] })}
                 >
-                  <option value="dark">다크</option>
                   <option value="light">라이트</option>
+                  <option value="dark">다크</option>
                   <option value="system">시스템 설정</option>
                 </Select>
               }
             >
-              기본 테마는 다크예요. 원하는 밝기로 바꿔 사용할 수 있어요.
+              기본 테마는 라이트예요. 다크 모드나 시스템 설정으로 바꿀 수 있어요.
             </Row>
           </Section>
           <Section
@@ -620,8 +620,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 />
               }
             >
-              12시간마다 GitHub 릴리스를 확인해요. 새 버전은 서명을 검증한 뒤 앱을 종료할 때
-              설치해요.
+              12시간마다 GitHub 릴리스를 확인해요. 새 버전은 서명을 검증한 뒤 앱을 종료할 때 설치해요.
             </Row>
             <Row
               name={'현재 버전 ' + meta.version}

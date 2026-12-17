@@ -109,12 +109,12 @@ test(
     const navToDocs = () =>
       p
         .locator('.nav-item')
-        .filter({ hasText: /이력서와 자료|자료함/ })
+        .filter({ hasText: /자료함/ })
         .first()
         .click()
     const click = (name, loc = p) => loc.getByRole('button', { name, exact: true }).click()
     await navToDocs()
-    await p.getByRole('heading', { name: '이력서와 자료', exact: true }).waitFor()
+    await p.getByRole('heading', { name: '자료함', exact: true }).waitFor()
     assert.match(
       await p.getByRole('button', { name: '이력서 원본 보기' }).innerText(),
       /프론트엔드 개발 이력서 · v2/,
@@ -211,6 +211,20 @@ test(
     assert.match(await p.locator('button.mdoc-row').innerText(), /봄스튜디오/)
     await p.locator('button.mdoc-row').click()
     assert.equal(await p.getByRole('button', { name: '파일 버전 추가', exact: true }).count(), 0)
+    await p.locator('.nav-item').filter({ hasText: '홈' }).first().click()
+    await p.locator('.focus-banner').click()
+    const cover = prep.locator('.prep-library section').filter({ hasText: '자기소개서' })
+    await click('새로 작성', cover)
+    await p.getByLabel('문서 본문').fill('지원할 회사에만 보일 자기소개서')
+    await click('뒤로 가기')
+    await click('새로 작성', cover)
+    assert.equal(await p.getByLabel('문서 본문').inputValue(), '지원할 회사에만 보일 자기소개서')
+    await p.keyboard.press('Control+s')
+    await p.waitForFunction(() => window.sampleState.docs.length === 4)
+    assert.equal((await snapshot())[0].jobId, job.id)
+    assert.equal((await snapshot())[0].kind, '자기소개서')
+    await click('뒤로 가기')
+    await cover.locator('.prep-open-doc').waitFor()
     assert.deepEqual(errors, [])
   },
 )

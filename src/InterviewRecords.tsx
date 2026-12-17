@@ -14,7 +14,13 @@ import {
   Paperclip,
   Upload,
 } from 'lucide-react'
-import Coach, { buildVoiceBundle, interviewReference, redactForInterview, type Kind } from './Coach'
+import Coach, {
+  buildVoiceBundle,
+  interviewReference,
+  interviewRules,
+  redactForInterview,
+  type Kind,
+} from './Coach'
 import { companyKey } from './Company'
 import Markdown from './Markdown'
 import { profileForCoach } from './knowledge'
@@ -742,7 +748,12 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
           <aside className="iv-side">
             <section className="iv-panel iv-guide">
               <Mic size={22} />
-              <h3>외부 음성 면접</h3>
+              <h3>음성 면접 지침</h3>
+              <strong className="iv-included">모아에 내장 · 질문지에 자동 포함</strong>
+              <details className="iv-rules">
+                <summary>면접관에게 전달할 지침 보기</summary>
+                <p>{interviewRules}</p>
+              </details>
               <p>
                 질문지를 ChatGPT나 Claude 대화로 옮겨 말로 연습하고, 면접이 끝나면 모아에 결과를 보관하세요.
               </p>
@@ -752,7 +763,7 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
                   window.moa.call('open', { url: interviewReference }).catch((e) => setError(err(e)))
                 }
               >
-                참고한 면접 스킬 보기 ↗
+                참고한 면접 스킬 소개 ↗
               </button>
             </section>
             <section className="iv-panel">

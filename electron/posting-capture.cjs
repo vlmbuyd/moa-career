@@ -102,42 +102,33 @@ async function capture(url, folder) {
     if (!win.isDestroyed()) win.destroy()
   }
 }
-function open(file, { show = true } = {}) {
+function offlinePreferences(file) {
   const s = session.fromPartition('moa-jd-offline-' + require('node:crypto').randomUUID())
-  const root = path.dirname(file) + path.sep
-  s.webRequest.onBeforeRequest(({ url }, reply) => {
-    let allowed = /^(data|cid):/.test(url)
+  const root = require('node:fs').realpathSync(path.dirname(file)) + path.sep
+  s.webRequest.onBeforeRequest(({ url, resourceType }, reply) => {
+    if (resourceType === 'subFrame') return reply({ cancel: true })
+    let allowed = resourceType !== 'mainFrame' && /^data:/.test(url)
     try {
       if (url.startsWith('file:'))
-        allowed = require('node:fs').realpathSync(fileURLToPath(url)).startsWith(root)
+        allowed =
+          require('node:fs').realpathSync(fileURLToPath(url)).startsWith(root) &&
+          (resourceType !== 'mainFrame' || fileURLToPath(url) === file)
     } catch {}
     reply({ cancel: !allowed })
   })
   s.setPermissionRequestHandler((_w, _p, reply) => reply(false))
-  const win = new BrowserWindow({
-    show: false,
-    width: 1100,
-    height: 800,
-    title: '저장한 채용 공고',
-    webPreferences: {
-      session: s,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      javascript: false,
-    },
-  })
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-navigate', (e) => e.preventDefault())
-  return win
-    .loadFile(file)
-    .then(() => {
-      if (show) win.show()
-      return true
-    })
-    .catch((e) => {
-      win.destroy()
-      throw e
-    })
+  s.setPermissionCheckHandler(() => false)
+  s.on('will-download', (e) => e.preventDefault())
+  return {
+    session: s,
+    sandbox: true,
+    contextIsolation: true,
+    nodeIntegration: false,
+    javascript: false,
+    webviewTag: false,
+    webSecurity: true,
+    disableDialogs: true,
+    devTools: false,
+  }
 }
-module.exports = { capture, open }
+module.exports = { capture, offlinePreferences }

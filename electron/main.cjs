@@ -253,7 +253,7 @@ function setupIPC() {
         if (changes.jobs && !smoke) postingArchive.sync(changes.jobs)
         if (prefs)
           nativeTheme.themeSource =
-            prefs.theme === 'light' ? 'light' : prefs.theme === 'system' ? 'system' : 'dark'
+            prefs.theme === 'dark' ? 'dark' : prefs.theme === 'system' ? 'system' : 'light'
         if (prefs && !smoke) {
           if (!prefs.updates && old.settings.updates) updater.cancel()
           if (prefs.daru && !old.settings.daru) syncDaru()
@@ -389,7 +389,7 @@ function buildWindow() {
     title: '모아',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 19, y: 18 },
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141716' : '#f6f7f5',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181d' : '#f8f9fc',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -429,12 +429,13 @@ async function launch() {
   }
   postingArchive = require('./posting-archive.cjs').createArchive({
     root,
-    ...require('./posting-capture.cjs'),
+    capture: require('./posting-capture.cjs').capture,
+    open: (file, archive) => browser.openArchive(file, archive),
   })
   if (!smoke) postingArchive.sync([...db.get().jobs, ...(db.get().scan?.found || [])])
-  nativeTheme.themeSource = ['light', 'system'].includes(db.get().settings.theme)
+  nativeTheme.themeSource = ['dark', 'system'].includes(db.get().settings.theme)
     ? db.get().settings.theme
-    : 'dark'
+    : 'light'
   failedSubmissions = await pendingSubmissions(root, db).catch(() => 1)
   companies = directory(root)
   research = require('./company-research.cjs').createResearch(root, {

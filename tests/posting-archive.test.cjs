@@ -211,17 +211,31 @@ test(
       page.setDefaultTimeout(6000)
       await page.addInitScript(
         ({ s, original }) => {
+          const listeners = new Set()
           window.moa = {
-            subscribe: () => () => {},
+            subscribe: (fn) => {
+              listeners.add(fn)
+              return () => listeners.delete(fn)
+            },
             doc: async () => null,
             coach: async () => ({}),
             daru: async () => ({}),
-            call: async (action) =>
-              action === 'init'
-                ? { state: s, version: 'fixture' }
-                : action === 'postingArchive'
-                  ? { status: 'text', text: original, message: '공개 페이지가 닫혔어요.' }
-                  : null,
+            call: async (action, p) =>
+              action === 'postingArchive' && p.action === 'open'
+                ? listeners.forEach((fn) =>
+                    fn({
+                      browser: {
+                        open: true,
+                        url: '',
+                        archive: { id: p.jobId, text: original, html: false },
+                      },
+                    }),
+                  )
+                : action === 'init'
+                  ? { state: s, version: 'fixture' }
+                  : action === 'postingArchive'
+                    ? { status: 'text', text: original, message: '공개 페이지가 닫혔어요.' }
+                    : null,
           }
         },
         { s, original },
@@ -242,8 +256,9 @@ test(
       assert.equal((await d.locator('.notes').innerText()).trim(), '수정한 공고 메모')
       const stored = d.getByRole('heading', { name: '처음 보관한 모집 공고' })
       assert.equal(await stored.isVisible(), false)
-      await d.getByText('처음 보관한 공고 텍스트 보기', { exact: true }).click()
-      await stored.waitFor()
+      await d.getByText('저장한 본문 보기', { exact: true }).click()
+      await page.locator('.archive-text').getByRole('heading', { name: '처음 보관한 모집 공고' }).waitFor()
+      assert.equal(await stored.isVisible(), false)
       assert.equal((await d.locator('.notes').innerText()).trim(), '수정한 공고 메모')
     } finally {
       await browser.close()

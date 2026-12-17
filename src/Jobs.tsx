@@ -1,5 +1,6 @@
 import { dday } from './shared'
 import './discovery.css'
+import { explanations, fitSummary, levels, reviewGroups, reviewSorts } from './review'
 import PostingBody from './PostingBody'
 import CompanyBrief from './CompanyBrief'
 import Preparation from './Preparation'
@@ -344,6 +345,72 @@ type ScanActivity = {
   completed: number
   error?: string
 }
+function FitPanel({ job, state }: { job: Job; state: Tools['state'] }) {
+  const { role, preferences, source, strengths, caution, resume, evidence, benefit } = fitSummary(
+    job,
+    state,
+  )
+  const matches = [role, ...preferences].filter(Boolean)
+  return (
+    <section className="fit-panel" aria-label="지원 판단">
+      <header>
+        <h4>지원 판단</h4>
+        <strong>
+          {job.status === '마감'
+            ? '모집 마감'
+            : job.deadline
+              ? nice(job.deadline) +
+                ' ' +
+                (job.time || '') +
+                ' · ' +
+                (job.deadline === iso() && (!job.time || job.time > new Date().toTimeString().slice(0, 5))
+                  ? '오늘 마감'
+                  : job.deadline === iso()
+                    ? '기한 지남'
+                    : dday(job.deadline))
+              : '마감일 미정'}
+        </strong>
+      </header>
+      <dl>
+        <dt>내 기준과 맞는 점</dt>
+        <dd>
+          {matches.length ? (
+            <b>{matches.join(' · ')}</b>
+          ) : (
+            '등록한 직무나 선호 표현과 일치하는 항목이 없어요.'
+          )}
+          {benefit && <span>{benefit}</span>}
+          {!!strengths.length && !benefit && (
+            <span>내 강점에 적은 {strengths.join(', ')} 경험을 활용할 수 있어요.</span>
+          )}
+          {source && (
+            <span className="fit-source">
+              <b>{source.title}</b>에서도 {source.terms.join(', ')} 관련 내용을 찾았어요.
+            </span>
+          )}
+          {evidence && !benefit && <span>{evidence}</span>}
+        </dd>
+        {(caution || job.priority === '조건 확인' || job.status === '재확인') && (
+          <>
+            <dt className="fit-check">확인할 조건</dt>
+            <dd>
+              {caution ||
+                (job.status === '재확인'
+                  ? '공식 채용 페이지에서 현재 접수 여부와 자격 요건을 확인하세요.'
+                  : '지원 가능한 경력과 실제 담당 업무를 공고 원문에서 확인하세요.')}
+            </dd>
+          </>
+        )}
+        {resume && (
+          <>
+            <dt>이력서에 담을 경험</dt>
+            <dd>{resume}</dd>
+          </>
+        )}
+      </dl>
+    </section>
+  )
+}
 export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools & { jobId?: string }) {
   const [busy, setBusy] = useState<'all' | 'retry' | ''>(''),
     [preview, setPreview] = useState<Job | undefined>(() =>
@@ -352,7 +419,8 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
     [previewTab, setPreviewTab] = useState<'공고' | '회사 정보'>('공고'),
     [view, setView] = useState<'jobs' | 'sources' | 'rejected' | 'archived' | 'retired'>('jobs')
   const [search, setSearch] = useState(''),
-    [onlyPriority, setOnlyPriority] = useState(false)
+    [priority, setPriority] = useState(''),
+    [order, setOrder] = useState(reviewSorts[0])
   const [activity, setActivity] = useState<ScanActivity>({ state: 'idle', completed: 0, total: 0 })
   useEffect(() => {
     let received = false,
@@ -384,16 +452,17 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
           ? recommendations.archived
           : recommendations.pending
   const term = search.trim().toLowerCase()
-  const filtering = !!term || onlyPriority
+  const filtering = !!term || !!priority
   const found = pool.filter(
     (j) =>
-      (!onlyPriority || j.priority === '우선 지원') &&
+      (!priority || j.priority === priority) &&
       [j.company, j.role, j.source, j.notes, priorityLabel(j.priority)]
         .join(' ')
         .toLowerCase()
         .includes(term),
   )
-  found.sort((a, b) => Number(!!s.scan?.unread?.includes(b.id)) - Number(!!s.scan?.unread?.includes(a.id)))
+  const now = new Date()
+  const groups = reviewGroups(found, order, s.scan?.unread || [], iso(now), now.toTimeString().slice(0, 5))
   useEffect(() => {
     if (preview && s.scan?.unread?.includes(preview.id))
       void call('readPostingNotice', { id: preview.id }).catch(() => {})
@@ -563,17 +632,8 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
           )}
         </section>
       ) : (
-        <section className="panel block">
+        <section className="panel block review-list">
           <div className="between">
-            <h2>
-              {view === 'retired'
-                ? '지난 공고'
-                : view === 'rejected'
-                  ? '제외한 추천'
-                  : view === 'archived'
-                    ? '보관한 추천'
-                    : '검토할 추천'}
-            </h2>
             {view === 'rejected' && s.dismissed.length > 0 && (
               <button
                 className="sub-link"
@@ -597,13 +657,19 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </label>
-              <button
-                className={'btn' + (onlyPriority ? ' selected' : '')}
-                aria-pressed={onlyPriority}
-                onClick={() => setOnlyPriority((v) => !v)}
-              >
-                {onlyPriority && <Check size={14} />}우선 검토만
-              </button>
+              <Select aria-label="추천 구분" value={priority} onChange={(e) => setPriority(e.target.value)}>
+                <option value="">모든 추천</option>
+                {levels.map((p) => (
+                  <option key={p} value={p}>
+                    {priorityLabel(p)}
+                  </option>
+                ))}
+              </Select>
+              <Select aria-label="추천 정렬" value={order} onChange={(e) => setOrder(e.target.value)}>
+                {reviewSorts.map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
+              </Select>
               {filtering && (
                 <small aria-live="polite">
                   검색 결과 {found.length} / {pool.length}건
@@ -611,33 +677,66 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
               )}
             </div>
           )}
-          {found.map((j) => (
-            <article className="found candidate" key={j.id}>
-              <button
-                className="company"
-                onClick={() => {
-                  setPreviewTab('공고')
-                  setPreview(j)
-                }}
-              >
-                <Mark job={j} />
-                <span className="stretch">
-                  <b>{j.company}</b>
-                  <small>{j.role}</small>
-                  <span className="listing-meta">
-                    {scan?.unread?.includes(j.id) && <strong>새 공고</strong>}
-                    <Recommendation value={j.priority} />
-                    {j.deadline && (
-                      <span>
-                        {nice(j.deadline)} {j.time} {j.deadline === iso() ? '오늘 마감' : dday(j.deadline)}
+          {!!pool.length && (
+            <details className="review-key">
+              <summary>추천 기준 보기</summary>
+              {levels.map((p, i) => (
+                <p key={p}>
+                  <b>{priorityLabel(p)}</b>
+                  {explanations[i]}
+                </p>
+              ))}
+            </details>
+          )}
+          {groups.map(([title, items]) => (
+            <section className="review-group" key={title}>
+              <h3>
+                {title} <span>{items.length}</span>
+              </h3>
+              {items.map((j) => (
+                <article className="found candidate" key={j.id}>
+                  <button
+                    className="company"
+                    onClick={() => {
+                      setPreviewTab('공고')
+                      setPreview(j)
+                    }}
+                  >
+                    <Mark job={j} />
+                    <span className="stretch">
+                      <b>{j.company}</b>
+                      <small>{j.role}</small>
+                      <span className="listing-meta">
+                        {scan?.unread?.includes(j.id) && <strong>새 공고</strong>}
+                        <Recommendation value={j.priority} />
+                        {(() => {
+                          const report = fitSummary(j, s, true)
+                          return (
+                            <span className="fit-glance">
+                              {(j.priority === '조건 확인' && report.caution) ||
+                                report.preferences.slice(0, 3).join(' · ') ||
+                                report.evidence}
+                            </span>
+                          )
+                        })()}
+                        {j.deadline && (
+                          <span className="review-deadline">
+                            {nice(j.deadline)} {j.time}{' '}
+                            {title === '마감된 공고'
+                              ? '마감'
+                              : j.deadline === iso()
+                                ? '오늘 마감'
+                                : dday(j.deadline)}
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </span>
-                </span>
-              </button>
-              <CompanyActions compact job={j} />
-              <div className="candidate-actions">{buttons(j)}</div>
-            </article>
+                    </span>
+                  </button>
+                  <CompanyActions compact job={j} />
+                  <div className="candidate-actions">{buttons(j)}</div>
+                </article>
+              ))}
+            </section>
           ))}
           {pool.length > 0 && !found.length && (
             <Empty>
@@ -646,7 +745,7 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
                 className="btn"
                 onClick={() => {
                   setSearch('')
-                  setOnlyPriority(false)
+                  setPriority('')
                 }}
               >
                 검색 초기화
@@ -709,6 +808,7 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
           </nav>
           {previewTab === '공고' ? (
             <>
+              <FitPanel job={preview} state={s} />
               <div className="preview-links">
                 <CompanyActions job={preview} />
               </div>
@@ -1337,7 +1437,7 @@ export function JobDialog({
             </>
           )}
           {group === '작성 중' && (
-            <button className="btn primary" onClick={() => setFlow('submit')}>
+            <button className="btn" onClick={() => setFlow('submit')}>
               <Check size={15} />
               지원서 제출함
             </button>
@@ -1386,6 +1486,7 @@ export function JobDialog({
               {job.source} {job.checked && '　수집·등록일 ' + job.checked}
             </small>
           </div>
+          <FitPanel job={job} state={s} />
           <PostingBody job={job} />
         </>
       )}

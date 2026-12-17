@@ -15,7 +15,8 @@ const initial = () => ({
   dismissed: [],
   routines: [],
   settings: {
-    theme: 'dark',
+    theme: 'light',
+    themeVersion: 2,
     scanInterval: 60,
     watchCompanies: true,
     researchAuto: true,
@@ -53,6 +54,8 @@ function library(root) {
     if (!Array.isArray(raw.jobs) || !Array.isArray(raw.docs) || !Array.isArray(raw.events))
       throw Error('보관함 형식을 확인해 주세요.')
     state = { ...state, ...raw, settings: { ...state.settings, ...raw.settings } }
+    // Earlier versions persisted the dark default even if no choice was made.
+    if (!raw.settings?.themeVersion && state.settings.theme === 'dark') state.settings.theme = 'light'
     if (!raw.daruOutboundV1) {
       save(path.join(backup, 'before-daru-outbound.json'), state)
       state = {

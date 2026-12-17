@@ -117,9 +117,7 @@ test(
         company: '작년 지원 회사',
         stage: '불합격',
         decision: 'accepted',
-        history: [
-          { stage: '불합격', at: now, appliedAt: '2025-12-07', closedAt: '2026-12-11' },
-        ],
+        history: [{ stage: '불합격', at: now, appliedAt: '2025-12-07', closedAt: '2026-12-11' }],
         url: 'https://example.org/old',
       },
       { ...seed, stage: '검토 전', decision: 'pending' },
@@ -218,7 +216,8 @@ test(
       await candidate('가상 검토 회사').waitFor()
       await p.getByRole('textbox', { name: '추천 검색' }).fill('가상 검토 회사')
       assert.equal(await p.locator('.candidate').count(), 1)
-      await click('우선 검토만')
+      await p.getByRole('combobox', { name: '추천 구분' }).click()
+      await p.getByRole('option', { name: '우선 검토' }).click()
       await p.getByText('검색 조건에 맞는 추천이 없어요.').waitFor()
       await click('검색 초기화')
       assert.equal(await p.locator('.candidate').count(), 3)

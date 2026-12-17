@@ -58,11 +58,13 @@ import Select from './Select'
 import { DialogHost } from './Dialogs'
 import { isCommitted, reviewCandidates } from './workflow'
 import './motion.css'
+import './review.css'
 const nav = [
   { id: 'today', name: '홈', icon: LayoutDashboard },
   { id: 'jobs', name: '지원 관리', icon: BriefcaseBusiness },
   { id: 'discover', name: '맞춤 공고', icon: ScanSearch },
-  { id: 'docs', name: '이력서와 자료', icon: FolderOpen },
+  { id: 'resumes', name: '이력서', icon: FileText },
+  { id: 'docs', name: '자료함', icon: FolderOpen },
   { id: 'interview', name: '면접', icon: Mic },
   { id: 'chat', name: 'AI 코치', icon: MessageCircle },
 ] as const
@@ -71,7 +73,7 @@ const secondary = [
   { id: 'profile', name: '내 지원 기준', icon: UserRound },
   { id: 'settings', name: '설정', icon: Cog },
 ] as const
-type Location = { page: Page; target?: Target; key: number }
+type Location = { page: Page; target?: Target; key: number; jobId?: string }
 const start: Location = { page: 'today', key: 0 }
 function App({ meta }: { meta: any }) {
   const [state, setState] = useState<State>(meta.state),
@@ -102,7 +104,7 @@ function App({ meta }: { meta: any }) {
           ? media.matches
             ? 'dark'
             : 'light'
-          : state.settings.theme || 'dark'
+          : state.settings.theme || 'light'
     }
     apply()
     media.addEventListener('change', apply)
@@ -190,7 +192,7 @@ function App({ meta }: { meta: any }) {
     searchFor(undefined)
     setAlerts(false)
     if (!back) {
-      history.current.push(here.current)
+      history.current.push({ ...here.current, jobId: job && job !== 'new' ? job : undefined })
       if (history.current.length > 40) history.current.shift()
     }
     const next = { page, target, key: here.current.key + 1 }
@@ -200,7 +202,10 @@ function App({ meta }: { meta: any }) {
   }
   function previous() {
     const last = history.current.pop()
-    if (last) go(last.page, last.target, true)
+    if (last) {
+      go(last.page, last.target, true)
+      if (last.jobId && currentState.current.jobs.some((j) => j.id === last.jobId)) openJob(last.jobId)
+    }
   }
   useEffect(() => {
     if (meta.importedHistory?.imported || meta.importedHistory?.updated)
@@ -223,6 +228,10 @@ function App({ meta }: { meta: any }) {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || document.querySelector('.moa-dialog-backdrop, .moa-select-popup')) return
       if (e.key === 'Escape') {
+        if (document.body.classList.contains('archive-open')) {
+          void window.moa.call('browser', { action: 'close' })
+          return
+        }
         const closers = document.querySelectorAll<HTMLElement>('.overlay .modal-head .icon-btn')
         closers[closers.length - 1]?.click()
         return
@@ -238,7 +247,7 @@ function App({ meta }: { meta: any }) {
         openJob()
       }
       if (e.key === '[') previous()
-      if (/^[1-6]$/.test(e.key)) go(nav[Number(e.key) - 1].id)
+      if (/^[1-7]$/.test(e.key)) go(nav[Number(e.key) - 1].id)
     }
     const fail = (e: PromiseRejectionEvent) => toast(err(e.reason))
     window.addEventListener('unhandledrejection', fail)
@@ -428,8 +437,9 @@ function App({ meta }: { meta: any }) {
               {page === 'today' && <Today {...tools} />}
               {page === 'jobs' && <Jobs {...tools} filter={target?.filter} />}
               {page === 'discover' && <Discover {...tools} jobId={target?.jobId} />}
-              {page === 'docs' && (
+              {(page === 'docs' || page === 'resumes') && (
                 <Documents
+                  resumes={page === 'resumes'}
                   docs={state.docs}
                   jobs={state.jobs}
                   folders={state.documentFolders || []}

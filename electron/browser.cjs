@@ -8,7 +8,15 @@ const partition = 'persist:moa-public-web'
 const configured = new WeakSet()
 const downloadNotices = new WeakMap()
 const hidden = { x: 0, y: 0, width: 0, height: 0 }
-const empty = { open: false, url: '', title: '', loading: false, canGoBack: false, canGoForward: false }
+const empty = {
+  archive: undefined,
+  open: false,
+  url: '',
+  title: '',
+  loading: false,
+  canGoBack: false,
+  canGoForward: false,
+}
 
 function webURL(raw) {
   if (typeof raw !== 'string' || !/^https?:\/\//i.test(raw.trim())) return null
@@ -199,10 +207,51 @@ function createBrowser(owner, onState) {
     })
     return wc
   }
+  function openArchive(file, archive) {
+    if (disposed || owner.isDestroyed()) throw Error('창을 다시 열어 주세요.')
+    close()
+    const fallback = () =>
+      publish({
+        loading: false,
+        archive: { ...archive, html: false },
+        notice: archive.text
+          ? '페이지를 열 수 없어 보관한 본문을 표시합니다.'
+          : '페이지 파일을 읽지 못했어요.',
+      })
+    archive = { ...archive, revision }
+    publish({ open: true, title: archive.company, archive, loading: !!file })
+    if (!file) return true
+    try {
+      const child = new WebContentsView({
+        webPreferences: require('./posting-capture.cjs').offlinePreferences(file),
+      })
+      child.setVisible(false)
+      view = child
+      owner.contentView.addChildView(child)
+      const wc = child.webContents
+      wc.setWindowOpenHandler(() => ({ action: 'deny' }))
+      for (const event of ['will-frame-navigate', 'will-redirect', 'will-attach-webview'])
+        wc.on(event, (e) => e.preventDefault())
+      wc.on('render-process-gone', () => {
+        if (current(wc)) fallback()
+      })
+      wc.loadFile(file)
+        .then(() => {
+          if (current(wc)) publish({ loading: false })
+        })
+        .catch(() => {
+          if (current(wc)) fallback()
+        })
+    } catch {
+      fallback()
+    }
+    return true
+  }
   function open(raw) {
     const url = webURL(raw)
     if (!url) throw Error('공개된 웹사이트의 주소를 확인해 주세요.')
     if (disposed || owner.isDestroyed()) throw Error('브라우저를 사용할 수 없어요.')
+    if (state.archive) close()
     const wc = view?.webContents || create()
     const token = ++revision
     publish({ open: true, url: url.href, title: '', error: undefined, notice: undefined, loading: true })
@@ -231,6 +280,11 @@ function createBrowser(owner, onState) {
     }
     const wc = view?.webContents
     if (!wc || !current(wc)) return { ...state }
+    if (state.archive && name !== 'bounds') {
+      if (name === 'archiveZoom' && Number.isFinite(payload?.percent))
+        wc.setZoomFactor(Math.max(0.3, Math.min(1.8, payload.percent / 100)))
+      return { ...state }
+    }
     const nav = wc.navigationHistory
     switch (name) {
       case 'bounds':
@@ -270,6 +324,6 @@ function createBrowser(owner, onState) {
   }
   owner.on('resize', layout)
   owner.once('closed', destroy)
-  return { open, action, destroy }
+  return { open, openArchive, action, destroy }
 }
 module.exports = { createBrowser, webURL, publicHost }

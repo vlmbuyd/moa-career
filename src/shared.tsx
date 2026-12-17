@@ -42,6 +42,7 @@ export type Page =
   | 'jobs'
   | 'discover'
   | 'docs'
+  | 'resumes'
   | 'planner'
   | 'chat'
   | 'interview'
@@ -135,7 +136,11 @@ export function Modal({
         return
       const dialogs = document.querySelectorAll('.overlay .modal')
       if (dialogs[dialogs.length - 1] !== host) return
-      const items = focusables(),
+      const items = focusables().concat([
+          ...document.querySelectorAll<HTMLElement>(
+            'body.archive-open .mb-pane button:not(:disabled),body.archive-open .mb-divider',
+          ),
+        ]),
         first = items[0],
         last = items.at(-1)
       if (!items.length) {
@@ -148,7 +153,7 @@ export function Modal({
         last?.focus()
       } else if (
         !event.shiftKey &&
-        (document.activeElement === last || !host.contains(document.activeElement))
+        (document.activeElement === last || !items.includes(document.activeElement as HTMLElement))
       ) {
         event.preventDefault()
         first?.focus()
@@ -173,6 +178,7 @@ export function Modal({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
+        data-job={company?.id}
         aria-label={title}
       >
         <div className="modal-head">

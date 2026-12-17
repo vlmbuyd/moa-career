@@ -4,14 +4,27 @@ import {
   ArrowRight,
   ExternalLink,
   Globe2,
+  GripVertical,
+  Minus,
+  Plus,
   LoaderCircle,
   RefreshCw,
   Unplug,
   X,
 } from 'lucide-react'
+import Markdown from './Markdown'
 import './browser.css'
 
 export type BrowserState = {
+  archive?: {
+    revision?: number
+    id: string
+    company: string
+    text: string
+    plain: boolean
+    html: boolean
+    savedAt?: string
+  }
   open: boolean
   url: string
   title: string
@@ -22,20 +35,17 @@ export type BrowserState = {
   notice?: string
 }
 
-const minimum = 400
-const storageKey = 'moa:browser-width'
-const maximum = (viewport: number) => Math.max(minimum, Math.min(860, viewport - 525))
+const minimum = 350
+const storageKey = 'moa:browser-ratio'
+const maximum = (viewport: number) => Math.max(minimum, viewport - 440)
 const fit = (value: number, viewport: number) =>
   Math.max(minimum, Math.min(maximum(viewport), Math.round(value)))
-const defaultWidth = (viewport: number) => fit(viewport * 0.48, viewport)
 const initialWidth = () => {
   try {
-    const stored = Number(localStorage.getItem(storageKey))
-    if (stored >= minimum && stored <= 860) return stored
-  } catch {
-    /* A private renderer can run without persistent UI settings. */
-  }
-  return 0
+    const ratio = Number(localStorage.getItem(storageKey))
+    if (ratio > 0 && ratio < 1) return ratio
+  } catch {}
+  return 0.5
 }
 const describe = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(
@@ -56,11 +66,15 @@ export default function BrowserPane() {
   const [viewport, setViewport] = useState(window.innerWidth)
   const [preferred, setPreferred] = useState(initialWidth)
   const [dragging, setDragging] = useState(false)
+  const [zoom, setZoom] = useState(100)
+  const [reader, setReader] = useState(false)
+  const archive = state?.archive
+  const reading = !!archive && (!archive.html || reader)
   const [warning, setWarning] = useState('')
   const host = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; x: number; width: number } | undefined>(undefined)
   const isOpen = !!state?.open
-  const width = preferred ? fit(preferred, viewport) : defaultWidth(viewport)
+  const width = fit(preferred * viewport, viewport)
   const failed = !!state?.error && !state?.loading
 
   useEffect(() => {
@@ -69,6 +83,10 @@ export default function BrowserPane() {
     const unsubscribe = window.moa.subscribe((msg) => {
       if (!msg?.browser || !alive) return
       received = true
+      if (!msg.browser.open || !msg.browser.archive) {
+        setReader(false)
+        setZoom(100)
+      }
       setState(msg.browser)
       setWarning('')
       if (!msg.browser.open) {
@@ -109,6 +127,34 @@ export default function BrowserPane() {
   }, [isOpen, width, viewport])
 
   useLayoutEffect(() => {
+    if (!archive) return
+    const owner = Array.from(document.querySelectorAll<HTMLElement>('.modal[data-job]')).find(
+      (el) => el.dataset.job === archive.id,
+    )
+    const close = () => void window.moa.call('browser', { action: 'close' }).catch(() => {})
+    if (!owner) {
+      close()
+      return
+    }
+    document.body.classList.add('archive-open')
+    const observer = new MutationObserver(() => {
+      if (!owner.isConnected || owner.dataset.job !== archive.id) {
+        observer.disconnect()
+        close()
+      }
+    })
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-job'],
+    })
+    return () => {
+      observer.disconnect()
+      document.body.classList.remove('archive-open')
+    }
+  }, [archive?.id])
+  useLayoutEffect(() => {
     if (!isOpen || !host.current) return
     const surface = host.current
     let frame = 0,
@@ -134,7 +180,7 @@ export default function BrowserPane() {
       const x = Math.round(rect.left),
         y = Math.round(rect.top)
       const bounds =
-        dragging || failed || covered
+        dragging || failed || covered || reading
           ? { x: 0, y: 0, width: 0, height: 0 }
           : {
               x,
@@ -170,7 +216,7 @@ export default function BrowserPane() {
       overlays.disconnect()
       window.removeEventListener('resize', schedule)
     }
-  }, [isOpen, dragging, failed, state?.url])
+  }, [isOpen, dragging, failed, state?.url, archive?.id, archive?.revision, reading])
 
   if (!isOpen || !state) return null
   const label = domain(state.url)
@@ -178,10 +224,15 @@ export default function BrowserPane() {
     setWarning('')
     window.moa.call('browser', { action: name }).catch((error) => setWarning(describe(error)))
   }
+  const scale = (percent: number) => {
+    setZoom(percent)
+    window.moa.call('browser', { action: 'archiveZoom', percent }).catch((e) => setWarning(describe(e)))
+  }
   const remember = (value: number) => {
-    setPreferred(value)
+    const ratio = value ? value / window.innerWidth : 0.5
+    setPreferred(ratio)
     try {
-      if (value) localStorage.setItem(storageKey, String(value))
+      if (value) localStorage.setItem(storageKey, String(ratio))
       else localStorage.removeItem(storageKey)
     } catch {
       /* The current window still updates. */
@@ -196,13 +247,15 @@ export default function BrowserPane() {
   }
   const move = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.id !== e.pointerId) return
-    setPreferred(fit(drag.current.width + drag.current.x - e.clientX, window.innerWidth))
+    setPreferred(
+      fit(drag.current.width + drag.current.x - e.clientX, window.innerWidth) / window.innerWidth,
+    )
   }
   const release = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.id !== e.pointerId) return
+    remember(fit(drag.current.width + drag.current.x - e.clientX, window.innerWidth))
     drag.current = undefined
     setDragging(false)
-    remember(width)
   }
   const keyResize = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 60 : 20
@@ -216,7 +269,10 @@ export default function BrowserPane() {
   }
 
   return (
-    <aside className={'mb-pane' + (dragging ? ' mb-dragging' : '')} aria-label="웹 미리보기">
+    <aside
+      className={'mb-pane' + (dragging ? ' mb-dragging' : '')}
+      aria-label={archive ? '보관한 공고' : '웹 미리보기'}
+    >
       <div
         className="mb-divider"
         role="separator"
@@ -226,8 +282,8 @@ export default function BrowserPane() {
         aria-valuemin={minimum}
         aria-valuemax={maximum(viewport)}
         aria-valuenow={width}
-        aria-valuetext={width + '픽셀'}
-        title="드래그해서 너비를 조절하고 더블 클릭해서 초기화하세요."
+        aria-valuetext={'오른쪽 ' + Math.round((width / viewport) * 100) + '%'}
+        title="좌우로 끌어 너비 조절 · 두 번 클릭하면 반반"
         onPointerDown={startDrag}
         onPointerMove={move}
         onPointerUp={release}
@@ -235,51 +291,99 @@ export default function BrowserPane() {
         onLostPointerCapture={release}
         onKeyDown={keyResize}
         onDoubleClick={() => remember(0)}
-      />
-      <div className="mb-tools" role="group" aria-label="웹페이지 탐색">
-        <button
-          className="icon-btn"
-          title="이전 페이지"
-          aria-label="이전 페이지"
-          disabled={!state.canGoBack}
-          onClick={() => action('back')}
-        >
-          <ArrowLeft size={16} />
-        </button>
-        <button
-          className="icon-btn"
-          title="다음 페이지"
-          aria-label="다음 페이지"
-          disabled={!state.canGoForward}
-          onClick={() => action('forward')}
-        >
-          <ArrowRight size={16} />
-        </button>
-        <button
-          className="icon-btn"
-          title="새로고침"
-          aria-label="새로고침"
-          disabled={!state.url}
-          onClick={() => action('reload')}
-        >
-          {state.loading ? <LoaderCircle className="spin" size={15} /> : <RefreshCw size={15} />}
-        </button>
-        <div className="mb-location" title={state.url}>
-          <Globe2 size={15} />
-          <div>
-            <strong>{label || '웹페이지'}</strong>
-            <span>{state.loading ? '불러오는 중…' : state.title || state.url}</span>
-          </div>
-        </div>
-        <button
-          className="icon-btn"
-          title="기본 브라우저에서 열기"
-          aria-label="기본 브라우저에서 열기"
-          disabled={!state.url}
-          onClick={() => action('external')}
-        >
-          <ExternalLink size={16} />
-        </button>
+      >
+        <GripVertical size={16} />
+      </div>
+      <div className="mb-tools" role="group" aria-label={archive ? '오프라인 원문' : '웹페이지 탐색'}>
+        {archive ? (
+          <>
+            <div className="mb-location">
+              <div>
+                <strong>
+                  {archive.company} · {reading ? '저장한 본문' : '저장한 원문'}
+                </strong>
+                <span>
+                  {state.loading ? '여는 중…' : '오프라인'}
+                  {archive.savedAt && ' · ' + new Date(archive.savedAt).toLocaleDateString('ko-KR')}
+                </span>
+              </div>
+            </div>
+            {!reading && (
+              <div className="archive-zoom">
+                <button
+                  aria-label="원문 축소"
+                  className="icon-btn"
+                  disabled={zoom <= 30}
+                  onClick={() => scale(zoom - 10)}
+                >
+                  <Minus size={14} />
+                </button>
+                <button title="원래 크기" onClick={() => scale(100)}>
+                  {zoom}%
+                </button>
+                <button
+                  aria-label="원문 확대"
+                  className="icon-btn"
+                  disabled={zoom >= 180}
+                  onClick={() => scale(zoom + 10)}
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
+            )}
+            {archive.html && archive.text && (
+              <button className="btn" onClick={() => setReader(!reader)}>
+                {reader ? '페이지 보기' : '텍스트로 보기'}
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <button
+              className="icon-btn"
+              title="이전 페이지"
+              aria-label="이전 페이지"
+              disabled={!state.canGoBack}
+              onClick={() => action('back')}
+            >
+              <ArrowLeft size={16} />
+            </button>
+            <button
+              className="icon-btn"
+              title="다음 페이지"
+              aria-label="다음 페이지"
+              disabled={!state.canGoForward}
+              onClick={() => action('forward')}
+            >
+              <ArrowRight size={16} />
+            </button>
+            <button
+              className="icon-btn"
+              title="새로고침"
+              aria-label="새로고침"
+              disabled={!state.url}
+              onClick={() => action('reload')}
+            >
+              {state.loading ? <LoaderCircle className="spin" size={15} /> : <RefreshCw size={15} />}
+            </button>
+            <div className="mb-location" title={state.url}>
+              <Globe2 size={15} />
+              <div>
+                <strong>{label || '웹페이지'}</strong>
+                <span>{state.loading ? '불러오는 중…' : state.title || state.url}</span>
+              </div>
+            </div>
+            <button
+              className="icon-btn"
+              title="기본 브라우저에서 열기"
+              aria-label="기본 브라우저에서 열기"
+              disabled={!state.url}
+              onClick={() => action('external')}
+            >
+              <ExternalLink size={16} />
+            </button>
+          </>
+        )}
         <button
           className="icon-btn"
           title="웹 미리보기 닫기"
@@ -295,7 +399,15 @@ export default function BrowserPane() {
         </div>
       )}
       <div className="mb-surface" ref={host} aria-label="웹페이지" aria-busy={state.loading}>
-        {failed ? (
+        {reading && archive ? (
+          <div className="archive-text" tabIndex={0}>
+            {archive.plain ? (
+              <div style={{ whiteSpace: 'pre-wrap' }}>{archive.text}</div>
+            ) : (
+              <Markdown text={archive.text} />
+            )}
+          </div>
+        ) : failed ? (
           <div className="mb-fallback" role="alert">
             <Unplug size={24} />
             <h3>{label || '웹페이지'} 연결 오류</h3>
@@ -311,7 +423,9 @@ export default function BrowserPane() {
             </div>
           </div>
         ) : dragging ? (
-          <span className="mb-size">{width} px</span>
+          <span className="mb-size">
+            {Math.round(((viewport - width) / viewport) * 100)}% · {Math.round((width / viewport) * 100)}%
+          </span>
         ) : null}
       </div>
     </aside>

@@ -31,7 +31,10 @@ async function verify() {
       id: 'j' + i,
       role: ['Frontend Engineer', '프로덕트 엔지니어', '프론트엔드 개발자', 'React Developer'][i % 4],
       stage: i < 4 ? '관심 기업' : i < 6 ? '서류 작성' : '면접',
-      notes: '함께 제품을 설계하고 고객 경험을 개선합니다.',
+      notes:
+        i === 0
+          ? 'React와 TypeScript로 예약 화면을 개발합니다. 동료와 코드 리뷰를 하고 사용자 피드백을 반영합니다.\n\n4년제 학사 요건이 있습니다.\n\n## 이력서에서 먼저 보여줄 경험\n예약 흐름을 바꾼 뒤 사용자의 입력 오류가 얼마나 줄었는지 보여 주세요.'
+          : '함께 제품을 설계하고 고객 경험을 개선합니다.',
       status: '모집 중',
       url: 'https://example.org/' + i,
       priority: ['우선 지원', '함께 지원', '조건 확인'][i % 3],
@@ -109,11 +112,12 @@ async function verify() {
       window.opened = []
       window.openedArchives = []
       const listeners = new Set()
-      window.testSplit = (open) => {
+      window.testSplit = (open, archive) => {
         for (const fn of listeners)
           fn({
             browser: {
               open,
+              archive,
               url: 'https://example.org/',
               title: '테스트',
               loading: false,
@@ -150,12 +154,14 @@ async function verify() {
                   ),
             }
           if (a === 'postingRead') return { notes: p.notes, restored: false }
+          if (a === 'browser' && p.action === 'close') window.testSplit(false)
           if (a === 'postingArchive') {
             if (p.action === 'open') {
               window.openedArchives.push(p.jobId)
+              window.testSplit(true, { id: p.jobId, company: '리프노트', text: '보관한 내용', html: true })
               return true
             }
-            return p.jobId === 'j4'
+            return p.jobId === 'j4' || p.jobId === 'j0'
               ? {
                   status: 'saved',
                   pageText: '지원 공고를 기기에 저장했습니다.',
@@ -227,7 +233,26 @@ async function verify() {
     const detail = page.getByRole('dialog')
     await detail.getByRole('button', { name: '공고', exact: true }).click()
     await detail.getByRole('button', { name: '저장한 원문 보기' }).click()
-    await detail.getByRole('button', { name: '저장한 페이지 열기' }).click()
+    await page.locator('body.archive-open').waitFor()
+    const left = await detail.boundingBox(),
+      right = await page.locator('.mb-pane').boundingBox()
+    assert.ok(left.x === 0 && left.height === right.height && Math.abs(left.width - right.x) < 2)
+    const handle = page.getByRole('separator', { name: '웹 미리보기 너비 조절' })
+    const bounds = await handle.boundingBox()
+    await page.mouse.move(bounds.x + 8, bounds.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x - 112, bounds.height / 2, { steps: 6 })
+    await page.mouse.up()
+    assert.equal((await page.locator('.mb-pane').boundingBox()).width, right.width + 120)
+    await handle.press('ArrowRight')
+    assert.equal((await page.locator('.mb-pane').boundingBox()).width, right.width + 100)
+    await handle.dblclick()
+    assert.equal((await page.locator('.mb-pane').boundingBox()).width, right.width)
+    await page.getByText('텍스트로 보기').click()
+    await page.locator('.archive-text').getByText('보관한 내용').waitFor()
+    await capture('archive')
+    await page.getByLabel('웹 미리보기 닫기').click()
+    await page.locator('.mb-pane').waitFor({ state: 'detached' })
     assert.deepEqual(await page.evaluate(() => window.openedArchives), ['j4'])
     await detail.getByRole('button', { name: '리프노트 공식 사이트' }).click()
     await detail.getByRole('button', { name: '리프노트 채용 페이지' }).click()
@@ -296,18 +321,20 @@ async function verify() {
     await page.getByRole('button', { name: '등록', exact: true }).click()
     await page.locator('.watch-companies').getByRole('button', { name: '새싹 팀' }).waitFor()
     await page.getByRole('button', { name: '일반', exact: true }).click()
-    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
-    await chooseOption(page.getByRole('combobox', { name: '테마', exact: true }), 'light')
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
     await capture('light-settings')
     await chooseOption(page.getByRole('combobox', { name: '테마', exact: true }), 'dark')
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+    await capture('dark-settings')
+    await chooseOption(page.getByRole('combobox', { name: '테마', exact: true }), 'light')
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
     for (const width of [1350, 1060]) {
       await page.setViewportSize({ width, height: width === 1350 ? 900 : 710 })
       for (const name of [
         '홈',
         '지원 관리',
-        '이력서와 자료',
+        '이력서',
+        '자료함',
         '지원 일정',
         '면접',
         'AI 코치',
@@ -334,7 +361,25 @@ async function verify() {
       }
     }
     await page.setViewportSize({ width: 1350, height: 900 })
-    await jump('이력서와 자료')
+    await jump('맞춤 공고')
+    await page.locator('.review-group .company').first().click()
+    await page
+      .locator('.fit-panel')
+      .getByText(/학사 요건/)
+      .waitFor()
+    await capture('review')
+    await page.getByText('저장한 원문 보기', { exact: true }).click()
+    await page.locator('body.archive-open .posting-preview').waitFor()
+    await page.getByRole('button', { name: '원문 축소' }).click()
+    await page.getByText('90%', { exact: true }).waitFor()
+    await page.getByRole('button', { name: '닫기', exact: true }).click()
+    await page.locator('.mb-pane').waitFor({ state: 'detached' })
+    await jump('이력서')
+    await page.locator('.resume-set').first().waitFor()
+    await capture('resumes')
+    await page.locator('.resume-set').first().locator('.resume-version').last().click()
+    assert.equal(await page.locator('.mdoc-timeline [aria-current] b').innerText(), 'v1')
+    await jump('자료함')
     await page.getByRole('button', { name: '공통 자료 폴더 열기', exact: true }).click()
     await page.getByRole('button', { name: /제품 개발 이력서/ }).click()
     await page.locator('.mdoc-render h1').waitFor()
@@ -400,7 +445,9 @@ async function verify() {
     await page.locator('.results button').first().click()
     await page.getByRole('dialog', { name: '테스트 기업' }).waitFor()
     assert.deepEqual(errors, [])
-    console.log('Desktop flows OK: create, edit, filter, search, interview, preferences, 9 pages x 2 sizes')
+    console.log(
+      'Desktop flows OK: create, edit, filter, search, interview, preferences, 10 pages x 2 sizes',
+    )
   } finally {
     await browser.close()
   }

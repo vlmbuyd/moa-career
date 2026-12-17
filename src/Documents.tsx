@@ -1,4 +1,5 @@
 import Select from './Select'
+import ResumeShelf from './ResumeShelf'
 import { confirmDialog } from './Dialogs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -52,6 +53,7 @@ import { workflowGroup } from './workflow'
 import { collectionOf, collectionLabels, copyVersion, isLocked, type Collection } from './document-workflow'
 
 type Props = {
+  resumes?: boolean
   docs: Doc[]
   folders: SavedFolder[]
   onFoldersChange: (folders: SavedFolder[]) => void
@@ -289,6 +291,8 @@ export default function Documents(props: Props) {
     [docs, jobs, folders, byJob],
   )
   const folderList = useMemo(() => [...library.values()].sort((a, b) => byName(a.name, b.name)), [library])
+  const compose = props.filter === 'compose' && jobId && kind
+  const newKey = props.resumes ? 'new:resume' : compose ? 'new:' + jobId + ':' + kind : undefined
   const [active, setActive] = useState<string | null>(focusId || null)
   const [openVersion, setOpenVersion] = useState<string>()
   const [collection, setCollection] = useState<Collection | null>(null)
@@ -310,7 +314,17 @@ export default function Documents(props: Props) {
   latest.current = docs
   useEffect(() => {
     const linked = docs.find((d) => d.id === focusId)
-    setActive(focusId || null)
+    if (compose && jobId && kind && byJob.has(jobId)) {
+      const template = templates.find((t) => t.kind === kind)
+      const company = byJob.get(jobId)!.company
+      setStart({
+        ...draftOf(undefined, kind, jobId),
+        company,
+        title: company + ' ' + kind,
+        text: template?.text || '',
+      })
+      setActive('new')
+    } else setActive(focusId || null)
     setOpenVersion(undefined)
     setWhere(
       jobId ? folderKey(byJob.get(jobId)?.company) : linked ? folderKey(ownCompany(linked, byJob)) : null,
@@ -384,7 +398,7 @@ export default function Documents(props: Props) {
           const at = (d: Doc) => docDate(d, byJob.get(d.jobId || '')).at
           return (sort === '오래된순' ? 1 : -1) * at(a).localeCompare(at(b)) || byName(a.title, b.title)
         })
-  const draft = readDraft()
+  const draft = readDraft(newKey)
   const enter = (key: string | null) => {
     setWhere(key)
     setCollection(null)
@@ -441,7 +455,7 @@ export default function Documents(props: Props) {
         const entry: Doc = {
           id: uid(),
           title: file.title,
-          kind: collection === 'originals' ? '이력서' : filter || inferKind(file.title),
+          kind: props.resumes || collection === 'originals' ? '이력서' : filter || inferKind(file.title),
           updatedAt: at,
           jobId: linked && folderKey(linked.company) === key ? linked.id : undefined,
           company: key === common ? undefined : target?.name,
@@ -513,21 +527,24 @@ export default function Documents(props: Props) {
     return (
       <Editor
         key={active}
+        newKey={newKey}
         {...props}
         doc={doc}
         start={start}
         folderList={folderList}
         initialVersionId={openVersion}
         backLabel={
-          trash
-            ? '휴지통'
-            : query
-              ? '검색 결과'
-              : collection
-                ? collectionLabel
-                : doc
-                  ? ownCompany(doc, byJob) || commonName
-                  : currentFolder?.name || '이력서와 자료'
+          props.resumes
+            ? '이력서'
+            : trash
+              ? '휴지통'
+              : query
+                ? '검색 결과'
+                : collection
+                  ? collectionLabel
+                  : doc
+                    ? ownCompany(doc, byJob) || commonName
+                    : currentFolder?.name || '자료함'
         }
         back={() => {
           if (doc && !trash && !query && !collection) setWhere(folderKey(ownCompany(doc, byJob)))
@@ -548,6 +565,31 @@ export default function Documents(props: Props) {
         }}
       />
     )
+  if (props.resumes)
+    return (
+      <div className="mdoc mdoc-library" {...dropTarget(common)}>
+        {report.map((x, i) => (
+          <p role="alert" key={i}>
+            {x}
+          </p>
+        ))}
+        <ResumeShelf
+          docs={docs}
+          jobs={jobs}
+          busy={busy}
+          draft={!!draft}
+          create={() => {
+            setStart(draft || { ...draftOf(), text: templates[0].text })
+            setActive('new')
+          }}
+          upload={() => void importFile(undefined, common, '')}
+          open={(id, v) => {
+            setOpenVersion(v)
+            setActive(id)
+          }}
+        />
+      </div>
+    )
   const commonFolder = library.get(common)!
   const showOptions = options
   const filterCount = Number(!!filter) + Number(sort !== '최근순') + Number(!!role && !query)
@@ -563,7 +605,7 @@ export default function Documents(props: Props) {
         <nav className="mdoc-crumb" aria-label="문서 위치">
           <button onClick={() => enter(null)}>
             <Folders size={15} />
-            이력서와 자료
+            자료함
           </button>
           <ChevronRight size={13} />
           <span>
@@ -580,11 +622,7 @@ export default function Documents(props: Props) {
       <div className="page-head">
         <div>
           <h1>
-            {trash
-              ? '휴지통'
-              : query
-                ? '검색 결과'
-                : collectionLabel || currentFolder?.name || '이력서와 자료'}
+            {trash ? '휴지통' : query ? '검색 결과' : collectionLabel || currentFolder?.name || '자료함'}
           </h1>
           <p className="muted">
             {trash
@@ -1116,6 +1154,7 @@ function Original({ file }: { file: string }) {
 }
 
 type EditorProps = Props & {
+  newKey?: string
   doc?: Doc
   start?: Draft
   folderList: FolderEntry[]
@@ -1125,6 +1164,7 @@ type EditorProps = Props & {
   select: (id: string, versionId?: string) => void
 }
 function Editor({
+  newKey,
   doc,
   start,
   docs,
@@ -1137,11 +1177,12 @@ function Editor({
   backLabel,
   initialVersionId,
 }: EditorProps) {
+  const draftId = doc?.id || newKey
   const current = doc?.versions.at(-1)
   const deleted = Boolean(doc?.trashedAt)
   const locked = !!doc && !!isLocked(doc, jobs)
   const [editableDraft, setDraft] = useState<Draft>(
-    () => readDraft(doc?.id) || (doc ? draftOf(doc) : start || draftOf()),
+    () => readDraft(draftId) || (doc ? draftOf(doc) : start || draftOf()),
   )
   const frozen = !!doc && (locked || deleted)
   const draft = frozen ? draftOf(doc) : editableDraft
@@ -1267,7 +1308,7 @@ function Editor({
     }
     setDraft(next)
     try {
-      localStorage.setItem(origin(doc?.id), JSON.stringify(next))
+      localStorage.setItem(origin(draftId), JSON.stringify(next))
       setDraftFailed(false)
     } catch {
       setDraftFailed(true)
@@ -1349,7 +1390,7 @@ function Editor({
         locked: !!willLock,
       }
       replace(updated)
-      clearDraft(doc?.id)
+      clearDraft(draftId)
       setDraft(draftOf(updated))
       if (!doc) select(updated.id)
       toast('새 버전을 저장했어요. (v' + updated.versions.length + ')')
@@ -1430,7 +1471,7 @@ function Editor({
   }
   const confirm = () => {
     if (action === 'discard') {
-      clearDraft(doc?.id)
+      clearDraft(draftId)
       setAction('')
       if (doc) {
         setDraft(draftOf(doc))
@@ -1491,7 +1532,7 @@ function Editor({
               : draftFailed
                 ? '임시 저장 실패'
                 : dirty
-                  ? doc || readDraft()
+                  ? doc || readDraft(draftId)
                     ? '임시 저장됨'
                     : '새 문서'
                   : doc

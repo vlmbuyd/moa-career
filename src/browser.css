@@ -53,45 +53,57 @@ body.browser-open .shell .toast {
   -webkit-app-region: no-drag;
   user-select: none;
 }
+.mb-pane {
+  padding-left: 8px;
+  background: var(--card);
+  border-left: 0;
+}
 .mb-pane .mb-divider {
   position: absolute;
   z-index: 3;
-  top: 0;
-  bottom: 0;
-  left: -7px;
-  width: 12px;
+  inset: 0 auto 0 -8px;
+  width: 16px;
+  display: grid;
+  place-items: center;
   cursor: col-resize;
   touch-action: none;
   -webkit-app-region: no-drag;
+  user-select: none;
 }
 .mb-pane .mb-divider:before {
   content: '';
   position: absolute;
-  inset: 0 auto 0 4px;
-  width: 3px;
-  transition: background-color 0.14s;
-}
-.mb-pane .mb-divider:after {
-  content: '';
-  position: absolute;
-  top: calc(50% - 20px);
-  left: 3px;
-  height: 40px;
-  width: 5px;
-  border-radius: 4px;
+  inset: 0 auto 0 7px;
+  width: 2px;
   background: var(--control-line);
-  box-shadow: 0 0 0 1px var(--bg);
+  transition: background-color 120ms;
 }
-.mb-pane .mb-divider:hover:before,
-.mb-pane .mb-divider:focus-visible:before,
+.mb-pane .mb-divider svg {
+  z-index: 1;
+  height: 52px;
+  width: 16px;
+  color: var(--accent);
+  background: var(--soft);
+  border: 1px solid var(--focus-line);
+  border-radius: 12px;
+  pointer-events: none;
+}
+.mb-pane .mb-divider:is(:hover, :focus-visible):before,
 .mb-pane.mb-dragging .mb-divider:before,
-.mb-pane .mb-divider:hover:after,
-.mb-pane .mb-divider:focus-visible:after,
-.mb-pane.mb-dragging .mb-divider:after {
+.mb-pane .mb-divider:is(:hover, :focus-visible) svg,
+.mb-pane.mb-dragging .mb-divider svg {
   background: var(--accent);
+  color: var(--on-accent);
 }
 .mb-pane .mb-divider:focus-visible {
   outline: 0;
+}
+.mb-pane .mb-surface {
+  margin-left: 0;
+}
+body:has(.mb-dragging) * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }
 .mb-pane .mb-tools {
   position: relative;
@@ -211,4 +223,59 @@ body.browser-open .shell .modal.posting-preview > .modal-foot {
   margin-inline: -22px;
   margin-bottom: -22px;
   padding-inline: 22px;
+}
+
+body.archive-open .shell .overlay:has(> :is(.job-detail, .posting-preview)) {
+  padding: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+body.archive-open .shell .modal:is(.job-detail, .posting-preview) {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+body.archive-open .shell .modal:is(.job-detail, .posting-preview) > .modal-head {
+  padding: 38px 22px 14px;
+  -webkit-app-region: drag;
+}
+body.archive-open .modal-head button,
+.mb-tools button {
+  -webkit-app-region: no-drag;
+}
+.mb-pane .archive-text {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 26px;
+  line-height: 1.85;
+  user-select: text;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.mb-pane .mb-surface:has(.archive-text) {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.mb-pane .archive-zoom {
+  display: flex;
+  align-items: center;
+  -webkit-app-region: no-drag;
+}
+.archive-zoom button:nth-child(2) {
+  font-size: 12px;
+  min-width: 40px;
+  color: var(--body);
+  font-variant-numeric: tabular-nums;
+}
+.mb-pane .mb-tools .btn {
+  font-size: 12px;
+  min-height: 30px;
+  padding: 4px 9px;
+  margin-inline: 6px;
 }

@@ -202,6 +202,7 @@ test(
   createRoot(document.getElementById('root')).render(<><App/><DialogHost/></>)
   `
     const bundle = await esbuild.build({
+      loader: { '.svg': 'dataurl' },
       stdin: { contents: app, loader: 'tsx', resolveDir: process.cwd() },
       jsx: 'automatic',
       bundle: true,

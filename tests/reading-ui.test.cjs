@@ -102,14 +102,30 @@ test(
       page.on('pageerror', (e) => errors.push(e.message))
       await page.addInitScript(
         ({ s, formatted }) => {
+          const listeners = new Set()
           window.moa = {
-            subscribe: () => () => {},
+            subscribe: (fn) => {
+              listeners.add(fn)
+              return () => listeners.delete(fn)
+            },
             coach: async () => ({ codex: true }),
             daru: async () => ({ available: true }),
             doc: async () => null,
             call: async (action, p) => {
               if (action === 'init') return { state: s, version: 'test' }
               if (action === 'company') return {}
+              if (action === 'browser' && p.action === 'close')
+                listeners.forEach((fn) => fn({ browser: { open: false } }))
+              if (action === 'postingArchive' && p.action === 'open')
+                listeners.forEach((fn) =>
+                  fn({
+                    browser: {
+                      open: true,
+                      url: '',
+                      archive: { id: p.jobId, text: '보관 당시 공고 원문', html: false },
+                    },
+                  }),
+                )
               if (action === 'postingArchive')
                 return s.jobs.some((j) => j.id === p.jobId)
                   ? { status: 'text', text: '보관 당시 공고 원문' }
@@ -182,13 +198,10 @@ test(
           assert.ok(
             !(await page.locator('.notes.moa-markdown').innerText()).includes('보관 당시 공고 원문'),
           )
-          await page.getByText('처음 보관한 공고 텍스트 보기', { exact: true }).click()
-          await page
-            .locator('.posting-archive details[open]')
-            .getByText('보관 당시 공고 원문', { exact: true })
-            .waitFor()
+          await page.getByText('저장한 본문 보기', { exact: true }).click()
+          await page.locator('.archive-text').getByText('보관 당시 공고 원문', { exact: true }).waitFor()
           await page.getByRole('button', { name: '닫기', exact: true }).click()
-          await nav('이력서와 자료')
+          await nav('자료함')
           await page.getByRole('button', { name: '공통 자료 폴더 열기' }).click()
           await page.getByText('읽기 검증 문서', { exact: true }).click()
           await inspect('.mdoc-render')

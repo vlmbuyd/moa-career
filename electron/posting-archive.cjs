@@ -103,9 +103,18 @@ function createArchive({ root, capture, open }) {
     return task
   }
   function openSaved(job) {
-    if (status(job).status !== 'saved')
-      throw Error('페이지 사본을 열지 못했어요. 보관한 본문을 확인하세요.')
-    return open(file(job, 'index.html'))
+    const meta = status(job)
+    const html = meta.status === 'saved'
+    const text = meta.pageText || meta.pageMarkdown || meta.text || ''
+    if (!html && !text) throw Error('보관된 페이지나 본문이 없어요.')
+    return open(html ? file(job, 'index.html') : null, {
+      id: job.id,
+      company: job.company,
+      text,
+      plain: !!meta.pageText,
+      savedAt: meta.savedAt,
+      html,
+    })
   }
   return {
     status,

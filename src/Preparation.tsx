@@ -57,12 +57,12 @@ function PreparationForm({ job, state, patch, go, toast, onAddSubmissions, impor
     setSourceId(id)
     setVersionId(originals.find((d) => d.id === id)?.versions.at(-1)?.id || '')
   }
-  function beginCopy() {
-    if (panel === 'copy') {
+  function beginCopy(kind?: string) {
+    if (!kind && panel === 'copy') {
       setPanel(null)
       return
     }
-    chooseSource(originals[0]?.id || '')
+    chooseSource((originals.find((d) => d.kind === kind) || originals[0])?.id || '')
     setPanel('copy')
   }
   function createCopy() {
@@ -187,16 +187,19 @@ function PreparationForm({ job, state, patch, go, toast, onAddSubmissions, impor
         <div>
           <h3>지원 서류</h3>
           <p>
-            {job.role
-              ? job.role + ' 지원에 사용할 문서를 모아 둡니다.'
-              : '이번 공고에 사용할 문서를 모아 둡니다.'}
+            {preparationDestination(job).jobId
+              ? documents.length
+                ? job.company +
+                  '에 낼 서류를 열어 수정하세요. 지원한 뒤 ‘지원서 제출함’에서 제출일을 기록하세요.'
+                : '원본을 골라 ' + job.company + '용으로 수정하거나 아래에서 새로 작성하세요.'
+              : '제출한 서류를 열어 당시 버전을 확인하거나 빠진 제출본을 추가하세요.'}
           </p>
         </div>
         <button
           className="btn primary"
           disabled={busy}
           aria-expanded={panel === 'copy'}
-          onClick={beginCopy}
+          onClick={() => beginCopy()}
         >
           <Copy size={15} />
           원본에서 사본 만들기
@@ -250,7 +253,7 @@ function PreparationForm({ job, state, patch, go, toast, onAddSubmissions, impor
           ) : (
             <>
               <p>공통 자료에 이력서, 포트폴리오 또는 자기소개서 원본을 먼저 보관해 주세요.</p>
-              <button className="btn" onClick={() => go('docs', { filter: 'originals' })}>
+              <button className="btn" onClick={() => go('resumes')}>
                 이력서 원본 보관하기 <ArrowUpRight size={14} />
               </button>
             </>
@@ -292,8 +295,36 @@ function PreparationForm({ job, state, patch, go, toast, onAddSubmissions, impor
                     )
                   })}
                 </div>
+              ) : preparationDestination(job).jobId ? (
+                <div className="prep-create">
+                  {originals.some((d) => d.kind === kind) && (
+                    <button className="text-link" disabled={busy} onClick={() => beginCopy(kind)}>
+                      원본 선택
+                    </button>
+                  )}
+                  <button
+                    className="text-link"
+                    disabled={busy}
+                    onClick={() => go('docs', { jobId: job.id, kind, filter: 'compose' })}
+                  >
+                    새로 작성
+                  </button>
+                  <button
+                    className="text-link"
+                    disabled={busy}
+                    onClick={() => {
+                      setKind(kind)
+                      setPanel('ai')
+                      requestAnimationFrame(() =>
+                        document.querySelector<HTMLTextAreaElement>('.prep-ai-form textarea')?.focus(),
+                      )
+                    }}
+                  >
+                    AI 초안
+                  </button>
+                </div>
               ) : (
-                <small>준비 전</small>
+                <small>연결한 서류 없음</small>
               )}
             </section>
           )

@@ -15,7 +15,6 @@ export default function PostingBody({ job }: { job: Job }) {
   const [restored, setRestored] = useState<{ key: string; notes: string }>()
   const [archive, setArchive] = useState<Archive>({ status: 'unsaved' })
   const [refresh, setRefresh] = useState(0)
-  const [reading, setReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -33,7 +32,6 @@ export default function PostingBody({ job }: { job: Job }) {
         if (alive) timer = window.setTimeout(check, 3000)
       }
     }
-    setReading(false)
     setArchive({ status: 'unsaved' })
     void check()
     return () => {
@@ -66,7 +64,6 @@ export default function PostingBody({ job }: { job: Job }) {
       await window.moa.call('postingArchive', { jobId: job.id, action })
       if (action === 'save') setRefresh((n) => n + 1)
     } catch (e) {
-      if (action === 'open') setReading(true)
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
@@ -75,8 +72,6 @@ export default function PostingBody({ job }: { job: Job }) {
 
   const currentNotes = restored?.key === key ? restored.notes : job.notes
   const original = archive.text || ''
-  const savedNotes = (job.notes || '').trim()
-  const differs = !!savedNotes && !!original.trim() && original.trim() !== savedNotes
   const labels: Record<string, string> = {
     saved: '페이지 보관됨',
     pending: '원문을 보관하고 있어요',
@@ -97,39 +92,14 @@ export default function PostingBody({ job }: { job: Job }) {
           </small>
         </div>
         {(archive.pageText || original || archive.status === 'saved') && (
-          <button className="btn" onClick={() => setReading(!reading)}>
-            {reading ? '본문 닫기' : '저장한 원문 보기'}
+          <button className="btn" disabled={busy} onClick={() => void act('open')}>
+            {archive.status === 'saved' ? '저장한 원문 보기' : '저장한 본문 보기'}
           </button>
         )}
-        {reading && (
-          <div className="offline-reader">
-            {archive.status === 'saved' && (
-              <button className="btn" disabled={busy} onClick={() => void act('open')}>
-                저장한 페이지 열기
-              </button>
-            )}
-            {archive.pageText ? (
-              <>
-                <h3>저장한 페이지 본문</h3>
-                <div className="offline-text">{archive.pageText}</div>
-              </>
-            ) : archive.pageMarkdown ? (
-              <Markdown text={archive.pageMarkdown} />
-            ) : original ? (
-              <>
-                <h3>처음 수집한 공고 내용</h3>
-                <Markdown text={original} />
-              </>
-            ) : (
-              <p>저장한 페이지에서 원문을 확인하세요.</p>
-            )}
-          </div>
-        )}
-        {differs && (
-          <details>
-            <summary>처음 보관한 공고 텍스트 보기</summary>
-            <Markdown text={original} />
-          </details>
+        {['failed', 'text'].includes(archive.status) && job.url && (
+          <button className="text-link" disabled={busy} onClick={() => void act('save')}>
+            {busy ? '확인 중…' : '다시 저장'}
+          </button>
         )}
         {error && <small role="alert">{error}</small>}
       </div>
