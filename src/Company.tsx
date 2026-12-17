@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ArrowUpRight, BriefcaseBusiness, Globe2, FileText, ExternalLink } from 'lucide-react'
 import type { CompanyLinks, Job, State } from './types'
+import moaMark from '../assets/mark.svg'
 import './company.css'
 
 type Brand = CompanyLinks & { image?: string }
@@ -23,7 +24,7 @@ const web = (raw?: string) => {
 export function Companies({ state, children }: { state: State; children: ReactNode }) {
   const [profiles, setProfiles] = useState<Record<string, Brand>>({})
   // Recompute only when a company, its source, or the user's saved company links change.
-  const jobs = [...state.jobs, ...(state.scan?.found || [])]
+  const jobs = [...state.jobs, ...(state.scan?.found || []), ...(state.scan?.retired || [])]
   const sources = new Map(jobs.filter((j) => j.url).map((j) => [companyKey(j.company), j.url]))
   // A posting without its own URL can borrow a source for company discovery only.
   // The original posting button always comes from the selected job.
@@ -37,13 +38,27 @@ export function Companies({ state, children }: { state: State; children: ReactNo
     const requests: Array<Pick<Job, 'id' | 'company' | 'url'> & { manual?: CompanyLinks }> =
       JSON.parse(signature)
     let active = true
+    const byCompany = new Map<string, string[]>()
+    for (const r of requests) {
+      const key = companyKey(r.company)
+      const ids = byCompany.get(key) || []
+      ids.push(r.id)
+      byCompany.set(key, ids)
+    }
     setProfiles(Object.fromEntries(requests.map((r) => [r.id, r.manual || {}])))
     for (const { id, ...data } of requests) {
       window.moa
         .call('company', data)
         .then((profile) => {
           if (active && profile && typeof profile === 'object')
-            setProfiles((prev) => ({ ...prev, [id]: profile }))
+            setProfiles((prev) => {
+              const next = { ...prev, [id]: { ...profile, image: profile.image || prev[id]?.image } }
+              if (profile.image)
+                for (const sibling of byCompany.get(companyKey(data.company)) || []) {
+                  if (!next[sibling]?.image) next[sibling] = { ...prev[sibling], image: profile.image }
+                }
+              return next
+            })
         })
         .catch(() => {})
     }
@@ -56,8 +71,6 @@ export function Companies({ state, children }: { state: State; children: ReactNo
 export function Mark({ job, small = false }: { job: Job; small?: boolean }) {
   const { image } = useBrand(job)
   const [bad, failed] = useState<string>()
-  const i = Array.from(job.company).reduce((a, b) => a + b.charCodeAt(0), 0) % 6
-  const label = job.company.replace(/^\s*(?:주식회사|\(주\)|㈜)\s*/, '').slice(0, 1)
   if (image && image !== bad && image.startsWith('data:image/'))
     return (
       <span className={'mark brand-image' + (small ? ' brand-small' : '')}>
@@ -65,8 +78,8 @@ export function Mark({ job, small = false }: { job: Job; small?: boolean }) {
       </span>
     )
   return (
-    <span aria-hidden className={'mark mark' + i + (small ? ' brand-small' : '')}>
-      {label}
+    <span aria-hidden="true" className={'mark brand-default' + (small ? ' brand-small' : '')}>
+      <img src={moaMark} alt="" draggable={false} />
     </span>
   )
 }

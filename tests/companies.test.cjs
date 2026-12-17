@@ -273,3 +273,14 @@ test('a logo without a website does not block a later employer link from the sam
   assert.equal(partial.website, '')
   assert.deepEqual(await dir.lookup({ company: '새싹', url: openJob }), complete)
 })
+
+test('official header logo works without a favicon and partner logos are ignored', async () => {
+  const req = fixture({
+    [website]: '<img alt="partner logo" src="/partner.png"><img alt="로고" data-src="/public/app.png">',
+    [logo]: png,
+  })
+  const brand = await resolveBrand({}, { website, careers }, req.read)
+  assert.equal(brand.image, image)
+  assert.equal(brand.logo, logo)
+  assert.ok(!req.urls().includes(website + 'partner.png'))
+})

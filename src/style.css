@@ -765,29 +765,15 @@ main {
   font-weight: 700;
   font-size: 16px;
 }
-.mark0 {
-  background: var(--amber-soft);
-  color: var(--amber);
+.mark.brand-default {
+  padding: 0;
+  overflow: hidden;
 }
-.mark1 {
-  background: var(--purple-soft);
-  color: var(--purple);
-}
-.mark2 {
-  background: var(--pink-soft);
-  color: var(--pink);
-}
-.mark3 {
-  background: var(--soft);
-  color: var(--accent);
-}
-.mark4 {
-  background: var(--blue-soft);
-  color: var(--blue);
-}
-.mark5 {
-  background: var(--layer);
-  color: var(--body);
+.mark.brand-default img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .due,
 .tag {

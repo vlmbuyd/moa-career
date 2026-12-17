@@ -38,7 +38,21 @@ async function verify() {
       deadline: i === 0 ? day(new Date()) : day(new Date(Date.now() + (i + 2) * 86400000)),
     }))
     const timestamp = new Date().toISOString()
-    s.scan = {at:timestamp,fullAt:timestamp,found:[],checked:19,failed:5,lastRun:{mode:'all',added:0},sources:Array.from({length:24},(_,i)=>({company:'예시 회사 '+i,ok:i<19,total:2,matched:0,provider:'web'}))}
+    s.scan = {
+      at: timestamp,
+      fullAt: timestamp,
+      found: [],
+      checked: 19,
+      failed: 5,
+      lastRun: { mode: 'all', added: 0 },
+      sources: Array.from({ length: 24 }, (_, i) => ({
+        company: '예시 회사 ' + i,
+        ok: i < 19,
+        total: 2,
+        matched: 0,
+        provider: 'web',
+      })),
+    }
 
     const previous = new Date(Date.now() - 3 * 86400000).toISOString()
     const firstResume = '## 프론트엔드 개발 경험\n\n고객 피드백을 바탕으로 제품을 개선했습니다.'
@@ -128,13 +142,12 @@ async function verify() {
             return {
               website: p.manual?.website || 'https://example.org/',
               careers: 'https://example.org/careers',
-              image:
-                ['노을','오렌지랩','스튜디오 봄','하루랩','브리즈'].includes(p.company)
-                  ? undefined
-                  : 'data:image/svg+xml;base64,' +
-                    btoa(
-                      '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#157"/><path d="M10 15l5 6 8-12" fill="none" stroke="white" stroke-width="3"/></svg>',
-                    ),
+              image: ['노을', '오렌지랩', '스튜디오 봄', '하루랩', '브리즈'].includes(p.company)
+                ? undefined
+                : 'data:image/svg+xml;base64,' +
+                  btoa(
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#157"/><path d="M10 15l5 6 8-12" fill="none" stroke="white" stroke-width="3"/></svg>',
+                  ),
             }
           if (a === 'postingRead') return { notes: p.notes, restored: false }
           if (a === 'postingArchive') {
@@ -194,6 +207,11 @@ async function verify() {
     assert.equal(await page.locator('.deadline-entry.focus-banner > span:first-child b').innerText(), 'D-6')
     assert.equal(await page.locator('.deadline-entry').count(), 3)
     assert.match(await page.locator('.deadline-entry').first().innerText(), /오늘 마감/)
+    const fallback = page.locator('.deadline-entry .brand-default img').first()
+    assert.equal(
+      await fallback.getAttribute('src'),
+      await page.locator('.rail .brand img').getAttribute('src'),
+    )
     await capture('today')
     await page.locator('.deadline-entry').first().click()
     await page.locator('.posting-preview').waitFor()

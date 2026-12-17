@@ -496,11 +496,18 @@ async function readPage(
         }
         if (
           res.statusCode !== 200 ||
-          !(
-            image
-              ? /^(image\/|application\/octet-stream)/i
-              : /^(text\/html|application\/(?:ld\+)?json|application\/xhtml\+xml)/i
-          ).test(res.headers['content-type'] || '')
+          // Greeting occasionally serves its employer logo as form data. imageData still checks the bytes.
+          (!(
+            image &&
+            url.hostname === 'profiles.greetinghr.com' &&
+            url.pathname.startsWith('/group/') &&
+            /^application\/x-www-form-urlencoded(?:;|$)/i.test(res.headers['content-type'] || '')
+          ) &&
+            !(
+              image
+                ? /^(image\/|application\/octet-stream)/i
+                : /^(text\/html|application\/(?:ld\+)?json|application\/xhtml\+xml)/i
+            ).test(res.headers['content-type'] || ''))
         ) {
           res.destroy()
           reject(Error('공개된 공고 본문을 불러오지 못했습니다. 내용을 직접 붙여 넣어 주세요.'))

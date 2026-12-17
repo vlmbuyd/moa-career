@@ -1,3 +1,9 @@
+## Moa 1.8.1 (2026-12-17)
+
+- 새 공고에서 회사 로고를 찾으면 같은 회사의 다른 공고에도 표시합니다.
+- 로고가 없거나 이미지를 열 수 없을 때는 모아 아이콘을 표시합니다.
+- 일부 채용 페이지에서 회사 로고를 읽지 못하던 문제를 수정했습니다.
+
 ## Moa 1.8.0 (2026-12-17)
 
 [Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.8.0/Moa-1.8.0-arm64.zip) | [설치와 사용 안내](https://github.com/vlmbuyd/moa-career#mac에-설치하기)

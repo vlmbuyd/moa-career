@@ -117,19 +117,20 @@ function metadata(html, base) {
           score: (/apple-touch/i.test(rel) ? 200 : 0) + Math.min(192, parseInt(a.sizes) || 0),
         })
     }
-  if (platform(h) && !documents.test(h))
+  if (!documents.test(h))
     for (const [tag] of html.matchAll(/<img\b[^>]{1,8000}>/gi)) {
       const a = attrs(tag)
       if (
+        /partner|client|sponsor|고객사|협력사/i.test([a.alt, a.class, a.id, a.src].join(' ')) ||
         !/logo|로고/i.test([a.alt, a.class, a.id, a.src].join(' ')) ||
         /lever|greenhouse|ashby|greetinghr|ninehire|powered.by/i.test([a.alt, a.class, a.id].join(' '))
       )
         continue
-      const src = clean(a.src, base)
+      const src = clean(a.src || a['data-src'], base)
       if (
         src &&
         !/(?:lever|greenhouse|ashby|greetinghr|ninehire)/i.test(new URL(src).pathname.split('/').pop()) &&
-        !/\/(?:favicon|logo|icon)(?:[-_.]\w+)?\.(png|svg|ico)$/i.test(src)
+        (!platform(host(src)) || !/\/(?:favicon|logo|icon)(?:[-_.]\w+)?\.(png|svg|ico)$/i.test(src))
       )
         logos.push(src)
     }
@@ -220,6 +221,10 @@ async function resolveBrand(input, hint = {}, read = readPage) {
   if (entry.website && !platform(host(entry.website)))
     candidates.push(new URL('/favicon.ico', entry.website).href)
   if (!entry.image) for (const url of unique(candidates).slice(0, 6)) if (await icon(url)) break
+  if (!entry.image && entry.careers && !visited.has(entry.careers)) {
+    const page = metadata((await get(entry.careers)) || '', entry.careers)
+    for (const url of page.icons.slice(0, 4)) if (await icon(url)) break
+  }
   return entry
 }
 function directory(root, read = readPage, base = defaults) {
