@@ -1,3 +1,9 @@
+## Moa 1.10.1 (2026-12-17)
+
+[Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.10.1/Moa-1.10.1-arm64.zip)
+
+모아의 첫 글자 **m**을 파란 바탕에 흰색 손글씨로 그렸습니다. Dock과 사이드바에서 새 아이콘을 볼 수 있고, 회사 로고를 찾지 못한 공고에도 같은 아이콘이 표시됩니다.
+
 ## Moa 1.10.0 (2026-12-17)
 
 [Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.10.0/Moa-1.10.0-arm64.zip) | [사용 안내](https://github.com/vlmbuyd/moa-career/blob/v1.10.0/docs/guide.md)
