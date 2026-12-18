@@ -243,7 +243,12 @@ async function ask(provider, prompt, { web = false, model = '' } = {}) {
 
 module.exports = { ask, locate, redact, argsFor, modelError, aiChoice }
 
-async function coachAction(action, payload, settings = {}) {
+async function coachAction(action, payload, settings = {}, keys) {
+  if (action === 'resume-chat') return require('./resume-chat.cjs').resumeChat(payload, settings, keys)
+  if (action === 'anthropic-models') return require('./resume-chat.cjs').anthropicModels(keys)
+  if (action === 'key-status') return keys.status()
+  if (action === 'key-save') return keys.save(payload?.provider, payload?.key)
+  if (action === 'key-delete') return keys.remove(payload?.provider)
   if (action === 'ask') {
     const { provider, model } = aiChoice(payload?.provider, settings)
     return ask(provider, payload?.prompt, { model })

@@ -446,6 +446,10 @@ function App({ meta }: { meta: any }) {
                   onFoldersChange={(documentFolders) => patch({ documentFolders })}
                   onChange={(docs) => patch({ docs })}
                   toast={toast}
+                  settings={state.settings}
+                  resumeChats={state.resumeChats}
+                  onResumeChats={(resumeChats) => patch({ resumeChats })}
+                  openSettings={() => go('settings', { filter: 'connect' })}
                   {...target}
                 />
               )}

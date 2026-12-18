@@ -164,6 +164,133 @@ function ModelId({
     </span>
   )
 }
+type KeyStatus = { anthropic: { saved: boolean; hint: string }; secure: boolean }
+type ModelInfo = { id: string; name: string }
+function ClaudeKey({
+  model,
+  saveModel,
+  toast,
+}: {
+  model: string
+  saveModel: (model: string) => void
+  toast: (message: string) => void
+}) {
+  const [status, setStatus] = useState<KeyStatus>()
+  const [key, setKey] = useState('')
+  const [busy, setBusy] = useState('')
+  const [list, setList] = useState<ModelInfo[]>()
+  useEffect(() => {
+    window.moa
+      .coach('key-status')
+      .then(setStatus)
+      .catch(() => {})
+  }, [])
+  const act = async (task: string, action: () => Promise<void>) => {
+    if (busy) return
+    setBusy(task)
+    try {
+      await action()
+    } catch (e) {
+      toast(err(e))
+    } finally {
+      setBusy('')
+    }
+  }
+  const saved = !!status?.anthropic.saved
+  return (
+    <>
+      <Row
+        name="Claude API 키"
+        action={
+          saved ? (
+            <button
+              className="btn"
+              disabled={!!busy}
+              onClick={() =>
+                act('delete', async () => {
+                  setStatus(await window.moa.coach('key-delete', { provider: 'anthropic' }))
+                  setList(undefined)
+                  toast('API 키를 지웠어요.')
+                })
+              }
+            >
+              키 지우기
+            </button>
+          ) : (
+            <form
+              className="ms-key"
+              onSubmit={(e) => {
+                e.preventDefault()
+                act('save', async () => {
+                  setStatus(await window.moa.coach('key-save', { provider: 'anthropic', key }))
+                  setKey('')
+                  toast('API 키를 저장했어요.')
+                })
+              }}
+            >
+              <input
+                type="password"
+                aria-label="Anthropic API 키"
+                placeholder="sk-ant-로 시작하는 키"
+                autoComplete="off"
+                spellCheck={false}
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+              />
+              <button className="btn" disabled={!!busy || !key.trim()}>
+                {busy === 'save' ? '저장 중…' : '저장'}
+              </button>
+            </form>
+          )
+        }
+      >
+        <Status active={saved}>
+          {!status ? '확인 중…' : saved ? '저장됨, 끝자리 ' + status.anthropic.hint : '저장하지 않음'}
+        </Status>
+        <span className="ms-model-hint">
+          이력서 작업실에서 Claude API로 대화할 때 사용해요. 키는 이 컴퓨터의 키체인으로 암호화해 보관함
+          밖에 저장하고, 화면에는 끝 네 자리만 보여요. 사용한 만큼 Anthropic Console 계정에 요금이 청구돼요.
+        </span>
+      </Row>
+      {saved && (
+        <Row
+          name="Claude API 모델"
+          action={
+            list ? (
+              <Select
+                aria-label="Claude API 모델"
+                value={model}
+                onChange={(e) => saveModel(e.target.value)}
+              >
+                <option value="">가장 최신 모델 자동 선택</option>
+                {model && !list.some((m) => m.id === model) && <option value={model}>{model}</option>}
+                {list.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <button
+                className="btn"
+                disabled={!!busy}
+                onClick={() =>
+                  act('models', async () => {
+                    setList(await window.moa.coach('anthropic-models'))
+                  })
+                }
+              >
+                {busy === 'models' ? '불러오는 중…' : '모델 목록 불러오기'}
+              </button>
+            )
+          }
+        >
+          {model ? '선택한 모델: ' + model : '고르지 않으면 계정에서 쓸 수 있는 가장 최신 모델을 사용해요.'}
+        </Row>
+      )}
+    </>
+  )
+}
 function PreferenceText({
   label,
   value,
@@ -917,6 +1044,11 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 </span>
               </Row>
             ))}
+            <ClaudeKey
+              model={prefs.aiModels?.anthropic || ''}
+              saveModel={(anthropic) => save({ aiModels: { ...current.current.aiModels, anthropic } })}
+              toast={toast}
+            />
             <Row
               name="구독 계정과 모델"
               action={

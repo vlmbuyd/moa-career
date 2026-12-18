@@ -53,6 +53,31 @@ export interface Doc {
   sourceId?: string
   updatedAt: string
 }
+export interface ResumeEdit {
+  id: string
+  find: string
+  replace: string
+  reason: string
+  all?: boolean
+  status?: 'applied' | 'skipped' | 'stale'
+}
+export interface ResumeChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  at: string
+  edits?: ResumeEdit[]
+  model?: string
+  error?: boolean
+}
+export interface ResumeChat {
+  baseVersionId: string
+  draft: string
+  messages: ResumeChatMessage[]
+  provider?: 'anthropic' | 'codex' | 'claude'
+  jobId?: string
+  updatedAt: string
+}
 export interface Plan {
   id: string
   title: string
@@ -72,7 +97,7 @@ export interface Routine {
 }
 export interface Settings {
   aiProvider?: 'codex' | 'claude'
-  aiModels?: { codex?: string; claude?: string }
+  aiModels?: { codex?: string; claude?: string; anthropic?: string }
   theme?: 'dark' | 'light' | 'system'
   scanInterval?: number
   watchCompanies?: boolean
@@ -107,6 +132,7 @@ export interface State {
     hash: string
   }[]
   profile?: { strengths: string; preferences: string; avoid: string; lessons: string; updatedAt?: string }
+  resumeChats?: Record<string, ResumeChat>
   preparations?: Record<
     string,
     { question: string; kind: string; answer: string; sources: string[]; updatedAt: string }

@@ -1,5 +1,7 @@
 import Select from './Select'
 import ResumeShelf from './ResumeShelf'
+import ResumeStudio from './ResumeStudio'
+import { readResumeFile } from './resume-edits'
 import { confirmDialog } from './Dialogs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -43,9 +45,10 @@ import {
   Search,
   Trash2,
   Upload,
+  Sparkles,
   X,
 } from 'lucide-react'
-import type { Doc, Job, Version } from './types'
+import type { Doc, Job, ResumeChat, Settings, Version } from './types'
 import Markdown from './Markdown'
 import './documents.css'
 import { Mark, companyKey } from './Company'
@@ -54,6 +57,10 @@ import { collectionOf, collectionLabels, copyVersion, isLocked, type Collection 
 
 type Props = {
   resumes?: boolean
+  settings?: Settings
+  resumeChats?: Record<string, ResumeChat>
+  onResumeChats?: (chats: Record<string, ResumeChat>) => void
+  openSettings?: () => void
   docs: Doc[]
   folders: SavedFolder[]
   onFoldersChange: (folders: SavedFolder[]) => void
@@ -162,7 +169,7 @@ const message = (e: unknown) =>
     '',
   )
 
-function Changes({ before, after }: { before: string; after: string }) {
+export function Changes({ before, after }: { before: string; after: string }) {
   const lines = useMemo(() => {
     const a = before.split('\n'),
       b = after.split('\n')
@@ -295,6 +302,7 @@ export default function Documents(props: Props) {
   const newKey = props.resumes ? 'new:resume' : compose ? 'new:' + jobId + ':' + kind : undefined
   const [active, setActive] = useState<string | null>(focusId || null)
   const [openVersion, setOpenVersion] = useState<string>()
+  const [studio, setStudio] = useState<string | null>(null)
   const [collection, setCollection] = useState<Collection | null>(null)
   const [where, setWhere] = useState<string | null>(null)
   const [role, setRole] = useState(jobId || '')
@@ -451,22 +459,46 @@ export default function Documents(props: Props) {
       const at = new Date().toISOString()
       const target = library.get(key)
       const linked = byJob.get(linkedRole)
-      const added = batch.files.map((file): Doc => {
+      const appended: Doc[] = []
+      const files = batch.files.filter((file) => {
+        if (!props.resumes) return true
+        const meta = readResumeFile(file.text || '')
+        const target = meta.docId && latest.current.find((d) => d.id === meta.docId && !d.trashedAt)
+        if (!target || isLocked(target, jobs) || !meta.body) return true
+        appended.push({
+          ...target,
+          updatedAt: at,
+          versions: [
+            ...target.versions,
+            {
+              id: uid(),
+              createdAt: at,
+              file: file.file,
+              text: meta.body,
+              sha256: file.sha256,
+              label: meta.note || 'AI 작업 파일에서 가져옴',
+            },
+          ],
+        })
+        return false
+      })
+      const added = files.map((file): Doc => {
+        const meta = props.resumes ? readResumeFile(file.text || '') : undefined
         const entry: Doc = {
           id: uid(),
-          title: file.title,
+          title: meta?.title || file.title,
           kind: props.resumes || collection === 'originals' ? '이력서' : filter || inferKind(file.title),
           updatedAt: at,
           jobId: linked && folderKey(linked.company) === key ? linked.id : undefined,
-          company: key === common ? undefined : target?.name,
+          company: key === common ? meta?.company || undefined : target?.name,
           versions: [
             {
               id: uid(),
               createdAt: at,
               file: file.file,
-              text: file.text,
+              text: meta?.body || file.text,
               sha256: file.sha256,
-              label: '파일 가져오기',
+              label: meta?.note || '파일 가져오기',
             },
           ],
         }
@@ -478,11 +510,20 @@ export default function Documents(props: Props) {
       })
       const warnings = batch.files.flatMap((f) => (f.warning ? [f.title + ' · ' + f.warning] : []))
       setReport([...batch.errors, ...warnings])
-      if (!added.length) {
+      if (!added.length && !appended.length) {
         toast('파일을 가져오지 못했어요. 아래 안내를 확인해 주세요.')
         return
       }
-      onChange([...added, ...latest.current])
+      const replaced = new Set(appended.map((d) => d.id))
+      onChange([...added, ...appended, ...latest.current.filter((d) => !replaced.has(d.id))])
+      if (appended.length) {
+        toast(
+          appended.map((d) => d.title).join(', ') +
+            '에 새 버전을 추가했어요.' +
+            (added.length ? ' 새 이력서 ' + added.length + '개도 보관했어요.' : ''),
+        )
+        return
+      }
       setWhere(collection ? null : key)
       setRole(linkedRole)
       setSearch('')
@@ -523,9 +564,55 @@ export default function Documents(props: Props) {
         void importFile(Array.from(e.dataTransfer.files), key, onCard ? '' : role)
     },
   })
+  const studioDoc = props.resumes && studio ? docs.find((d) => d.id === studio && !d.trashedAt) : undefined
+  const openStudio =
+    props.resumes && props.onResumeChats
+      ? (id: string) => {
+          setActive(null)
+          setOpenVersion(undefined)
+          setStart(undefined)
+          setStudio(id)
+        }
+      : undefined
+  if (studioDoc && props.settings && props.onResumeChats) {
+    const chats = props.resumeChats || {}
+    const save = props.onResumeChats
+    return (
+      <ResumeStudio
+        key={studioDoc.id}
+        doc={studioDoc}
+        docs={docs}
+        jobs={jobs}
+        settings={props.settings}
+        chat={chats[studioDoc.id]}
+        onChat={(chat) => {
+          const next = { ...chats }
+          if (chat) next[studioDoc.id] = chat
+          else delete next[studioDoc.id]
+          save(next)
+        }}
+        onDocs={onChange}
+        toast={toast}
+        back={() => setStudio(null)}
+        openSettings={() => props.openSettings?.()}
+        copy={(source) => {
+          const job = byJob.get(source.jobId || '')
+          const copy = copyVersion(source, source.versions.at(-1)!.id, {
+            company: source.company || job?.company,
+            draftOriginJobId: source.jobId || source.draftOriginJobId,
+          })
+          copy.title = (source.company || job?.company || '회사') + ' 이력서 (수정본)'
+          onChange([copy, ...latest.current])
+          setStudio(copy.id)
+          toast('제출본을 그대로 두고 사본을 만들었어요.')
+        }}
+      />
+    )
+  }
   if (active === 'new' || doc)
     return (
       <Editor
+        studio={openStudio}
         key={active}
         newKey={newKey}
         {...props}
@@ -587,6 +674,15 @@ export default function Documents(props: Props) {
             setOpenVersion(v)
             setActive(id)
           }}
+          chats={props.resumeChats}
+          studio={openStudio}
+          add={
+            openStudio &&
+            ((copy) => {
+              onChange([copy, ...latest.current])
+              openStudio(copy.id)
+            })
+          }
         />
       </div>
     )
@@ -1162,6 +1258,7 @@ type EditorProps = Props & {
   back: () => void
   initialVersionId?: string
   select: (id: string, versionId?: string) => void
+  studio?: (id: string) => void
 }
 function Editor({
   newKey,
@@ -1176,6 +1273,7 @@ function Editor({
   folderList,
   backLabel,
   initialVersionId,
+  studio,
 }: EditorProps) {
   const draftId = doc?.id || newKey
   const current = doc?.versions.at(-1)
@@ -1554,6 +1652,17 @@ function Editor({
             </button>
           ) : (
             <>
+              {doc && studio && doc.kind === '이력서' && (
+                <button
+                  className="btn"
+                  disabled={busy || (dirty && !past && !locked)}
+                  title="저장된 최신 버전을 AI와 채팅하며 고쳐요"
+                  onClick={() => studio(doc.id)}
+                >
+                  <Sparkles size={15} />
+                  AI와 고치기
+                </button>
+              )}
               {doc && (
                 <button
                   className="btn"

@@ -10,6 +10,7 @@ const {
   clipboard,
   powerMonitor,
   nativeTheme,
+  safeStorage,
 } = require('electron')
 const fs = require('node:fs'),
   path = require('node:path'),
@@ -31,6 +32,7 @@ app.setPath(
   'userData',
   smoke ? fs.mkdtempSync(path.join(os.tmpdir(), 'moa-test-')) : path.join(app.getPath('appData'), 'Moa'),
 )
+const keys = require('./ai-keys.cjs').keyStore(app.getPath('userData'), safeStorage)
 const root = path.join(app.getPath('userData'), 'Library'),
   alerts = path.join(root, 'alerts.json')
 let win,
@@ -217,7 +219,7 @@ function handle(channel, fn) {
 function setupIPC() {
   handle('document-drop', (_, p) => require('./documents.cjs').importFiles(root, p.paths))
   handle('doc', (a, p) => documentAction(a, p, root, win))
-  handle('coach', (action, payload) => coachAction(action, payload, db.get().settings))
+  handle('coach', (action, payload) => coachAction(action, payload, db.get().settings, keys))
   handle('daru', daru)
   handle('call', async (action, p) => {
     switch (action) {
@@ -251,6 +253,7 @@ function setupIPC() {
           'documentFolders',
           'profile',
           'preparations',
+          'resumeChats',
         ])
           if (Object.hasOwn(p, field)) changes[field] = p[field]
         const old = db.get(),

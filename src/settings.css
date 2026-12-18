@@ -301,6 +301,14 @@
   display: block;
   margin-top: 6px;
 }
+.ms-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ms-key input {
+  width: min(240px, 100%);
+}
 
 .ms-mcp-history {
   margin: 15px 0;
