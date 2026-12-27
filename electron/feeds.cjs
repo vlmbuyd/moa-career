@@ -31,7 +31,8 @@ const words = (s = '') =>
     .map((x) => x.trim())
     .filter(Boolean)
 const matching = (s, list) => words(list).filter((w) => s.toLowerCase().includes(w.toLowerCase()))
-const frontend = /\bfront[\s-]?end\b|프론트\s*엔드|\bFE\b/i
+const frontend =
+  /\bfront[\s-]?end\b|프론트\s*엔드|\bFE\b|웹\s*(?:개발|엔지니어)|\bweb\s+(?:developer|engineer)\b/i
 function roleMatches(role, settings) {
   const title = role.normalize('NFKC')
   const synonyms =
@@ -87,6 +88,18 @@ function evaluate(role, description, settings) {
       priority: '조건 확인',
       reasons: matching(all, settings.prefer),
       note: '프론트엔드 인턴 공고예요. React나 Next.js를 쓰는지 확인해 주세요.',
+    }
+  // Many postings do not state a career level at all. Keep those for review instead of
+  // dropping them, unless the text asks for seniority or prior experience.
+  const unstated =
+    web &&
+    !(entry || internship || one) &&
+    !/시니어|\bsenior\b|\blead\b|리드|경력\s*(?:자|직)|(?:경력|경험)\s*(?:우대|필수|보유)/i.test(all)
+  if (unstated)
+    return {
+      priority: '조건 확인',
+      reasons: matching(all, settings.prefer),
+      note: '공고에 경력 조건이 없어요. 신입이나 주니어도 지원할 수 있는지 확인해 주세요.',
     }
   if (!web || !(entry || internship || one)) return null
   const reasons = matching(all, settings.prefer)

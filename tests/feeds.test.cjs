@@ -599,3 +599,14 @@ test('채용 페이지 주소가 없는 회사는 수집 실패가 아니라 주
   assert.equal(result.sources[0].missing, true)
   assert.match(result.message, /주소 필요 1곳/)
 })
+
+test('경력 조건이 없는 React 공고와 웹 개발 직무도 확인할 추천으로 남긴다', () => {
+  const unstated = evaluate(role, 'React와 TypeScript로 결제 화면을 만듭니다.', settings)
+  assert.equal(unstated.priority, '조건 확인')
+  assert.match(unstated.note, /경력 조건/)
+  assert.equal(evaluate(role, 'React 경력 우대', settings), null)
+  assert.equal(evaluate(role, 'Next.js 시니어', settings), null)
+  assert.equal(evaluate('웹 개발자', 'React 신입', settings).priority, '함께 지원')
+  assert.equal(evaluate('Web Engineer', 'Next.js new grad', settings).priority, '함께 지원')
+  assert.equal(evaluate('Backend Engineer', 'React 신입', settings), null)
+})
