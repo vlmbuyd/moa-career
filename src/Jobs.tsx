@@ -68,7 +68,7 @@ import {
   stageLabel,
   type WorkflowTab,
 } from './workflow'
-import type { CompanyLinks, Job } from './types'
+import type { CompanyLinks, Job, State } from './types'
 const blank = (): Job => ({
   id: crypto.randomUUID(),
   company: '',
@@ -105,6 +105,16 @@ function ResultFacts({ job: j }: { job: Job }) {
       </span>
     </div>
   )
+}
+// What has been prepared for a posting, so a drafting row shows where it stands.
+function documentKinds(job: Job, docs: State['docs']) {
+  return [
+    ...new Set(
+      docs
+        .filter((d) => !d.trashedAt && (d.jobId === job.id || (!d.jobId && d.draftOriginJobId === job.id)))
+        .map((d) => d.kind),
+    ),
+  ]
 }
 function rowDate(j: Job) {
   const group = workflowGroup(j.stage)
@@ -330,7 +340,13 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
               </button>
               <span className="job-stage">
                 {workflowGroup(j.stage) === '결과 기록' ? resultLabel(j) : stageLabel(j.stage)}
-                {workflowGroup(j.stage) === '작성 중' && <small>{displayStatus(j.status)}</small>}
+                {workflowGroup(j.stage) === '작성 중' && (
+                  <small title={documentKinds(j, s.docs).join(', ')}>
+                    {documentKinds(j, s.docs).length
+                      ? '서류 ' + documentKinds(j, s.docs).length + '개 준비'
+                      : '준비한 서류 없음'}
+                  </small>
+                )}
               </span>
               <RowDate job={j} />
               <div className="col-links">

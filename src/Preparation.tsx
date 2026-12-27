@@ -283,8 +283,20 @@ function PreparationForm({ job, state, patch, go, toast, onAddSubmissions, impor
                         <span>
                           <b>{d.title}</b>
                           <small>
-                            {locked ? '잠긴 제출본' : d.sourceId ? '회사별 사본' : '지원 문서'}
-                            {sourceNumber >= 0 ? ' · 원본 v' + (sourceNumber + 1) + '에서 복사' : ''}
+                            {[
+                              locked ? '잠긴 제출본' : d.sourceId ? '회사별 사본' : '지원 문서',
+                              sourceNumber >= 0 && original
+                                ? original.title + ' v' + (sourceNumber + 1) + '에서 복사'
+                                : '',
+                              d.updatedAt
+                                ? new Date(d.updatedAt).toLocaleDateString('ko-KR', {
+                                    month: 'long',
+                                    day: 'numeric',
+                                  }) + ' 수정'
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(', ')}
                           </small>
                         </span>
                         <em>

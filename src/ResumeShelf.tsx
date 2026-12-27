@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import {
   ArrowUpRight,
   Building2,
@@ -147,6 +147,15 @@ function CompanyCopy({
   )
 }
 
+const companyOf = (d: Doc, resolve: (d: Doc) => Job | undefined) =>
+  resolve(d)?.company || d.company || '회사 미지정'
+// Company copies are listed under their company, newest company first.
+function byCompany(list: Doc[], resolve: (d: Doc) => Job | undefined) {
+  const order = [...new Set(list.map((d) => companyOf(d, resolve)))]
+  return [...list].sort(
+    (a, b) => order.indexOf(companyOf(a, resolve)) - order.indexOf(companyOf(b, resolve)),
+  )
+}
 export default function ResumeShelf({
   docs,
   jobs,
@@ -251,66 +260,77 @@ export default function ResumeShelf({
           <h2>
             {label} <span>{list.length}</span>
           </h2>
-          {list.map((d) => {
+          {(key === 'company' ? byCompany(list, resolve) : list).map((d, i, all) => {
             const job = resolve(d)
+            const firm = companyOf(d, resolve)
+            const heading = key === 'company' && (i === 0 || companyOf(all[i - 1], resolve) !== firm)
             const source = resumes.find((x) => x.id === d.sourceId)
             const index = source?.versions.findIndex((v) => v.id === d.sourceVersionId) ?? -1
             const copies = resumes.filter((c) => c.sourceId === d.id)
             const unsaved = working(d)
             return (
-              <article key={d.id}>
-                <div className="resume-row">
-                  <button className="resume-open" onClick={() => open(d.id)}>
-                    {key === 'submitted' ? <LockKeyhole size={19} /> : <FileText size={19} />}
-                    <span>
-                      <b>{d.title}</b>
-                      <small>
-                        {[
-                          [job?.company || d.company, job?.role].filter(Boolean).join(' / '),
-                          d.submittedAt ? date(d.submittedAt) + ' 제출' : date(d.updatedAt) + ' 수정',
-                          copies.length ? '회사별 사본 ' + copies.length + '개' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(', ')}
-                      </small>
-                    </span>
-                  </button>
-                  {unsaved && <span className="resume-badge">저장 안 한 AI 초안</span>}
-                  {source && index >= 0 && (
-                    <button className="text-link" onClick={() => open(source.id, d.sourceVersionId)}>
-                      원본 v{index + 1} <ArrowUpRight size={13} />
-                    </button>
-                  )}
-                  <button className="btn" onClick={() => open(d.id)}>
-                    v{d.versions.length} 열기
-                  </button>
-                  {studio && (
-                    <button
-                      className={'btn' + (key === 'submitted' ? '' : ' primary')}
-                      onClick={() => studio(d.id)}
-                    >
-                      <Sparkles size={15} />
-                      {unsaved ? 'AI와 이어서 고치기' : 'AI와 고치기'}
-                    </button>
-                  )}
-                </div>
-                <details open={key === 'originals' && list[0] === d}>
-                  <summary>
-                    <History size={14} /> 버전 기록 {d.versions.length}개
-                  </summary>
-                  {[...d.versions].reverse().map((v, i) => (
-                    <button className="resume-version" key={v.id} onClick={() => open(d.id, v.id)}>
-                      <b>v{d.versions.length - i}</b>
+              <Fragment key={d.id}>
+                {heading && (
+                  <h3 className="resume-company">
+                    {firm}
+                    <span>{all.filter((x) => companyOf(x, resolve) === firm).length}</span>
+                  </h3>
+                )}
+                <article>
+                  <div className="resume-row">
+                    <button className="resume-open" onClick={() => open(d.id)}>
+                      {key === 'submitted' ? <LockKeyhole size={19} /> : <FileText size={19} />}
                       <span>
-                        {v.label || '저장본'}
-                        {!i && <em className="resume-badge">최신</em>}
+                        <b>{d.title}</b>
+                        <small>
+                          {[
+                            [job?.company || d.company, job?.role].filter(Boolean).join(' / '),
+                            d.submittedAt ? date(d.submittedAt) + ' 제출' : date(d.updatedAt) + ' 수정',
+                            !d.submittedAt && job?.deadline ? '마감 ' + date(job.deadline) : '',
+                            copies.length ? '회사별 사본 ' + copies.length + '개' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
+                        </small>
                       </span>
-                      <small>{date(v.createdAt)}</small>
-                      <ArrowUpRight size={14} />
                     </button>
-                  ))}
-                </details>
-              </article>
+                    {unsaved && <span className="resume-badge">저장 안 한 AI 초안</span>}
+                    {source && index >= 0 && (
+                      <button className="text-link" onClick={() => open(source.id, d.sourceVersionId)}>
+                        원본 v{index + 1} <ArrowUpRight size={13} />
+                      </button>
+                    )}
+                    <button className="btn" onClick={() => open(d.id)}>
+                      v{d.versions.length} 열기
+                    </button>
+                    {studio && (
+                      <button
+                        className={'btn' + (key === 'submitted' ? '' : ' primary')}
+                        onClick={() => studio(d.id)}
+                      >
+                        <Sparkles size={15} />
+                        {unsaved ? 'AI와 이어서 고치기' : 'AI와 고치기'}
+                      </button>
+                    )}
+                  </div>
+                  <details open={key === 'originals' && list[0] === d}>
+                    <summary>
+                      <History size={14} /> 버전 기록 {d.versions.length}개
+                    </summary>
+                    {[...d.versions].reverse().map((v, i) => (
+                      <button className="resume-version" key={v.id} onClick={() => open(d.id, v.id)}>
+                        <b>v{d.versions.length - i}</b>
+                        <span>
+                          {v.label || '저장본'}
+                          {!i && <em className="resume-badge">최신</em>}
+                        </span>
+                        <small>{date(v.createdAt)}</small>
+                        <ArrowUpRight size={14} />
+                      </button>
+                    ))}
+                  </details>
+                </article>
+              </Fragment>
             )
           })}
         </section>

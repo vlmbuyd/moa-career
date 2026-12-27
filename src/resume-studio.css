@@ -421,3 +421,19 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
+.resume-company {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 2px 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.resume-company span {
+  color: var(--muted);
+  font-weight: 500;
+}
+.resume-set article + .resume-company {
+  margin-top: 18px;
+}
