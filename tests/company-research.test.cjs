@@ -125,7 +125,7 @@ test('심층 조사에서는 공개 회사 정보만 전송하고 실제 본문�
   assert.ok(previous.refreshError)
 })
 
-test('로컬 조사 메모는 회사, 공고, 직무, 원문 주소가 모두 같을 때만 읽는다', (t) => {
+test('로컬 조사 메모는 회사, 공고, 직무가 같을 때 읽고 원문 주소가 바뀌어도 유지한다', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'moa-notes-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   fs.mkdirSync(path.join(root, 'Research'))
@@ -151,8 +151,9 @@ test('로컬 조사 메모는 회사, 공고, 직무, 원문 주소가 모두 �
   )
   const research = createResearch(root)
   assert.equal(research.snapshot(job).note.links.length, 1)
-  for (const field of ['company', 'role', 'jobId', 'url'])
+  for (const field of ['company', 'role', 'jobId'])
     assert.equal(research.snapshot({ ...job, [field]: 'b' }).note, null)
+  assert.equal(research.snapshot({ ...job, url: official }).note.overview, quote)
   fs.writeFileSync(file, '{')
   assert.equal(research.snapshot(job).note, null)
 })

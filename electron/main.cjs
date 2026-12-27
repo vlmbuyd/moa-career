@@ -171,7 +171,10 @@ function tick() {
   const now = new Date(),
     s = db.get(),
     today = day(now)
-  if (!smoke) postingArchive.sync([...s.jobs, ...(s.scan?.found || [])])
+  if (!smoke) {
+    postingArchive.sync([...s.jobs, ...(s.scan?.found || [])])
+    postingArchive.syncApply(s.jobs)
+  }
   if (s.settings.notify) {
     const due = reminders({ ...s, routines: [] }, now).filter((n) => !notified[n.id])
     if (due.length > 2)
@@ -236,7 +239,10 @@ function setupIPC() {
       case 'decideJob': {
         const out = require('./decisions.cjs').decideJob(db.get(), p)
         if (Object.keys(out.changes).length) push(out.changes)
-        if (out.changes.jobs && !smoke) postingArchive.sync(out.changes.jobs)
+        if (out.changes.jobs && !smoke) {
+          postingArchive.sync(out.changes.jobs)
+          postingArchive.syncApply(out.changes.jobs)
+        }
         return { id: out.job.id, decision: out.job.decision }
       }
       case 'patch': {
@@ -259,7 +265,10 @@ function setupIPC() {
         const old = db.get(),
           prefs = changes.settings
         db.patch(changes)
-        if (changes.jobs && !smoke) postingArchive.sync(changes.jobs)
+        if (changes.jobs && !smoke) {
+          postingArchive.sync(changes.jobs)
+          postingArchive.syncApply(changes.jobs)
+        }
         if (prefs)
           nativeTheme.themeSource =
             prefs.theme === 'dark' ? 'dark' : prefs.theme === 'system' ? 'system' : 'light'
@@ -317,6 +326,12 @@ function setupIPC() {
         }
         if (p.action === 'save') return postingArchive.ensure(job, true)
         if (p.action === 'open') return postingArchive.open(job)
+        if (p.action === 'saveApply') return postingArchive.ensureApply(job, undefined, true)
+        if (p.action === 'openApply') return postingArchive.openApply(job)
+        if (p.action === 'reveal') {
+          shell.showItemInFolder(postingArchive.savedFile(job, p.kind))
+          return true
+        }
         return postingArchive.status(job)
       }
       case 'postingRead':
@@ -390,6 +405,12 @@ function setupIPC() {
     }
   })
 }
+// When the user opens a posting's application form in Moa's browser, keep a blank copy of it too.
+function keepApplyPage(url) {
+  const { isApplyPage } = require('./apply-page.cjs')
+  const job = db.get().jobs.find((j) => !j.archived && isApplyPage(j, url))
+  if (job) void postingArchive.ensureApply(job, url).catch(console.error)
+}
 function buildWindow() {
   win = new BrowserWindow({
     show: false,
@@ -408,7 +429,10 @@ function buildWindow() {
       nodeIntegration: false,
     },
   })
-  browser = require('./browser.cjs').createBrowser(win, (state) => send({ browser: state }))
+  browser = require('./browser.cjs').createBrowser(win, (state) => {
+    send({ browser: state })
+    if (state.url && !state.archive && !smoke) keepApplyPage(state.url)
+  })
   win.on('closed', () => browser?.destroy())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -443,7 +467,10 @@ async function launch() {
     capture: require('./posting-capture.cjs').capture,
     open: (file, archive) => browser.openArchive(file, archive),
   })
-  if (!smoke) postingArchive.sync([...db.get().jobs, ...(db.get().scan?.found || [])])
+  if (!smoke) {
+    postingArchive.sync([...db.get().jobs, ...(db.get().scan?.found || [])])
+    postingArchive.syncApply(db.get().jobs)
+  }
   nativeTheme.themeSource = ['dark', 'system'].includes(db.get().settings.theme)
     ? db.get().settings.theme
     : 'light'
@@ -512,7 +539,10 @@ async function launch() {
     ]),
   )
   const initialChanges = db.receive()
-  if (initialChanges.jobs && !smoke) postingArchive.sync(initialChanges.jobs)
+  if (initialChanges.jobs && !smoke) {
+    postingArchive.sync(initialChanges.jobs)
+    postingArchive.syncApply(initialChanges.jobs)
+  }
   const loaded = buildWindow()
   if (smoke)
     return loaded.then(async () => {
@@ -527,7 +557,10 @@ async function launch() {
   setInterval(() => {
     try {
       const changes = db.receive()
-      if (changes.jobs && !smoke) postingArchive.sync(changes.jobs)
+      if (changes.jobs && !smoke) {
+        postingArchive.sync(changes.jobs)
+        postingArchive.syncApply(changes.jobs)
+      }
       if (Object.keys(changes).length)
         send({ changes, info: '외부 AI 요청을 처리했어요. 설정에서 처리 결과를 확인할 수 있습니다.' })
     } catch {

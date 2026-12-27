@@ -288,3 +288,89 @@ test('수집 즉시 본문을 저장하고 페이지 파일이 사라지면 원�
   assert.equal(archive.status(job).text, job.notes)
   assert.equal(archive.status(job).status, 'saved')
 })
+
+const crypto = require('node:crypto')
+const daangn = { ...job, id: 'carrot', url: 'https://careers.daangn.com/jobs/role/101/' }
+const applyAt = 'https://careers.daangn.com/jobs/role/101/apply/'
+const folderFor = (root, id, url) =>
+  path.join(
+    root,
+    'Postings',
+    crypto
+      .createHash('sha256')
+      .update(id + '\0' + url)
+      .digest('hex'),
+  )
+
+test('지원 페이지는 공고와 따로 빈 양식으로 저장하고 다시 받지 않는다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'moa-apply-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const seen = []
+  const a = createArchive({
+    root,
+    capture: async (url, folder) => {
+      seen.push(url)
+      fs.writeFileSync(path.join(folder, 'index.html'), 'page of ' + url)
+      fs.writeFileSync(path.join(folder, 'page.txt'), 'text of ' + url)
+    },
+    open: (file, meta) => ({ body: fs.readFileSync(file, 'utf8'), meta }),
+  })
+  assert.equal(a.status(daangn).apply.status, 'none')
+  assert.equal(a.status(daangn).apply.url, applyAt)
+  const [x, y] = await Promise.all([a.ensureApply(daangn), a.ensureApply(daangn)])
+  assert.equal(x.status, 'saved')
+  assert.equal(y.status, 'saved')
+  assert.deepEqual(seen, [applyAt])
+  await a.ensureApply(daangn, undefined, true)
+  await a.ensureApply(daangn, applyAt + '?step=2')
+  assert.deepEqual(seen, [applyAt])
+  assert.equal(a.openApply(daangn).body, 'page of ' + applyAt)
+  assert.match(a.savedFile(daangn, 'apply'), /apply[/\\]index\.html$/)
+  assert.equal(a.status({ ...job, id: 'other' }).apply.status, 'unknown')
+})
+
+test('주소를 바꿔 저장해 둔 예전 지원 페이지 폴더를 찾아 보여 주고 덮어쓰지 않는다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'moa-apply-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const old = folderFor(root, daangn.id, applyAt)
+  fs.mkdirSync(old, { recursive: true })
+  fs.writeFileSync(path.join(old, 'index.html'), 'kept form')
+  fs.writeFileSync(path.join(old, 'page.txt'), 'kept text')
+  fs.writeFileSync(
+    path.join(old, 'archive.json'),
+    JSON.stringify({ url: applyAt, status: 'saved', savedAt: '2026-12-27T00:00:00.000Z' }),
+  )
+  const before = fs.readdirSync(old).sort()
+  let captures = 0
+  const a = createArchive({
+    root,
+    capture: async (url, folder) => {
+      captures++
+      fs.writeFileSync(path.join(folder, 'index.html'), 'new')
+    },
+    open: (file) => fs.readFileSync(file, 'utf8'),
+  })
+  const status = a.status(daangn).apply
+  assert.equal(status.status, 'saved')
+  assert.equal(status.savedAt, '2026-12-27T00:00:00.000Z')
+  await a.ensureApply(daangn, undefined, true)
+  await a.ensureApply(daangn, applyAt)
+  a.syncApply([daangn])
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(captures, 0)
+  assert.equal(a.openApply(daangn), 'kept form')
+  assert.equal(a.savedFile(daangn, 'apply'), path.join(old, 'index.html'))
+  await a.ensure(daangn)
+  assert.deepEqual(fs.readdirSync(old).sort(), before)
+  assert.equal(fs.readFileSync(path.join(old, 'index.html'), 'utf8'), 'kept form')
+})
+
+test('모아 브라우저에서 연 지원 페이지만 그 공고의 지원 페이지로 본다', () => {
+  const { isApplyPage, applyUrl } = require('../electron/apply-page.cjs')
+  assert.equal(isApplyPage(daangn, applyAt), true)
+  assert.equal(isApplyPage(daangn, 'https://careers.daangn.com/jobs/role/101'), false)
+  assert.equal(isApplyPage(daangn, 'https://careers.daangn.com/jobs/role/102/apply/'), false)
+  assert.equal(isApplyPage(job, 'https://example.org/jobs/1/apply'), true)
+  assert.equal(isApplyPage(job, 'https://other.org/jobs/1/apply'), false)
+  assert.equal(applyUrl(job), '')
+})

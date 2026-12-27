@@ -169,14 +169,11 @@ function createResearch(
     const cached = load(p)
     try {
       const notes = JSON.parse(fs.readFileSync(path.join(dir, 'company-notes-v1.json'), 'utf8'))
-      const note = notes.find(
-        (n) =>
-          n.id &&
-          n.id === p.jobId &&
-          n.company === p.company &&
-          n.role === p.role &&
-          (n.url || '') === (p.url || ''),
+      // The note belongs to the job. Changing the posting address must not hide it.
+      const mine = notes.filter(
+        (n) => n.id && n.id === p.jobId && n.company === p.company && n.role === p.role,
       )
+      const note = mine.find((n) => (n.url || '') === (p.url || '')) || mine[0]
       if (
         note &&
         ['overview', 'practice', 'fit', 'question', 'checked'].every((k) => typeof note[k] === 'string')
