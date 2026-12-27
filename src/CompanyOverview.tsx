@@ -102,10 +102,13 @@ export default function CompanyOverview({
   state,
   compact = false,
   research,
+  quiet = false,
 }: {
   job: Job
   state: State
   compact?: boolean
+  // Leave the space empty when there is nothing to say yet.
+  quiet?: boolean
   research?: Research
 }) {
   const { company, role, url, id } = job
@@ -144,7 +147,7 @@ export default function CompanyOverview({
   if (note && url && !links.some((l) => l.url === url)) links.push({ url, label: '공고 원문' })
   const details = !compact || expanded
   if (!overview && !practice)
-    return compact ? null : (
+    return compact || quiet ? null : (
       <p className="overview-empty">
         {loading
           ? '회사 소개와 팀의 업무 방식을 확인하고 있어요.'

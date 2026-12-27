@@ -13,6 +13,12 @@ import {
 export default function Today({ state: s, go, openJob }: Tools) {
   const jobs = s.jobs.filter((j) => !j.archived && isCommitted(j)),
     writing = jobs.filter((j) => workflowGroup(j.stage) === '작성 중'),
+    readyCount = (id: string) =>
+      new Set(
+        s.docs
+          .filter((d) => !d.trashedAt && (d.jobId === id || (!d.jobId && d.draftOriginJobId === id)))
+          .map((d) => d.kind),
+      ).size,
     ongoing = jobs.filter((j) => workflowGroup(j.stage) === '제출·전형')
   const due = jobs
     .filter((j) => active(j) && j.deadline)
@@ -136,7 +142,10 @@ export default function Today({ state: s, go, openJob }: Tools) {
                     <Mark job={j} />
                     <span>
                       <b>{j.company}</b>
-                      <small>{j.role}</small>
+                      <small>
+                        {j.role}
+                        {readyCount(j.id) ? ', 서류 ' + readyCount(j.id) + '개 준비' : ', 준비한 서류 없음'}
+                      </small>
                     </span>
                     <em className={j.deadline && gap(j.deadline) <= 3 ? 'urgent' : ''}>
                       {j.deadline ? dday(j.deadline) : '작성 중'}

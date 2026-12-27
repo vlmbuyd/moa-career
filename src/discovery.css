@@ -268,3 +268,15 @@
     grid-column: 1 / -1;
   }
 }
+/* The posting and its application page read as one saved record. */
+.posting-archive:has(+ .apply-archive) {
+  margin-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.posting-archive + .apply-archive {
+  margin-top: 0;
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}

@@ -1293,3 +1293,16 @@
     font-size: 12px;
   }
 }
+.mdoc .mdoc-timeline .mdoc-copied {
+  color: var(--accent);
+}
+.mdoc .mdoc-changes [data-op='='] {
+  color: var(--muted);
+}
+.mdoc .mdoc-changes [data-op='…'] {
+  color: var(--hint);
+  padding-block: 0;
+}
+.mdoc .mdoc-changes span:first-child {
+  min-width: 10px;
+}

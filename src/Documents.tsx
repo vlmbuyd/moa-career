@@ -191,15 +191,26 @@ export function Changes({ before, after }: { before: string; after: string }) {
         lcs[i][j] = a[i] === b[j] ? 1 + lcs[i + 1][j + 1] : Math.max(lcs[i + 1][j], lcs[i][j + 1])
       }
     i = j = 0
+    const all: [string, string][] = []
     while (i < a.length || j < b.length) {
       if (i < a.length && a[i] === b[j]) {
+        all.push(['=', a[i]])
         i++
         j++
-      } else if (j === b.length || (i < a.length && lcs[i + 1][j] >= lcs[i][j + 1]))
-        result.push(['-', a[i++]])
-      else result.push(['+', b[j++]])
+      } else if (j === b.length || (i < a.length && lcs[i + 1][j] >= lcs[i][j + 1])) all.push(['-', a[i++]])
+      else all.push(['+', b[j++]])
     }
-    return result
+    // Keep two unchanged lines around each change so the edit can be read in place.
+    const near = (k: number) => all.slice(Math.max(0, k - 2), k + 3).some(([op]) => op !== '=')
+    let skipped = false
+    all.forEach(([op, line], k) => {
+      if (op !== '=' || (near(k) && line.trim())) {
+        if (skipped && result.length) result.push(['…', ''])
+        skipped = false
+        result.push([op, line])
+      } else skipped = true
+    })
+    return result.some(([op]) => op === '-' || op === '+') ? result : []
   }, [before, after])
   return (
     <div className="mdoc-changes">
@@ -209,7 +220,7 @@ export function Changes({ before, after }: { before: string; after: string }) {
         <>
           {lines.slice(0, 500).map(([op, line], i) => (
             <div key={i} data-op={op}>
-              <span>{op}</span>
+              <span>{op === '=' ? '' : op}</span>
               <span>{line || ' '}</span>
             </div>
           ))}
@@ -1842,6 +1853,11 @@ function Editor({
                       <b>v{doc.versions.length - i}</b>
                       {!i && <em>최신</em>}
                       <small>{v.label || '수정본'}</small>
+                      {children.some((c) => c.sourceVersionId === v.id) && (
+                        <small className="mdoc-copied">
+                          사본 {children.filter((c) => c.sourceVersionId === v.id).length}개의 원본
+                        </small>
+                      )}
                       <time dateTime={v.createdAt}>{dateOf(v.createdAt, true)}</time>
                     </span>
                   </button>
@@ -1892,8 +1908,14 @@ function Editor({
                   <Copy size={13} />
                   <span>
                     <small>
-                      {jobs.find((j) => j.id === child.jobId)?.company || child.company || commonName} ·
-                      사본
+                      {[
+                        jobs.find((j) => j.id === child.jobId)?.company || child.company || commonName,
+                        doc.versions.some((v) => v.id === child.sourceVersionId)
+                          ? 'v' +
+                            (doc.versions.findIndex((v) => v.id === child.sourceVersionId) + 1) +
+                            '에서 복사'
+                          : '사본',
+                      ].join(', ')}
                     </small>
                     {child.title}
                   </span>
@@ -1983,7 +2005,10 @@ function Editor({
           />
           {past && (
             <div className="mdoc-old">
-              <Clock3 size={14} /> v{index + 1} / {past.label}
+              <Clock3 size={14} />
+              {compare && past.id !== current?.id && !compareSource
+                ? 'v' + (index + 1) + '과 최신 v' + (doc?.versions.length || 0) + ' 비교'
+                : 'v' + (index + 1) + (past.label ? ', ' + past.label : '')}
               {past.id !== current?.id && (
                 <button
                   onClick={() => {

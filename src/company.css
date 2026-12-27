@@ -483,6 +483,7 @@ button.result-row:hover {
   gap: 20px;
 }
 .modal.job-detail > .between h3,
+.modal.job-detail .job-head h3,
 .modal.posting-preview > h3 {
   font-size: 22px;
   line-height: 1.45;
@@ -543,4 +544,68 @@ button.result-row:hover {
     margin-bottom: -22px;
     padding-inline: 24px;
   }
+}
+.modal.job-detail .job-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.modal.job-detail .job-head h3 {
+  margin: 0;
+}
+.modal.job-detail .job-head .job-info {
+  margin-block: 10px 0;
+}
+.modal.job-detail .job-head .stage-actions {
+  margin: 0;
+  justify-content: flex-end;
+}
+.job-glance {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.job-glance > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 13px;
+}
+.job-glance > div > span {
+  min-width: 92px;
+  color: var(--muted);
+}
+.glance-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  background: var(--input);
+  color: var(--body);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.glance-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.glance-chip small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.card-stage b small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
 }

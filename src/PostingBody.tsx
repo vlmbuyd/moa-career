@@ -13,7 +13,7 @@ type Archive = {
 }
 type Action = 'open' | 'save' | 'openApply' | 'saveApply' | 'reveal' | 'revealApply'
 
-export default function PostingBody({ job }: { job: Job }) {
+export default function PostingBody({ job, apply = true }: { job: Job; apply?: boolean }) {
   const [restored, setRestored] = useState<{ key: string; notes: string }>()
   const [archive, setArchive] = useState<Archive>({ status: 'unsaved' })
   const [refresh, setRefresh] = useState(0)
@@ -129,7 +129,7 @@ export default function PostingBody({ job }: { job: Job }) {
         )}
         {error && <small role="alert">{error}</small>}
       </div>
-      <ApplyArchive apply={archive.apply} busy={busy} act={act} />
+      {apply && <ApplyArchive apply={archive.apply} busy={busy} act={act} />}
       <Markdown className="notes" text={currentNotes || original || '아직 작성한 메모가 없어요.'} />
     </>
   )
@@ -157,7 +157,7 @@ function ApplyArchive({
           ? apply.message || '지원 페이지를 저장하지 못했어요.'
           : '지원 페이지도 곧 함께 저장해요.'
   return (
-    <div className="posting-archive">
+    <div className="posting-archive apply-archive">
       <div>
         <strong>{saved ? '지원 페이지 보관됨' : '지원 페이지'}</strong>
         <small>
