@@ -1,0 +1,89 @@
+# Tests every change on main, then builds, signs and publishes the next release so that
+# installed apps update themselves. It runs only for pushes to main and manual runs,
+# never for pull requests, so the signing key is not exposed to outside changes.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'RELEASE-NOTES.md'
+      - 'AGENTS.md'
+      - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: '올릴 버전 자리 (비우면 변경 내용으로 정해요)'
+        required: false
+        type: choice
+        options: ['', patch, minor, major]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    if: github.repository == 'vlmbuyd/moa-career'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+      - name: Work out the next version
+        id: plan
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          version=$(node scripts/next-release.cjs)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -z "$version" ]; then echo "::notice::지난 릴리스 뒤로 새 변경이 없어요."; fi
+
+      - name: Build and sign the app
+        if: steps.plan.outputs.version != ''
+        run: npm run package
+
+      - name: Check for the release key
+        id: key
+        if: steps.plan.outputs.version != ''
+        env:
+          MOA_RELEASE_KEY: ${{ secrets.MOA_RELEASE_KEY }}
+        run: |
+          if [ -n "$MOA_RELEASE_KEY" ]; then echo "ready=1" >> "$GITHUB_OUTPUT"
+          else echo "::warning::MOA_RELEASE_KEY가 없어 빌드만 확인했어요. Mac에서 npm run release:setup 을 한 번 실행해 주세요."; fi
+
+      - name: Sign the update files
+        if: steps.key.outputs.ready == '1'
+        env:
+          MOA_RELEASE_KEY: ${{ secrets.MOA_RELEASE_KEY }}
+        run: node scripts/publish.cjs
+
+      - name: Commit the version and publish the release
+        if: steps.key.outputs.ready == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          # The version commit carries the same author and committer as the change it releases.
+          name=$(git log -1 --format=%an)
+          email=$(git log -1 --format=%ae)
+          git -c user.name="$name" -c user.email="$email" commit -q \
+            -m "Release Moa $VERSION" package.json package-lock.json RELEASE-NOTES.md
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"
+          gh release create "v$VERSION" \
+            "release/Moa-$VERSION-arm64.zip" release/moa-update.json release/moa-update.sig \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Moa $VERSION" --notes-file .release-notes.md

@@ -8,17 +8,8 @@
 
 ## 새 버전 배포하기
 
-1. `package.json`과 잠금 파일의 버전을 높입니다. 예를 들어 `npm version patch --no-git-tag-version`을 실행합니다.
-2. `npm test`와 `npm run package`를 실행하고 빌드 결과를 확인합니다. 소스와 버전 변경을 저장소에 커밋하고 푸시합니다.
-3. `node scripts/publish.cjs`를 실행합니다. 로컬에서 압축 파일과 서명 파일을 만들고 검증합니다.
-4. 버전과 태그를 맞춰 세 파일을 같은 릴리스에 올립니다.
+main에 변경을 올리면 GitHub Actions의 Release 워크플로우가 테스트와 빌드를 마친 뒤 새 버전을 자동으로 배포합니다. 지난 릴리스 뒤의 커밋을 보고 버전을 정합니다. 제목이 Add로 시작하는 커밋이 있으면 두 번째 자리를, 없으면 세 번째 자리를 올립니다. 버전과 릴리스 노트를 고친 커밋은 바로 앞 커밋과 같은 작성자로 만들고, 태그와 릴리스를 올립니다. 문서만 바꾼 변경은 배포하지 않습니다. Actions 화면의 Run workflow에서 올릴 자리를 골라 직접 배포할 수도 있습니다.
 
-```sh
-version=$(node -p "require('./package.json').version")
-gh release create "v$version" \
-  "release/Moa-$version-arm64.zip" release/moa-update.json release/moa-update.sig \
-  --repo vlmbuyd/moa-career --target "$(git rev-parse HEAD)" \
-  --title "Moa $version" --generate-notes
-```
+워크플로우는 저장소 secret `MOA_RELEASE_KEY`에 있는 배포 키로 업데이트 파일에 서명합니다. 처음 한 번, 배포 키가 있는 Mac에서 `npm run release:setup`을 실행하면 기존 키를 화면에 보여 주지 않고 secret으로 등록한 뒤 첫 배포를 시작합니다. 키가 없거나 설치된 앱이 믿는 키와 다르면 새 키를 만들지 않고 멈춥니다. secret이 없으면 워크플로우는 빌드까지만 확인합니다. 워크플로우는 main에 올린 변경과 직접 실행에서만 돌고 Pull Request에서는 돌지 않습니다.
 
 배포 전용 개인 키는 사용자 라이브러리의 `Application Support/Moa/Signing/release-ed25519.pem`에 보관합니다. 개인 키를 저장소나 릴리스에 올리지 마세요. 키를 잃으면 기존 설치본이 새 서명을 확인할 수 없으므로 공개 키를 교체한 빌드를 수동으로 설치해야 합니다.
