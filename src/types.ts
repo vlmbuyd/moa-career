@@ -156,6 +156,7 @@ export interface State {
       attempted: number
       succeeded: number
       failed: number
+      missing?: number
       added: number
     }
     at: string
@@ -170,8 +171,11 @@ export interface State {
       total: number
       matched: number
       error?: string
+      warning?: string
+      missing?: boolean
     }[]
     failed?: number
+    missing?: number
     checked?: number
   }
   dismissed: string[]

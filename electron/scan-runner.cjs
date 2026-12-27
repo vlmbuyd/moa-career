@@ -8,6 +8,7 @@ function createScanner({
   notifyNew,
   scan = feeds.scan,
   now = Date.now,
+  render,
 }) {
   let pending,
     lastFullAttempt = 0
@@ -36,6 +37,7 @@ function createScanner({
       .then(async () => {
         const result = await scan(getState(), undefined, getDirectory(), {
           retryFailed,
+          render,
           onProgress: (progress) => update(progress),
         })
         // The user can save or hide a listing while another company's request is pending.

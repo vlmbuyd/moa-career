@@ -82,6 +82,7 @@ function companyDirectory() {
 }
 const scanner = require('./scan-runner.cjs').createScanner({
   getState: () => db.get(),
+  render: (url) => require('./posting-capture.cjs').renderPage(url),
   getDirectory: companyDirectory,
   save: (scan) => {
     push({ scan })

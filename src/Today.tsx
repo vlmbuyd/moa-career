@@ -39,7 +39,7 @@ export default function Today({ state: s, go, openJob }: Tools) {
       (a.deadline + (a.time || '24')).localeCompare(b.deadline + (b.time || '24')) ||
       Number(isCommitted(b)) - Number(isCommitted(a)),
   )
-  const visible = deadlines.slice(0, Math.max(3,deadlines.filter(j=>gap(j.deadline)===0).length))
+  const visible = deadlines.slice(0, Math.max(3, deadlines.filter((j) => gap(j.deadline) === 0).length))
   if (focus && !visible.includes(focus)) {
     if (visible.length === 3 && gap(visible[2].deadline) > 0) visible.pop()
     visible.push(focus)
@@ -227,6 +227,12 @@ export default function Today({ state: s, go, openJob }: Tools) {
             )}
             {!!s.scan?.failed && (
               <p>{s.scan.failed}개 회사는 수집되지 않았어요. 맞춤 공고에서 사유를 확인할 수 있습니다.</p>
+            )}
+            {!!s.scan?.missing && (
+              <p>
+                {s.scan.missing}개 회사는 채용 페이지 주소가 없어 확인하지 못했어요. 공고 수정의 회사 링크에
+                채용 페이지를 넣으면 다음 수집부터 확인합니다.
+              </p>
             )}
             <button className="btn" onClick={() => go('discover')}>
               공고 목록과 수집 상태 <ArrowRight size={14} />

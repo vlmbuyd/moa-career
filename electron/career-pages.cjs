@@ -298,16 +298,37 @@ function statesNoOpenings(html) {
     )
   )
 }
-async function readCareers(source, settings, request, cache = new Map()) {
+async function readCareers(source, settings, request, cache = new Map(), render) {
   const { company, url, provider } = source
-  const signal = AbortSignal.timeout(30000)
+  // Pages built by scripts are opened in a hidden window, so the scan gets more time.
+  const signal = AbortSignal.timeout(render ? 75000 : 30000)
   function read(link) {
     if (!cache.has(link)) cache.set(link, publicPage(link, request, signal))
     return cache.get(link)
   }
+  let renders = 0
+  function shown(link) {
+    const id = 'rendered:' + link
+    if (!render || signal.aborted || (!cache.has(id) && renders >= 8)) return Promise.resolve('')
+    if (!cache.has(id)) {
+      renders++
+      cache.set(
+        id,
+        render(link).catch(() => ''),
+      )
+    }
+    return cache.get(id)
+  }
   const html = await read(url)
   const tossJobs = provider === 'toss' ? tossRows(html, company) : null
   const { rows, indexes } = tossJobs ? { rows: tossJobs, indexes: [] } : listPage(html, url)
+  if (!tossJobs && !rows.some((row) => roleMatches(row.role, settings)) && !statesNoOpenings(html)) {
+    const page = await shown(url)
+    if (page) {
+      const seen = new Set(rows.map((row) => key(row.url)))
+      rows.push(...listPage(page, url).rows.filter((row) => !seen.has(key(row.url))))
+    }
+  }
   if (!tossJobs && !rows.some((row) => roleMatches(row.role, settings))) {
     let explicitEmpty = statesNoOpenings(html)
     for (const link of indexes.slice(0, 3)) {
@@ -343,15 +364,18 @@ async function readCareers(source, settings, request, cache = new Map()) {
     }
     const batch = await Promise.allSettled(
       wanted.slice(i, i + 3).map(async (row) => {
-        const parsed = row.notes ? row : detail(await read(row.url), row.url)
-        const notes = [postingMarkdown(row.summary, row.url), parsed.notes].filter(Boolean).join('\n\n')
-        if (
-          !parsed.notes?.trim() ||
+        const blocked = (text) =>
+          !text?.trim() ||
           /(?:enable|activate|turn on)\s+javascript|javascript\s+(?:is\s+)?(?:required|disabled)|자바스크립트.{0,10}(?:허용|활성화)|just a moment\.\.\./i.test(
-            parsed.notes,
+            text,
           )
-        )
-          throw Error('empty')
+        let parsed = row.notes ? row : detail(await read(row.url).catch(() => ''), row.url)
+        if (blocked(parsed.notes)) {
+          const page = await shown(row.url)
+          if (page) parsed = detail(page, row.url)
+        }
+        const notes = [postingMarkdown(row.summary, row.url), parsed.notes].filter(Boolean).join('\n\n')
+        if (blocked(parsed.notes)) throw Error('empty')
         return {
           company: row.company || company,
           source: provider,

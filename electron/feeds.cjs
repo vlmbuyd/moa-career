@@ -239,6 +239,7 @@ function scanSummary(run) {
     (run.mode === 'retry' ? '재수집 ' : '전체 수집 ') + run.attempted + '곳',
     '성공 ' + run.succeeded + '곳',
     ...(run.failed ? ['수집 실패 ' + run.failed + '곳'] : []),
+    ...(run.missing ? ['주소 필요 ' + run.missing + '곳'] : []),
     '새 공고 ' + run.added + '건',
   ].join(' · ')
 }
@@ -251,7 +252,7 @@ function belongsTo(job, source, statuses) {
   const shared = statuses.filter((x) => x.url === source.url)
   return shared.length < 2 || job.company === source.company
 }
-async function scan(s, request, directory = [], { retryFailed = false, onProgress } = {}) {
+async function scan(s, request, directory = [], { retryFailed = false, onProgress, render } = {}) {
   const { readCareers } = require('./career-pages.cjs')
   const all = scanSources(s, directory)
   const previousStatus = s.scan?.sources || []
@@ -293,12 +294,18 @@ async function scan(s, request, directory = [], { retryFailed = false, onProgres
             total: rows.length,
             error: missing ? '공고 ' + missing + '건의 상세 내용을 읽지 못했어요.' : '',
           }
-        } else results[i] = await readCareers(source, s.settings, request, cache)
+        } else results[i] = await readCareers(source, s.settings, request, cache, render)
       } catch (error) {
         results[i] = { rows: [], error: failure(error) }
         if (source.provider === 'greenhouse' && source.slug === 'daangn')
           try {
-            results[i] = await readCareers({ ...source, provider: 'web' }, s.settings, request, cache)
+            results[i] = await readCareers(
+              { ...source, provider: 'web' },
+              s.settings,
+              request,
+              cache,
+              render,
+            )
           } catch {}
       } finally {
         results[i].at = new Date().toISOString()
@@ -343,15 +350,18 @@ async function scan(s, request, directory = [], { retryFailed = false, onProgres
           .slice(0, 24000),
       })
     }
+    // Some postings could not be read, but the list itself was collected.
+    const partial = !!error && rows.length > 0
     return {
       company,
       url,
       provider,
       at: results[i].at,
-      ok: !error,
+      ok: !error || partial,
       total,
       matched,
-      ...(error ? { error } : {}),
+      ...(partial ? { warning: error } : error ? { error } : {}),
+      ...(!url && error ? { missing: true } : {}),
     }
   })
   const freshKeys = new Set(fresh.map(sourceKey))
@@ -369,19 +379,22 @@ async function scan(s, request, directory = [], { retryFailed = false, onProgres
     )
     const failedAgain =
       freshFailed.some((x) => belongsTo(prev, x, status)) ||
+      fresh.some((x) => x.warning && belongsTo(prev, x, status)) ||
       replaced.some(
         (old) => belongsTo(prev, old, previousStatus) && freshFailed.some((x) => x.company === old.company),
       )
     if ((retryFailed && !wasRetried) || failedAgain) found.push(prev)
   }
   const checked = status.length - failed.length
+  const missing = failed.filter((x) => x.missing).length
   const added = found.filter((j) => !previous.has(key(j.url))).length
   const lastRun = {
     mode: retryFailed ? 'retry' : 'all',
     at,
     attempted: fresh.length,
     succeeded: fresh.length - freshFailed.length,
-    failed: freshFailed.length,
+    failed: freshFailed.filter((x) => !x.missing).length,
+    ...(freshFailed.some((x) => x.missing) ? { missing: freshFailed.filter((x) => x.missing).length } : {}),
     added,
   }
   return {
@@ -390,7 +403,8 @@ async function scan(s, request, directory = [], { retryFailed = false, onProgres
     lastRun,
     sources: status,
     checked,
-    failed: failed.length,
+    failed: failed.length - missing,
+    ...(missing ? { missing } : {}),
     found,
     message: scanSummary(lastRun),
   }

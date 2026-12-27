@@ -511,7 +511,8 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
   }, [preview?.id])
   const scan = s.scan,
     sources = scan?.sources || [],
-    failed = sources.filter((x) => !x.ok).length
+    failed = sources.filter((x) => !x.ok && !x.missing).length,
+    missing = sources.filter((x) => x.missing).length
   async function load(retryFailed = false) {
     setBusy(retryFailed ? 'retry' : 'all')
     try {
@@ -598,8 +599,9 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
         {!running && scan?.lastRun && <span>신규 {scan.lastRun.added}건</span>}
         {!running && sources.length > 0 && (
           <>
-            <span>{sources.length - failed}개 확인</span>
+            <span>{sources.length - failed - missing}개 확인</span>
             <span className={failed ? 'source-failed' : ''}>{failed}개 실패</span>
+            {missing > 0 && <span>{missing}개 주소 필요</span>}
           </>
         )}
         {failed > 0 && (
@@ -651,7 +653,7 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
           <h2>회사별 수집 내역</h2>
           {sources.length ? (
             [...sources]
-              .sort((a, b) => Number(a.ok) - Number(b.ok))
+              .sort((a, b) => Number(a.ok) - Number(b.ok) || Number(!!b.missing) - Number(!!a.missing))
               .map((source, i) => (
                 <div className="scan-source" key={source.url + i}>
                   <div>
@@ -659,12 +661,17 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
                     <small>
                       {source.ok
                         ? '공고 ' + source.total + '건 중 ' + source.matched + '건이 조건에 맞아요.'
-                        : source.error || '채용 페이지를 읽지 못했어요.'}
+                        : source.missing
+                          ? '채용 페이지 주소가 없어요. 공고 수정의 회사 링크에 채용 페이지를 넣어 주세요.'
+                          : source.error || '채용 페이지를 읽지 못했어요.'}
                     </small>
+                    {source.ok && source.warning && (
+                      <small>{source.warning} 다음 수집에서 다시 읽어요.</small>
+                    )}
                     {source.at && <small>{new Date(source.at).toLocaleString('ko-KR')}</small>}
                   </div>
                   <span className={source.ok ? 'source-ok' : 'source-failed'}>
-                    {source.ok ? '수집 성공' : '수집 실패'}
+                    {source.ok ? '수집 성공' : source.missing ? '주소 필요' : '수집 실패'}
                   </span>
                   {source.url && <Link url={source.url}>수집 원문</Link>}
                 </div>
@@ -829,7 +836,7 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
                     ? '보관한 추천이 없어요.'
                     : !scan
                       ? '등록한 회사의 채용 공고를 불러오세요.'
-                      : failed === sources.length && failed
+                      : failed + missing === sources.length && failed
                         ? '이번에는 공고를 가져오지 못했어요.'
                         : '새로 발견한 공고가 없어요.'}
               </h3>

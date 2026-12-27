@@ -263,9 +263,11 @@ test('public career lists follow a jobs index, parse Korean job cards and retain
   assert.equal(result.found.length, 2)
   assert.equal(result.found[0].deadline, '2099-09-02')
   assert.equal(result.found[0].time, '01:00')
-  assert.equal(result.failed, 1)
+  // The list was read, so the company counts as collected and only the posting is retried.
+  assert.equal(result.failed, 0)
+  assert.equal(result.sources[0].ok, true)
   assert.equal(result.sources[0].total, 3)
-  assert.match(result.sources[0].error, /1건/)
+  assert.match(result.sources[0].warning, /1건/)
   assert.ok(!calls.includes(url + 'job_posting/c'))
 })
 
@@ -561,4 +563,39 @@ test('formatting inside a minimum experience requirement and technology names in
   )
   assert.equal(result.found[0].priority, '우선 지원')
   assert.match(md.render(result.found[0].notes), /<strong>리뷰<\/strong>/)
+})
+
+test('스크립트로 목록을 그리는 채용 페이지는 화면에 그린 목록과 상세 공고를 읽는다', async () => {
+  const url = 'https://careers.example.org/jobs'
+  const state = { ...empty, companies: { 'org:샘플': { name: '샘플', careers: url } } }
+  const shell = '<div id="root"></div><script src="/app.js"></script>'
+  const rendered = new Map([
+    [url, '<main><a href="/jobs/7">Frontend Engineer (신입)</a><a href="/jobs/8">Designer</a></main>'],
+    [
+      url.replace('/jobs', '/jobs/7'),
+      '<main><h1>Frontend Engineer</h1><p>React와 Next.js로 웹을 만드는 신입 개발자를 찾습니다.</p></main>',
+    ],
+  ])
+  const opened = []
+  const result = await scan(state, async () => html(shell), [], {
+    render: async (link) => {
+      opened.push(link)
+      return rendered.get(link) || ''
+    },
+  })
+  assert.equal(result.sources[0].ok, true)
+  assert.equal(result.found.length, 1)
+  assert.equal(result.found[0].url, 'https://careers.example.org/jobs/7')
+  assert.deepEqual(opened, [url, 'https://careers.example.org/jobs/7'])
+  const plainScan = await scan(state, async () => html(shell))
+  assert.equal(plainScan.sources[0].ok, false)
+})
+
+test('채용 페이지 주소가 없는 회사는 수집 실패가 아니라 주소 필요로 센다', async () => {
+  const state = { ...empty, jobs: [{ company: '주소없음', role: 'FE', url: '' }] }
+  const result = await scan(state, async () => assert.fail('no request'))
+  assert.equal(result.failed, 0)
+  assert.equal(result.missing, 1)
+  assert.equal(result.sources[0].missing, true)
+  assert.match(result.message, /주소 필요 1곳/)
 })
