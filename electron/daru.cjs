@@ -7,32 +7,46 @@ const readline = require('node:readline')
 
 const locations = ['/Applications', path.join(os.homedir(), 'Applications')]
 const defaultData = path.join(os.homedir(), 'Library', 'Application Support', 'daru-desktop')
-function installed() {
-  const bundle = locations
-    .map((dir) => path.join(dir, 'Daru.app', 'Contents'))
-    .find(
-      (dir) =>
-        fs.existsSync(path.join(dir, 'MacOS', 'Daru')) &&
-        fs.existsSync(path.join(dir, 'Resources', 'app.asar')),
-    )
-  if (!bundle) return null
-  return {
-    command: path.join(bundle, 'MacOS', 'Daru'),
-    args: [path.join(bundle, 'Resources', 'app.asar', 'electron', 'mcp.cjs')],
-  }
+const bundleId = 'local.daru.desktop'
+// Daru was renamed plop. Look for plop first, then a Daru.app that may still be installed.
+const names = ['plop', 'Daru']
+function plistValue(xml, key) {
+  return xml.match(new RegExp('<key>' + key + '</key>\\s*<string>([^<]*)</string>'))?.[1]
+}
+function installed(roots = locations) {
+  for (const name of names)
+    for (const dir of roots) {
+      const contents = path.join(dir, name + '.app', 'Contents')
+      let plist = ''
+      try {
+        plist = fs.readFileSync(path.join(contents, 'Info.plist'), 'utf8')
+      } catch {}
+      const id = plistValue(plist, 'CFBundleIdentifier')
+      if (id && id !== bundleId) continue
+      const binary = plistValue(plist, 'CFBundleExecutable') || name
+      if (!binary || binary.includes('/')) continue
+      const command = path.join(contents, 'MacOS', binary),
+        asar = path.join(contents, 'Resources', 'app.asar')
+      if (!fs.existsSync(command) || !fs.existsSync(asar)) continue
+      return { command, args: [path.join(asar, 'electron', 'mcp.cjs')], legacy: name === 'Daru' }
+    }
+  return null
 }
 
 // Use Daru's supported stdio interface. Its own store handles locking and conflict checks.
-function mcpCall(tool, args, dataDir = defaultData) {
-  const server = installed()
-  if (!server) throw new Error('응용 프로그램 폴더에서 Daru.app을 찾을 수 없어요.')
+// plop finds its own data folder the same way its app does, so it gets no folder unless a
+// test names one. An older Daru.app keeps the folder Moa has always passed to it.
+function mcpCall(tool, args, dataDir, roots) {
+  const server = installed(roots)
+  if (!server) throw new Error('응용 프로그램 폴더에서 plop.app을 찾을 수 없어요.')
+  const folder = dataDir || (server.legacy ? defaultData : '')
   return new Promise((resolve, reject) => {
     const child = spawn(server.command, server.args, {
       env: {
         HOME: os.homedir(),
         PATH: '/usr/bin:/bin',
         ELECTRON_RUN_AS_NODE: '1',
-        DARU_DATA_DIR: dataDir,
+        ...(folder && { DARU_DATA_DIR: folder }),
         LANG: 'ko_KR.UTF-8',
         TZ: 'Asia/Seoul',
       },
@@ -70,7 +84,7 @@ function mcpCall(tool, args, dataDir = defaultData) {
       try {
         const msg = JSON.parse(line)
         if (msg.error) return unavailable()
-        if (msg.id === 1 && !initialized && msg.result?.serverInfo?.name === 'daru') {
+        if (msg.id === 1 && !initialized && ['plop', 'daru'].includes(msg.result?.serverInfo?.name)) {
           initialized = true
           send({ method: 'notifications/initialized' })
           send({ id: 2, method: 'tools/call', params: { name: tool, arguments: args } })
@@ -139,7 +153,7 @@ function makeDaru(call = mcpCall) {
   const busy = new Set()
   return async function daru(action, payload = {}) {
     if (action === 'status') return { available: !!installed() }
-    if (action === 'list') return []; // Daru records never flow into Moa.
+    if (action === 'list') return [] // Daru records never flow into Moa.
     if (!['save', 'complete'].includes(action)) throw new Error('지원하지 않는 다루 요청이에요.')
     const { event, confirm } = payload
     if (
@@ -220,4 +234,4 @@ function makeDaru(call = mcpCall) {
     }
   }
 }
-module.exports = { daru: makeDaru(), makeDaru, mcpCall }
+module.exports = { daru: makeDaru(), makeDaru, mcpCall, installed }

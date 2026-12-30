@@ -673,7 +673,7 @@ export default function Settings({
     run('daru', async () => {
       const status = await window.moa.daru('status')
       setDaru(status.available)
-      if (!status.available) throw Error('응용 프로그램 폴더에 Daru.app을 설치해 주세요.')
+      if (!status.available) throw Error('응용 프로그램 폴더에 plop 앱을 설치해 주세요.')
 
       toast(
         prefs.daru

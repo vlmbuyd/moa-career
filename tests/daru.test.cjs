@@ -195,3 +195,71 @@ test('외부 AI는 명시적으로 요청한 지원 기준을 읽는다', (t) =>
   assert.ok(!Object.hasOwn(profile, 'docs'))
   assert.ok(!Object.hasOwn(profile, 'events'))
 })
+
+// A stand-in app bundle whose MCP server answers like plop or Daru.
+function bundle(root, name, { id = 'local.daru.desktop', binary = name, server = 'plop' } = {}) {
+  const contents = path.join(root, name + '.app', 'Contents')
+  fs.mkdirSync(path.join(contents, 'MacOS'), { recursive: true })
+  fs.mkdirSync(path.join(contents, 'Resources', 'app.asar', 'electron'), { recursive: true })
+  fs.writeFileSync(
+    path.join(contents, 'Info.plist'),
+    '<plist><dict><key>CFBundleIdentifier</key><string>' +
+      id +
+      '</string><key>CFBundleExecutable</key><string>' +
+      binary +
+      '</string></dict></plist>',
+  )
+  const command = path.join(contents, 'MacOS', binary)
+  fs.writeFileSync(command, '#!/bin/sh\nexec ' + JSON.stringify(process.execPath) + ' "$@"\n', {
+    mode: 0o755,
+  })
+  fs.writeFileSync(
+    path.join(contents, 'Resources', 'app.asar', 'electron', 'mcp.cjs'),
+    `const rl = require('node:readline').createInterface({ input: process.stdin })
+rl.on('line', (line) => {
+  const msg = JSON.parse(line)
+  const reply = (result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\\n')
+  if (msg.method === 'initialize') reply({ serverInfo: { name: ${JSON.stringify(server)} } })
+  if (msg.method === 'tools/call') {
+    const item = { id: 'remote', title: msg.params.arguments.items[0].title, date: msg.params.arguments.items[0].date }
+    reply({ content: [{ type: 'text', text: JSON.stringify({ saved: true, items: [item], folder: process.env.DARU_DATA_DIR || '' }) }] })
+  }
+})
+`,
+  )
+  return command
+}
+test('이름이 바뀐 plop 앱을 먼저 찾고 남아 있는 Daru.app은 그다음에 쓴다', (t) => {
+  const { installed } = require('../electron/daru.cjs')
+  const apps = temporary(t)
+  assert.equal(installed([apps]), null)
+  const daru = bundle(apps, 'Daru', { server: 'daru' })
+  assert.equal(installed([apps]).command, daru)
+  assert.equal(installed([apps]).legacy, true)
+  const plop = bundle(apps, 'plop')
+  assert.equal(installed([apps]).command, plop)
+  assert.equal(installed([apps]).legacy, false)
+  const other = temporary(t)
+  bundle(other, 'plop', { id: 'com.example.other' })
+  assert.equal(installed([other]), null)
+  const renamed = temporary(t)
+  assert.match(installed([renamed, apps]).command, /plop\.app/)
+  bundle(renamed, 'plop', { binary: 'Plop Helper' })
+  assert.match(installed([renamed]).command, /Plop Helper$/)
+})
+test('plop에는 데이터 폴더를 강제하지 않고 일정을 저장한다', async (t) => {
+  const apps = temporary(t)
+  bundle(apps, 'plop')
+  const saved = await mcpCall('daru_add', { items: [{ title: '면접', date: '2034-04-02' }] }, undefined, [
+    apps,
+  ])
+  assert.equal(saved.saved, true)
+  assert.equal(saved.folder, '')
+  const legacy = temporary(t)
+  bundle(legacy, 'Daru', { server: 'daru' })
+  const old = await mcpCall('daru_add', { items: [{ title: '면접', date: '2034-04-02' }] }, undefined, [
+    legacy,
+  ])
+  assert.match(old.folder, /daru-desktop$/)
+  await assert.rejects(async () => mcpCall('daru_add', {}, undefined, [temporary(t)]), /plop\.app/)
+})
