@@ -1,3 +1,19 @@
+## Moa 1.11.0 (2026-12-30)
+
+[Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.11.0/Moa-1.11.0-arm64.zip)
+
+이번 버전에 들어간 변경입니다.
+
+- Add detailed results, a company view, daily crawl reports and Grok, OpenAI and Gemini
+- Run the release on the current macOS runner
+- Release every change on main automatically
+- Show a posting's documents and sibling postings at a glance and read version diffs in context
+- Group company resumes by company and show document progress per posting
+- Keep React postings without a stated career level for review
+- Collect postings from script-built career pages and count companies clearly
+- Keep the application page offline along with the posting
+- Add an AI chat studio for editing resumes
+
 ## Moa 1.10.2 (2026-12-17)
 
 [Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.10.2/Moa-1.10.2-arm64.zip)
