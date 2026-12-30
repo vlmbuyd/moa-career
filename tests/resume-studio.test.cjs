@@ -88,7 +88,9 @@ test('API 키는 암호화해 보관함 밖에 저장하고 끝 네 자리만 �
   const secret = 'sk-ant-test-' + 'x'.repeat(30) + 'ab12'
   assert.equal(keys.status().anthropic.saved, false)
   assert.throws(() => keys.save('anthropic', 'not-a-key-but-long-enough-0000'), /sk-ant-/)
-  assert.throws(() => keys.save('openai', secret), /지원하지 않는/)
+  assert.throws(() => keys.save('openai', secret), /sk-로 시작/)
+  assert.throws(() => keys.save('xai', secret), /xai-/)
+  assert.throws(() => keys.save('unknown', secret), /지원하지 않는/)
   const status = keys.save('anthropic', secret)
   assert.deepEqual(status.anthropic, { saved: true, hint: 'ab12' })
   assert.equal(JSON.stringify(status).includes(secret), false)
@@ -124,7 +126,7 @@ test('이력서 대화는 연락처를 가리고 최신 초안을 마지막 요�
   )
   assert.equal(turns[0].text, '마지막 요청')
   assert.match(principles(), /없는 경력/)
-  await assert.rejects(resumeChat({ provider: 'gemini', messages: [] }, {}, null), /지원하는 AI 연결/)
+  await assert.rejects(resumeChat({ provider: 'unknown', messages: [] }, {}, null), /지원하는 AI 연결/)
   const noKey = { get: () => '' }
   await assert.rejects(
     resumeChat(

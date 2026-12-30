@@ -1,5 +1,5 @@
-import type { Job } from './types'
-import { isCommitted } from '../electron/decisions.cjs'
+import type { Job, StageChoice, State } from './types'
+import { isCommitted, reviewCandidates } from '../electron/decisions.cjs'
 
 export const workflowGroups = ['작성 중', '제출·전형', '결과 기록'] as const
 export type WorkflowGroup = (typeof workflowGroups)[number]
@@ -26,6 +26,7 @@ export function workflowGroup(stage: string): WorkflowGroup | undefined {
 export function groupFilter(value?: string): WorkflowTab {
   if (value === '보관함') return value
   if (value === '지난 결과') return '결과 기록'
+  if (isBucket(value)) return '제출·전형'
   return workflowGroups.find((group) => group === value) || workflowGroup(value || '') || '진행 중'
 }
 
@@ -131,12 +132,92 @@ export function sortApplications(jobs: Job[], tab: WorkflowTab, order: JobSort, 
     .map((entry) => entry.job)
 }
 
-type Snapshot = Pick<Job, 'stage' | 'appliedAt' | 'closedAt' | 'resultStage' | 'resultNote'>
+export type Snapshot = Pick<
+  Job,
+  'stage' | 'step' | 'appliedAt' | 'closedAt' | 'resultStage' | 'resultName' | 'resultNote'
+>
 export function resultPhase(j: Pick<Job, 'stage' | 'resultStage'>) {
   return j.resultStage || (/^(서류|면접|과제) 탈락$/.exec(j.stage)?.[1] ?? '')
 }
-export function resultLabel(j: Pick<Job, 'stage' | 'resultStage'>) {
+export function resultLabel(j: Pick<Job, 'stage' | 'resultStage' | 'resultName'>) {
+  if (j.resultName) return j.resultName
+  if (j.stage === '합격' && j.resultStage === '최종') return '최종 합격'
   return j.stage === '불합격' && resultPhase(j) ? resultPhase(j) + ' 탈락' : j.stage
+}
+
+// The coarse stage keeps sorting, document locks and MCP clients working. The finer
+// name lives in step (while in progress) or in resultStage and resultName (once it ends).
+export type Choice = StageChoice & Pick<Job, 'step' | 'resultStage' | 'resultName'>
+const failed = (phase: string): Choice => ({
+  label: phase + ' 탈락',
+  stage: '불합격',
+  resultStage: phase,
+})
+export const resultChoices: { title: string; items: Choice[] }[] = [
+  {
+    title: '탈락',
+    items: ['서류', '코딩 테스트', '과제', '인적성', '1차 면접', '2차 면접', '최종 면접', '면접'].map(
+      failed,
+    ),
+  },
+  {
+    title: '합격',
+    items: [
+      { label: '최종 합격', stage: '합격', resultStage: '최종' },
+      { label: '합격', stage: '합격' },
+    ],
+  },
+  {
+    title: '그 밖의 종료',
+    items: [
+      { label: '포기', stage: '포기' },
+      ...['전형 중 철회', '입사 거절', '채용 중단', '연락 없음'].map((resultName) => ({
+        label: resultName,
+        stage: '포기',
+        resultName,
+      })),
+    ],
+  },
+]
+export const stepChoices: { title: string; items: Choice[] }[] = [
+  { title: '서류', items: [{ label: '서류 결과 대기', stage: '지원 완료' }] },
+  {
+    title: '과제와 검사',
+    items: [
+      ...['코딩 테스트', '인적성 검사'].map((step) => ({ label: step, stage: '과제', step })),
+      { label: '과제', stage: '과제' },
+    ],
+  },
+  {
+    title: '면접',
+    items: [
+      { label: '면접', stage: '면접' },
+      ...['1차 면접', '2차 면접', '최종 면접', '처우 협의'].map((step) => ({
+        label: step,
+        stage: '면접',
+        step,
+      })),
+    ],
+  },
+]
+// A typed outcome such as "컬처핏 면접 탈락" also records the step it happened in.
+export function customResult({ label, stage }: StageChoice): Choice {
+  const phase = stage === '불합격' ? /^(.+?)\s*탈락$/.exec(label)?.[1] : ''
+  return phase ? { ...failed(phase), label } : { label, stage, resultName: label }
+}
+export const customStep = ({ label, stage }: StageChoice): Choice => ({ label, stage, step: label })
+export function stepLabel(j: Pick<Job, 'stage' | 'step'>) {
+  return j.step || (['지원 완료', '서류 검토'].includes(j.stage) ? '서류 결과 대기' : stageLabel(j.stage))
+}
+export const statusLabel = (j: Pick<Job, 'stage' | 'step' | 'resultStage' | 'resultName'>) =>
+  workflowGroup(j.stage) === '결과 기록' ? resultLabel(j) : stepLabel(j)
+
+export const buckets = ['서류 결과 대기', '면접과 과제'] as const
+export type Bucket = (typeof buckets)[number]
+export const isBucket = (value?: string): value is Bucket => buckets.includes(value as Bucket)
+export function bucketOf(job: Pick<Job, 'stage'>): Bucket | undefined {
+  if (workflowGroup(job.stage) !== '제출·전형') return
+  return ['지원 완료', '서류 검토'].includes(job.stage) ? '서류 결과 대기' : '면접과 과제'
 }
 export function stageLabel(stage: string) {
   return (
@@ -158,9 +239,11 @@ const snapshot = (s: Snapshot): Snapshot =>
   Object.fromEntries(
     Object.entries({
       stage: s.stage,
+      step: s.step,
       appliedAt: s.appliedAt,
       closedAt: s.closedAt,
       resultStage: s.resultStage,
+      resultName: s.resultName,
       resultNote: s.resultNote,
     }).filter(([, v]) => v !== undefined && v !== ''),
   ) as Snapshot
@@ -174,9 +257,11 @@ export function changeWorkflow(job: Job, next: Snapshot, now: string, initial = 
   if (appliedAt && closedAt && appliedAt > closedAt) throw Error('종료일은 제출일보다 앞설 수 없어요.')
   const value = {
     stage: next.stage,
+    step: workflowGroup(next.stage) === '제출·전형' ? next.step?.trim() || undefined : undefined,
     appliedAt,
     closedAt,
     resultStage: result ? next.resultStage || undefined : undefined,
+    resultName: result ? next.resultName?.trim() || undefined : undefined,
     resultNote: result ? next.resultNote?.trim() || undefined : undefined,
   }
   const previous = withRecordedDates(job)
@@ -205,4 +290,118 @@ export function mergeJobEdit(base: Job, draft: Job, latest: Job): Job {
     return true
   })
   return { ...latest, ...Object.fromEntries(updates) }
+}
+
+export const companyKey = (name: string) =>
+  'org:' +
+  name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s+|주식회사|\(주\)/g, '')
+
+export type CompanyStatus = '지원 중' | '지원하지 않음' | '지원 종료'
+export const companyStatuses: CompanyStatus[] = ['지원 중', '지원하지 않음', '지원 종료']
+export type CompanyEntry = {
+  key: string
+  name: string
+  status: CompanyStatus
+  jobs: Job[]
+  candidates: Job[]
+}
+// Every company the user applied to, was recommended, or asked Moa to watch.
+export function companyBoard(state: State): CompanyEntry[] {
+  const found = new Map<string, CompanyEntry>()
+  const entry = (name: string) => {
+    const key = companyKey(name)
+    if (!found.has(key)) found.set(key, { key, name, status: '지원하지 않음', jobs: [], candidates: [] })
+    return found.get(key)!
+  }
+  for (const job of state.jobs) if (isCommitted(job) && !job.archived) entry(job.company).jobs.push(job)
+  for (const job of reviewCandidates(state).pending)
+    if (job.status !== '마감') entry(job.company).candidates.push(job)
+  if (state.settings.watchCompanies !== false)
+    for (const [key, links] of Object.entries(state.companies || {}))
+      if (links.careers) entry(links.name || key.replace(/^org:/, ''))
+  for (const line of (state.settings.feeds || '').split('\n')) {
+    const name = line.split(':')[2]?.trim()
+    if (name) entry(name)
+  }
+  const nearest = (jobs: Job[]) => jobs.map(deadlineValue).filter(Boolean).sort()[0] || ''
+  for (const item of found.values()) {
+    const active = item.jobs.some((job) => workflowGroup(job.stage) !== '결과 기록')
+    item.status = active ? '지원 중' : item.jobs.length ? '지원 종료' : '지원하지 않음'
+    item.jobs = sortApplications(item.jobs, '진행 중', '마감·전형순')
+    item.candidates.sort((a, b) => firstDeadline(deadlineValue(a), deadlineValue(b)))
+  }
+  const last = (item: CompanyEntry) =>
+    item.jobs
+      .map((job) => recordedDate(job, 'closedAt') || recordedDate(job, 'appliedAt'))
+      .sort()
+      .at(-1) || ''
+  return [...found.values()].sort(
+    (a, b) =>
+      companyStatuses.indexOf(a.status) - companyStatuses.indexOf(b.status) ||
+      (a.status === '지원 종료'
+        ? recent(last(a), last(b))
+        : Number(!a.candidates.length && !a.jobs.length) - Number(!b.candidates.length && !b.jobs.length) ||
+          firstDeadline(nearest([...a.jobs, ...a.candidates]), nearest([...b.jobs, ...b.candidates]))) ||
+      a.name.localeCompare(b.name, 'ko'),
+  )
+}
+
+// How far past applications went. Outcomes without a recorded step are left out of the pass rate.
+export function passStats(jobs: Job[]) {
+  const sent = jobs.filter((job) => {
+    const group = workflowGroup(job.stage)
+    if (!isCommitted(job) || resultPhase(job) === '지원 전') return false
+    return group === '제출·전형' || (group === '결과 기록' && (job.stage !== '포기' || !!job.appliedAt))
+  })
+  const beyond = (job: Job) => {
+    if (bucketOf(job)) return bucketOf(job) === '면접과 과제'
+    const phase = resultPhase(job)
+    return job.stage === '합격' || (!!phase && !['서류', '기타'].includes(phase))
+  }
+  const passed = sent.filter(beyond).length
+  const stopped = sent.filter(
+    (job) => job.stage !== '포기' && resultPhase(job) === '서류' && !beyond(job),
+  ).length
+  return {
+    sent: sent.length,
+    passed,
+    rate: passed + stopped ? Math.round((passed / (passed + stopped)) * 100) : undefined,
+    offers: sent.filter((job) => job.stage === '합격').length,
+  }
+}
+
+// The one thing to do next, shown beside each application.
+export function nextAction(job: Job, state: Pick<State, 'docs' | 'events'>, now = new Date()) {
+  const today = localMinute(now).slice(0, 10)
+  const group = workflowGroup(job.stage)
+  if (!group || group === '결과 기록') return ''
+  const event = state.events
+    .filter((e) => e.jobId === job.id && !e.done && e.date >= today)
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0]
+  if (event)
+    return [
+      Number(event.date.slice(5, 7)) + '월 ' + Number(event.date.slice(8)) + '일',
+      event.time,
+      event.title,
+    ]
+      .filter(Boolean)
+      .join(' ')
+  if (group === '작성 중') {
+    const due = deadlineValue(job)
+    if (job.status === '마감' || (due && due < localMinute(now)))
+      return '마감이 지났어요. 제출했는지 기록하기'
+    const resume = state.docs.some(
+      (d) =>
+        !d.trashedAt &&
+        d.kind === '이력서' &&
+        (d.jobId === job.id || (!d.jobId && d.draftOriginJobId === job.id)),
+    )
+    return resume ? '이력서 확인하고 지원서 제출하기' : '이 회사에 보낼 이력서 준비하기'
+  }
+  if (bucketOf(job) === '서류 결과 대기')
+    return recordedDate(job, 'appliedAt') ? '결과가 나오면 전형 단계 변경하기' : '제출한 날짜 기록하기'
+  return stepLabel(job) + ' 날짜를 일정에 추가하기'
 }

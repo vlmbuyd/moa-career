@@ -21,15 +21,16 @@ import { Changes } from './Documents'
 import { confirmDialog, promptDialog } from './Dialogs'
 import { isLocked } from './document-workflow'
 import { applyEdit, canApply, parseReply, wordDiff, writeResumeFile } from './resume-edits'
+import {
+  allProviders,
+  isApi,
+  providerNames,
+  resolveProvider,
+  type KeyStatus,
+  type Provider,
+} from './AIProvider'
 import './resume-studio.css'
 
-export type StudioProvider = 'anthropic' | 'claude' | 'codex'
-export const studioProviders: Record<StudioProvider, string> = {
-  anthropic: 'Claude API (내 API 키)',
-  claude: 'Claude Code',
-  codex: 'ChatGPT (Codex)',
-}
-type KeyStatus = { anthropic: { saved: boolean; hint: string }; secure: boolean }
 type Props = {
   doc: Doc
   docs: Doc[]
@@ -58,7 +59,7 @@ const prompts = [
   '이 이력서를 처음 읽는 채용 담당자 입장에서 아쉬운 점을 알려 줘',
 ]
 
-function startChat(doc: Doc, provider?: StudioProvider): ResumeChat {
+function startChat(doc: Doc, provider?: Provider): ResumeChat {
   const latest = doc.versions.at(-1)
   return {
     baseVersionId: latest?.id || '',
@@ -130,9 +131,11 @@ export default function ResumeStudio(props: Props) {
   const locked = isLocked(doc, jobs)
   const latest = doc.versions.at(-1)
   const [keys, setKeys] = useState<KeyStatus>()
-  const fallback: StudioProvider = settings.aiProvider === 'claude' ? 'claude' : 'codex'
   const chat = props.chat || startChat(doc)
-  const provider: StudioProvider = chat.provider || (keys?.anthropic.saved ? 'anthropic' : fallback)
+  const standard = resolveProvider(undefined, settings)
+  const provider: Provider =
+    chat.provider || (!isApi(standard) && keys?.anthropic?.saved ? 'anthropic' : standard)
+  const needsKey = isApi(provider) && !!keys && !keys[provider]?.saved
   const base: Version | undefined = doc.versions.find((v) => v.id === chat.baseVersionId) || latest
   const baseIndex = base ? doc.versions.indexOf(base) + 1 : 0
   const dirty = chat.draft !== (base?.text || '')
@@ -203,8 +206,8 @@ export default function ResumeStudio(props: Props) {
   async function send(text = input) {
     const ask = text.trim()
     if (!ask || busy || locked) return
-    if (provider === 'anthropic' && keys && !keys.anthropic.saved)
-      return setError('설정에서 Anthropic API 키를 저장하거나 다른 연결을 선택해 주세요.')
+    if (needsKey)
+      return setError('설정에서 ' + providerNames[provider] + ' 키를 저장하거나 다른 연결을 선택해 주세요.')
     const user: ResumeChatMessage = { id: uid(), role: 'user', text: ask, at: now() }
     const history = [...live.current.messages.filter((m) => !m.error), user]
     update({ messages: [...live.current.messages, user], provider })
@@ -350,11 +353,11 @@ export default function ResumeStudio(props: Props) {
             aria-label="AI 연결"
             value={provider}
             disabled={busy || locked}
-            onChange={(e) => update({ provider: e.target.value as StudioProvider })}
+            onChange={(e) => update({ provider: e.target.value as Provider })}
           >
-            {(Object.keys(studioProviders) as StudioProvider[]).map((id) => (
+            {allProviders.map((id) => (
               <option key={id} value={id}>
-                {studioProviders[id]}
+                {providerNames[id]}
               </option>
             ))}
           </Select>
@@ -425,7 +428,7 @@ export default function ResumeStudio(props: Props) {
                   ))}
               </Select>
             </label>
-            {provider === 'anthropic' && keys && !keys.anthropic.saved && (
+            {needsKey && (
               <button className="text-link" onClick={props.openSettings}>
                 <KeyRound size={14} />
                 API 키 저장하기

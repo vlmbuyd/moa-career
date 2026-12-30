@@ -18,7 +18,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react'
-import AIProvider, { resolveProvider, providerNames as names, type Provider } from './AIProvider'
+import AIProvider, { isApi, resolveProvider, providerNames as names, type Provider } from './AIProvider'
 import type { Job, Doc, Settings } from './types'
 import './coach.css'
 
@@ -573,7 +573,7 @@ function CoachWorkspace({
   const model = (
     <AIProvider
       className="coach-model"
-      label="연결할 구독 모델"
+      label="연결할 AI"
       settings={settings}
       override={override}
       disabled={!!busy}
@@ -682,7 +682,7 @@ function CoachWorkspace({
   )
   const alert = (
     <div className="co-note">
-      {installed[provider] === false ? (
+      {!isApi(provider) && installed[provider] === false ? (
         <span>이 Mac에서 {names[provider]} CLI를 찾지 못했습니다. </span>
       ) : null}
       {pageChat

@@ -415,9 +415,12 @@ summary:focus-visible {
   }
   .jobline.company-row,
   .jobline.labels {
-    grid-template-columns: minmax(0, 1fr) 83px 91px 85px 14px;
+    grid-template-columns: 88px minmax(0, 1fr) 110px 85px 14px;
     gap: 8px;
     padding-inline: 14px;
+  }
+  .jobline > .next-action {
+    display: none;
   }
   .found {
     flex-wrap: wrap;
@@ -434,7 +437,7 @@ summary:focus-visible {
   .jobline.labels {
     display: flex;
   }
-  .jobline.labels > span:not(:first-child) {
+  .jobline.labels > span:not(:nth-child(2)) {
     display: none;
   }
   .jobline.company-row {
@@ -456,7 +459,7 @@ summary:focus-visible {
     grid-area: meta;
     padding-left: 47px;
   }
-  .company-row .jobdate {
+  .company-row :is(.jobdate, .time-left) {
     grid-area: date;
     text-align: right;
   }

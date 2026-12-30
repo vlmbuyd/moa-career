@@ -1,5 +1,8 @@
 import { dday } from './shared'
 import './discovery.css'
+import './pipeline.css'
+import ChoicePicker from './ChoicePicker'
+import CompanyBoard from './CompanyBoard'
 import { explanations, fitSummary, levels, reviewGroups, reviewSorts } from './review'
 import PostingBody from './PostingBody'
 import CompanyOverview from './CompanyOverview'
@@ -18,6 +21,7 @@ import {
   Layers3,
   ListFilter,
   Archive,
+  Building2,
   ArchiveRestore,
   List,
   LayoutGrid,
@@ -37,6 +41,8 @@ import {
 import {
   call,
   Due,
+  deadlineTone,
+  gap,
   Empty,
   err,
   iso,
@@ -67,9 +73,21 @@ import {
   resultPhase,
   resultLabel,
   stageLabel,
+  statusLabel,
+  stepLabel,
+  resultChoices,
+  stepChoices,
+  customResult,
+  customStep,
+  buckets,
+  bucketOf,
+  isBucket,
+  nextAction,
+  passStats,
+  type Snapshot,
   type WorkflowTab,
 } from './workflow'
-import type { CompanyLinks, Job, State } from './types'
+import type { CompanyLinks, Job, ScanDay, Settings, State } from './types'
 const blank = (): Job => ({
   id: crypto.randomUUID(),
   company: '',
@@ -107,21 +125,53 @@ function ResultFacts({ job: j }: { job: Job }) {
     </div>
   )
 }
-// What has been prepared for a posting, so a drafting row shows where it stands.
-function documentKinds(job: Job, docs: State['docs']) {
-  return [
-    ...new Set(
-      docs
-        .filter((d) => !d.trashedAt && (d.jobId === job.id || (!d.jobId && d.draftOriginJobId === job.id)))
-        .map((d) => d.kind),
-    ),
-  ]
-}
 function rowDate(j: Job) {
   const group = workflowGroup(j.stage)
   if (group === '제출·전형') return { label: '지원일', date: recordedDate(j, 'appliedAt'), time: '' }
   if (group === '결과 기록') return { label: '결과일', date: recordedDate(j, 'closedAt'), time: '' }
   return { label: '마감일', date: j.deadline, time: j.time || '' }
+}
+const shortDate = (v: string) =>
+  v.slice(0, 4) === iso().slice(0, 4)
+    ? Number(v.slice(5, 7)) + '월 ' + Number(v.slice(8, 10)) + '일'
+    : dateLabel(v)
+// How long is left before the deadline, or how long the application has been waiting.
+function TimeLeft({ job }: { job: Job }) {
+  const { label, date, time } = rowDate(job)
+  const sent = workflowGroup(job.stage) === '제출·전형'
+  const days = date ? gap(date) : 0
+  const past = !sent && !!date && (days < 0 || job.status === '마감')
+  return (
+    <span className="time-left" data-tone={sent || !date || past ? undefined : deadlineTone(days)}>
+      <b>
+        {!date
+          ? sent
+            ? '제출함'
+            : '마감 미정'
+          : sent
+            ? days === 0
+              ? '오늘 제출'
+              : '제출 ' + -days + '일째'
+            : past
+              ? '마감 지남'
+              : days === 0
+                ? '오늘 마감'
+                : dday(date)}
+      </b>
+      <small>{date ? shortDate(date) + (time ? ' ' + time : '') : label + ' 미기록'}</small>
+    </span>
+  )
+}
+function DocChips({ job, docs }: { job: Job; docs: State['docs'] }) {
+  const linked = docs
+    .filter((d) => !d.trashedAt && (d.jobId === job.id || (!d.jobId && d.draftOriginJobId === job.id)))
+    .filter((d) => ['이력서', '포트폴리오', '자기소개서'].includes(d.kind))
+  if (!linked.length) return workflowGroup(job.stage) === '작성 중' ? <small>준비한 서류 없음</small> : null
+  return (
+    <small title={linked.map((d) => d.title).join(', ')}>
+      {linked.map((d) => d.kind + ' v' + d.versions.length).join(', ')}
+    </small>
+  )
 }
 function RowDate({ job }: { job: Job }) {
   const { label, date, time } = rowDate(job)
@@ -136,6 +186,8 @@ function RowDate({ job }: { job: Job }) {
   )
 }
 export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: string }) {
+  const [scope, setScope] = useState<'stage' | 'company'>(filter === '회사별' ? 'company' : 'stage')
+  const [facet, setFacet] = useState(isBucket(filter) ? filter : '')
   const [tab, setTab] = useState<WorkflowTab>(groupFilter(filter)),
     [query, setQuery] = useState(''),
     [sorts, setSorts] = useState<Partial<Record<WorkflowTab, JobSort>>>({}),
@@ -154,11 +206,22 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
   const sort = sorts[tab] || options[0]
   const counts = (t: WorkflowTab) => s.jobs.filter((j) => matchesTab(j, t)).length
   const term = query.trim().toLowerCase()
+  const inTab = s.jobs.filter((j) => matchesTab(j, tab))
+  const facetOf = (j: Job) => (tab === '제출·전형' ? bucketOf(j) || '' : results ? resultLabel(j) : '')
+  const facetCounts = new Map<string, number>()
+  if (tab === '제출·전형') for (const b of buckets) facetCounts.set(b, 0)
+  for (const j of inTab) {
+    const key = facetOf(j)
+    if (key) facetCounts.set(key, (facetCounts.get(key) || 0) + 1)
+  }
+  const facets = [...facetCounts].sort((a, b) => (results ? b[1] - a[1] : 0))
+  const activeFacet = facetCounts.has(facet) ? facet : ''
+  const stats = results ? passStats(s.jobs) : undefined
   const list = sortApplications(
-    s.jobs.filter(
+    inTab.filter(
       (j) =>
-        matchesTab(j, tab) &&
-        [j.company, j.role, j.notes, j.stage, j.source, j.resultStage, j.resultNote]
+        (!activeFacet || facetOf(j) === activeFacet) &&
+        [j.company, j.role, j.notes, j.stage, statusLabel(j), j.source, j.resultStage, j.resultNote]
           .join(' ')
           .toLowerCase()
           .includes(term),
@@ -191,17 +254,19 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
         <div>
           <h1>지원 관리</h1>
           <p className="muted">
-            {results
-              ? sort === '최근 지원일순'
-                ? '지원일이 없는 기록은 결과일로 정렬합니다.'
-                : '지원 결과와 날짜, 회고를 모아 봅니다.'
-              : tab === '진행 중'
-                ? '마감이 다가오는 지원서와 진행 중인 전형을 먼저 봅니다.'
-                : tab === '작성 중'
-                  ? '지원서를 준비할 공고와 마감일을 봅니다.'
-                  : tab === '보관함'
-                    ? '보관한 지원 기록을 봅니다.'
-                    : '제출한 지원서의 전형과 지원일을 봅니다.'}
+            {scope === 'company'
+              ? '회사마다 지원했는지, 어디까지 진행됐는지 봅니다.'
+              : results
+                ? sort === '최근 지원일순'
+                  ? '지원일이 없는 기록은 결과일로 정렬합니다.'
+                  : '지원 결과와 날짜, 회고를 모아 봅니다.'
+                : tab === '진행 중'
+                  ? '마감이 다가오는 지원서와 진행 중인 전형을 먼저 봅니다.'
+                  : tab === '작성 중'
+                    ? '지원서를 준비할 공고와 마감일을 봅니다.'
+                    : tab === '보관함'
+                      ? '보관한 지원 기록을 봅니다.'
+                      : '제출한 지원서의 전형과 지원일을 봅니다.'}
           </p>
         </div>
         <div className="actions">
@@ -215,162 +280,215 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
           </button>
         </div>
       </div>
-      <nav className="tabs workflow-tabs" aria-label="지원 상태별 보기">
-        {filters.map((t) => (
-          <button
-            key={t}
-            aria-label={tabLabel(t)}
-            aria-current={tab === t ? 'page' : undefined}
-            className={tab === t ? 'selected' : ''}
-            onClick={() => setTab(t)}
-          >
-            {tabLabel(t)}
-            <small>{counts(t)}</small>
-          </button>
-        ))}
-      </nav>
-      <div className="filters workflow-filters">
-        <label className="search-input">
-          <Search size={15} />
-          <input
-            aria-label="공고 검색"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={results ? '회사, 직무, 결과 메모 검색' : '회사, 직무, 메모 검색'}
-          />
-        </label>
-        <Select
-          aria-label="정렬"
-          value={sort}
-          onChange={(e) => setSorts((prev) => ({ ...prev, [tab]: e.target.value as JobSort }))}
-        >
-          {options.map((v) => (
-            <option key={v} value={v}>
-              {v}
-            </option>
-          ))}
-        </Select>
-        <div className="view-select">
-          <button
-            title="표 보기"
-            aria-label="표 보기"
-            aria-pressed={layout === 'table'}
-            onClick={() => chooseLayout('table')}
-          >
-            <List size={16} />
-          </button>
-          <button
-            title="카드 보기"
-            aria-label="카드 보기"
-            aria-pressed={layout === 'cards'}
-            onClick={() => chooseLayout('cards')}
-          >
-            <LayoutGrid size={15} />
-          </button>
-        </div>
+      <div className="scope-switch" role="group" aria-label="보는 방법">
+        <button aria-pressed={scope === 'stage'} onClick={() => setScope('stage')}>
+          <ListFilter size={15} />
+          단계별
+        </button>
+        <button aria-pressed={scope === 'company'} onClick={() => setScope('company')}>
+          <Building2 size={15} />
+          회사별
+        </button>
       </div>
-      {!list.length ? (
-        <section className="panel">
-          <Empty>
-            {term
-              ? '검색 조건에 맞는 공고가 없어요.'
-              : results
-                ? '아직 기록한 결과가 없어요. 제출·전형에서 지원 결과를 남길 수 있어요.'
-                : tab === '진행 중'
-                  ? '진행 중인 지원이 없어요. 맞춤 공고에서 지원 준비를 시작할 수 있어요.'
-                  : '이 단계에 등록한 공고가 없어요.'}
-          </Empty>
-        </section>
-      ) : layout === 'cards' ? (
-        <div className="job-cards">
-          {list.map((j) => (
-            <article className="panel job-card" key={j.id}>
-              <button className="company" onClick={() => openJob(j.id)}>
-                {jobName(j)}
-              </button>
-              <div className="card-stage">
-                <b>
-                  {resultLabel({ ...j, stage: stageLabel(j.stage) })}
-                  {workflowGroup(j.stage) === '작성 중' && (
-                    <small title={documentKinds(j, s.docs).join(', ')}>
-                      {documentKinds(j, s.docs).length
-                        ? '서류 ' + documentKinds(j, s.docs).length + '개 준비'
-                        : '준비한 서류 없음'}
-                    </small>
-                  )}
-                </b>
-                {workflowGroup(j.stage) !== '결과 기록' && <RowDate job={j} />}
-              </div>
-              {workflowGroup(j.stage) === '결과 기록' && (
-                <>
-                  <ResultFacts job={j} />
-                  <p className="result-note">{j.resultNote || '결과 메모 없음'}</p>
-                </>
-              )}
-              <CompanyActions compact job={j} />
-            </article>
-          ))}
-        </div>
-      ) : results ? (
-        <section className="panel results-table" aria-label="지원 결과">
-          <div className="result-row result-head">
-            <span>기업과 직무</span>
-            <span>결과</span>
-            <span>지원일</span>
-            <span>결과일</span>
-            <span>결과 메모</span>
-          </div>
-          {list.map((j) => (
-            <button className="result-row" key={j.id} onClick={() => openJob(j.id)}>
-              <span className="company">{jobName(j)}</span>
-              <b>{resultLabel(j)}</b>
-              <time dateTime={recordedDate(j, 'appliedAt') || undefined}>
-                {dateLabel(recordedDate(j, 'appliedAt'))}
-              </time>
-              <time dateTime={recordedDate(j, 'closedAt') || undefined}>
-                {dateLabel(recordedDate(j, 'closedAt'))}
-              </time>
-              <span className="result-note">{j.resultNote || '메모 없음'}</span>
-            </button>
-          ))}
-        </section>
-      ) : (
-        <section className="panel table">
-          <div className="jobline labels">
-            <span>기업과 직무　{list.length}</span>
-            <span>지원 단계</span>
-            <span>주요 날짜</span>
-            <span className="col-links">바로가기</span>
-            <span />
-          </div>
-          {list.map((j) => (
-            <div key={j.id} className="jobline company-row">
-              <button className="company" onClick={() => openJob(j.id)}>
-                {jobName(j)}
-              </button>
-              <span className="job-stage">
-                {workflowGroup(j.stage) === '결과 기록' ? resultLabel(j) : stageLabel(j.stage)}
-                {workflowGroup(j.stage) === '작성 중' && (
-                  <small title={documentKinds(j, s.docs).join(', ')}>
-                    {documentKinds(j, s.docs).length
-                      ? '서류 ' + documentKinds(j, s.docs).length + '개 준비'
-                      : '준비한 서류 없음'}
-                  </small>
-                )}
-              </span>
-              <RowDate job={j} />
-              <div className="col-links">
-                <CompanyActions compact job={j} />
-              </div>
-              <ChevronRight size={15} />
-            </div>
-          ))}
-        </section>
-      )}
+      {scope === 'company' ? <CompanyBoard state={s} go={go} openJob={openJob} /> : byStage()}
     </>
   )
+  function byStage() {
+    return (
+      <>
+        <nav className="tabs workflow-tabs" aria-label="지원 상태별 보기">
+          {filters.map((t) => (
+            <button
+              key={t}
+              aria-label={tabLabel(t)}
+              aria-current={tab === t ? 'page' : undefined}
+              className={tab === t ? 'selected' : ''}
+              onClick={() => {
+                setTab(t)
+                setFacet('')
+              }}
+            >
+              {tabLabel(t)}
+              <small>{counts(t)}</small>
+            </button>
+          ))}
+        </nav>
+        <div className="filters workflow-filters">
+          <label className="search-input">
+            <Search size={15} />
+            <input
+              aria-label="공고 검색"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={results ? '회사, 직무, 결과 메모 검색' : '회사, 직무, 메모 검색'}
+            />
+          </label>
+          <Select
+            aria-label="정렬"
+            value={sort}
+            onChange={(e) => setSorts((prev) => ({ ...prev, [tab]: e.target.value as JobSort }))}
+          >
+            {options.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </Select>
+          <div className="view-select">
+            <button
+              title="표 보기"
+              aria-label="표 보기"
+              aria-pressed={layout === 'table'}
+              onClick={() => chooseLayout('table')}
+            >
+              <List size={16} />
+            </button>
+            <button
+              title="카드 보기"
+              aria-label="카드 보기"
+              aria-pressed={layout === 'cards'}
+              onClick={() => chooseLayout('cards')}
+            >
+              <LayoutGrid size={15} />
+            </button>
+          </div>
+        </div>
+        {!!stats?.sent && (
+          <dl className="pass-stats" aria-label="지원 통계">
+            <div>
+              <dt>지원한 공고</dt>
+              <dd>{stats.sent}건</dd>
+            </div>
+            <div>
+              <dt>서류 통과</dt>
+              <dd>
+                {stats.passed}건{stats.rate !== undefined && <small>서류 결과 중 {stats.rate}%</small>}
+              </dd>
+            </div>
+            <div>
+              <dt>합격</dt>
+              <dd>{stats.offers}건</dd>
+            </div>
+          </dl>
+        )}
+        {facets.length > 1 && (
+          <nav className="facets" aria-label={results ? '결과별 보기' : '전형별 보기'}>
+            <button aria-pressed={!activeFacet} onClick={() => setFacet('')}>
+              전체 <small>{inTab.length}</small>
+            </button>
+            {facets.map(([name, count]) => (
+              <button
+                key={name}
+                aria-pressed={activeFacet === name}
+                onClick={() => setFacet(activeFacet === name ? '' : name)}
+              >
+                {name} <small>{count}</small>
+              </button>
+            ))}
+          </nav>
+        )}
+        {!list.length ? (
+          <section className="panel">
+            <Empty>
+              {term
+                ? '검색 조건에 맞는 공고가 없어요.'
+                : results
+                  ? '아직 기록한 결과가 없어요. 제출·전형에서 지원 결과를 남길 수 있어요.'
+                  : tab === '진행 중'
+                    ? '진행 중인 지원이 없어요. 맞춤 공고에서 지원 준비를 시작할 수 있어요.'
+                    : '이 단계에 등록한 공고가 없어요.'}
+            </Empty>
+          </section>
+        ) : layout === 'cards' ? (
+          <div className="job-cards">
+            {list.map((j) => (
+              <article className="panel job-card" key={j.id}>
+                <button className="company" onClick={() => openJob(j.id)}>
+                  {jobName(j)}
+                </button>
+                <div className="card-stage">
+                  <b>
+                    {statusLabel(j)}
+                    <DocChips job={j} docs={s.docs} />
+                  </b>
+                  {workflowGroup(j.stage) !== '결과 기록' && <TimeLeft job={j} />}
+                </div>
+                {workflowGroup(j.stage) !== '결과 기록' && (
+                  <p className="next-action">{nextAction(j, s)}</p>
+                )}
+                {workflowGroup(j.stage) === '결과 기록' && (
+                  <>
+                    <ResultFacts job={j} />
+                    <p className="result-note">{j.resultNote || '결과 메모 없음'}</p>
+                  </>
+                )}
+                <CompanyActions compact job={j} />
+              </article>
+            ))}
+          </div>
+        ) : results ? (
+          <section className="panel results-table" aria-label="지원 결과">
+            <div className="result-row result-head">
+              <span>기업과 직무</span>
+              <span>결과</span>
+              <span>지원일</span>
+              <span>결과일</span>
+              <span>결과 메모</span>
+            </div>
+            {list.map((j) => (
+              <button className="result-row" key={j.id} onClick={() => openJob(j.id)}>
+                <span className="company">{jobName(j)}</span>
+                <b>{resultLabel(j)}</b>
+                <time dateTime={recordedDate(j, 'appliedAt') || undefined}>
+                  {dateLabel(recordedDate(j, 'appliedAt'))}
+                </time>
+                <time dateTime={recordedDate(j, 'closedAt') || undefined}>
+                  {dateLabel(recordedDate(j, 'closedAt'))}
+                </time>
+                <span className="result-note">{j.resultNote || '메모 없음'}</span>
+              </button>
+            ))}
+          </section>
+        ) : (
+          <section className="panel table">
+            <div className="jobline labels">
+              <span>기간</span>
+              <span>기업과 직무　{list.length}</span>
+              <span>지원 단계</span>
+              <span className="next-action">다음 할 일</span>
+              <span className="col-links">바로가기</span>
+              <span />
+            </div>
+            {list.map((j) => (
+              <div key={j.id} className="jobline company-row">
+                {workflowGroup(j.stage) === '결과 기록' ? <RowDate job={j} /> : <TimeLeft job={j} />}
+                <button className="company" onClick={() => openJob(j.id)}>
+                  {jobName(j)}
+                </button>
+                <span className="job-stage">
+                  {statusLabel(j)}
+                  <DocChips job={j} docs={s.docs} />
+                </span>
+                <span className="next-action">{nextAction(j, s)}</span>
+                <div className="col-links">
+                  <CompanyActions compact job={j} />
+                </div>
+                <ChevronRight size={15} />
+              </div>
+            ))}
+          </section>
+        )}
+      </>
+    )
+  }
 }
 
+const scanSchedule = (v: Settings) => {
+  const every = v.scanInterval || 60
+  return every === 1440
+    ? '매일 ' + v.scanTime + '에 자동 확인'
+    : (every < 60 ? every + '분' : every / 60 + '시간') + '마다 자동 확인'
+}
 type ScanActivity = {
   state: 'idle' | 'running' | 'error'
   mode?: 'all' | 'retry'
@@ -477,14 +595,62 @@ function FitPanel({ job, state }: { job: Job; state: Tools['state'] }) {
     </>
   )
 }
-export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools & { jobId?: string }) {
+function ScanLog({
+  days,
+  known,
+  open,
+}: {
+  days: ScanDay[]
+  known: (id: string) => Job | undefined
+  open: (job: Job) => void
+}) {
+  if (!days.length) return <Empty>다음 수집부터 하루 단위로 확인한 회사 수와 새 공고를 기록해요.</Empty>
+  return (
+    <ol className="scan-log">
+      {days.map((d) => (
+        <li key={d.day} className="panel">
+          <header>
+            <h3>{d.day === iso() ? '오늘' : nice(d.day)}</h3>
+            <b data-new={d.added > 0}>{d.added ? '새 공고 ' + d.added + '건' : '새 공고 없음'}</b>
+            <small>
+              {d.runs}번 수집, 채용 페이지 {d.checked}곳 확인
+              {d.failed ? ', ' + d.failed + '곳 실패' : ''}, 마지막{' '}
+              {new Date(d.lastAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+            </small>
+          </header>
+          {d.postings.map((p) => {
+            const job = known(p.id)
+            return (
+              <button key={p.id + p.at} disabled={!job} onClick={() => job && open(job)}>
+                <b>{p.company}</b>
+                <span>{p.role}</span>
+                {!job && <small>지금은 목록에 없음</small>}
+              </button>
+            )
+          })}
+        </li>
+      ))}
+    </ol>
+  )
+}
+export function Discover({
+  state: s,
+  patch,
+  go,
+  toast,
+  openJob,
+  jobId,
+  initial,
+}: Tools & { jobId?: string; initial?: { filter?: string; search?: string } }) {
   const [busy, setBusy] = useState<'all' | 'retry' | ''>(''),
     [preview, setPreview] = useState<Job | undefined>(() =>
       reviewCandidates(s).pending.find((j) => j.id === jobId),
     ),
     [previewTab, setPreviewTab] = useState<'공고' | '회사 정보'>('공고'),
-    [view, setView] = useState<'jobs' | 'sources' | 'rejected' | 'archived' | 'retired'>('jobs')
-  const [search, setSearch] = useState(''),
+    [view, setView] = useState<'jobs' | 'sources' | 'rejected' | 'archived' | 'retired' | 'log'>(
+      initial?.filter === 'log' ? 'log' : 'jobs',
+    )
+  const [search, setSearch] = useState(initial?.search || ''),
     [priority, setPriority] = useState(''),
     [order, setOrder] = useState(reviewSorts[0])
   const [criteriaOpen, showCriteria] = useState(false)
@@ -605,7 +771,7 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
         </div>
       </div>
       <div className="collect-status" role="status">
-        <b>{s.settings.auto ? (s.settings.scanInterval || 60) + '분마다 자동 확인' : '자동 확인 꺼짐'}</b>
+        <b>{s.settings.auto ? scanSchedule(s.settings) : '자동 확인 꺼짐'}</b>
         <span>
           {running
             ? (running === 'retry' ? '실패한 회사 재수집 중' : '전체 공고 수집 중') +
@@ -668,13 +834,32 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
         >
           회사별 수집 내역
         </button>
+        <button
+          className={view === 'log' ? 'selected' : ''}
+          aria-current={view === 'log' ? 'page' : undefined}
+          onClick={() => setView('log')}
+        >
+          날짜별 수집 기록
+        </button>
         {!!scan?.retired?.length && (
           <button className={view === 'retired' ? 'selected' : ''} onClick={() => setView('retired')}>
             지난 공고 {scan.retired.length}
           </button>
         )}
       </nav>
-      {view === 'sources' ? (
+      {view === 'log' ? (
+        <ScanLog
+          days={scan?.log || []}
+          known={(id) =>
+            recommendations.pending.find((j) => j.id === id) || s.jobs.find((j) => j.id === id)
+          }
+          open={(job) => {
+            if (isCommitted(job)) return openJob(job.id)
+            setPreviewTab('공고')
+            setPreview(job)
+          }}
+        />
+      ) : view === 'sources' ? (
         <section className="panel block">
           <h2>회사별 수집 내역</h2>
           {sources.length ? (
@@ -926,14 +1111,55 @@ export function Discover({ state: s, patch, go, toast, openJob, jobId }: Tools &
   )
 }
 
-type StepChange = Pick<Job, 'stage' | 'appliedAt' | 'closedAt' | 'resultStage' | 'resultNote'>
+type StepChange = Snapshot
+type Customs = { settings: Settings; onSettings: (change: Partial<Settings>) => void }
+const pick = (choice: { stage: string; step?: string; resultStage?: string; resultName?: string }) => ({
+  stage: choice.stage,
+  step: choice.step,
+  resultStage: choice.resultStage,
+  resultName: choice.resultName,
+})
+function ResultPicker({
+  item,
+  onChange,
+  settings,
+  onSettings,
+  during,
+}: Customs & { item: StepChange; onChange: (change: Partial<StepChange>) => void; during?: string }) {
+  // Offer the step this application was in first.
+  const current = during ? customResult({ label: during + ' 탈락', stage: '불합격' }) : undefined
+  const groups = current
+    ? resultChoices.map((g, i) =>
+        i ? g : { ...g, items: [current, ...g.items.filter((c) => c.label !== current.label)] },
+      )
+    : resultChoices
+  return (
+    <ChoicePicker
+      label="지원 결과"
+      groups={groups}
+      selected={item.stage ? resultLabel(item) : ''}
+      onPick={(choice) => onChange(pick(choice))}
+      kinds={[
+        { label: '탈락', stage: '불합격' },
+        { label: '합격', stage: '합격' },
+        { label: '그 밖의 종료', stage: '포기' },
+      ]}
+      saved={settings.customResults || []}
+      onSaved={(customResults) => onSettings({ customResults })}
+      read={customResult}
+      placeholder="예: 컬처핏 면접 탈락"
+    />
+  )
+}
 type StepMode = 'submit' | 'process' | 'result'
 function StepFields({
   item,
   onChange,
+  children,
 }: {
   item: StepChange
   onChange: (change: Partial<StepChange>) => void
+  children?: ReactNode
 }) {
   const group = workflowGroup(item.stage),
     result = group === '결과 기록'
@@ -959,19 +1185,7 @@ function StepFields({
               onChange={(e) => onChange({ closedAt: e.target.value })}
             />
           </label>
-          <label className="field">
-            결과를 받은 전형
-            <Select
-              aria-label="결과를 받은 전형"
-              value={resultPhase(item)}
-              onChange={(e) => onChange({ resultStage: e.target.value })}
-            >
-              <option value="">미기록</option>
-              {['지원 전', '서류', '과제', '면접', '최종', '기타'].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </Select>
-          </label>
+          {children}
           <label className="field result-memo-field">
             결과 메모
             <textarea
@@ -991,7 +1205,9 @@ function FlowForm({
   job,
   onSave,
   onCancel,
-}: {
+  settings,
+  onSettings,
+}: Customs & {
   mode: StepMode
   job: Job
   onSave: (next: StepChange) => void
@@ -1009,14 +1225,11 @@ function FlowForm({
               ? '불합격'
               : job.stage
             : '',
+    step: mode === 'process' ? job.step : undefined,
     appliedAt: recordedDate(job, 'appliedAt') || (mode === 'submit' ? iso() : ''),
     closedAt: wasResult ? recordedDate(job, 'closedAt') : iso(),
-    resultStage:
-      resultPhase(job) ||
-      ({ 면접: '면접', 과제: '과제', '서류 검토': '서류', '지원 완료': '서류' } as Record<string, string>)[
-        job.stage
-      ] ||
-      '',
+    resultStage: wasResult ? resultPhase(job) : undefined,
+    resultName: wasResult ? job.resultName : undefined,
     resultNote: job.resultNote || '',
   }))
   const [error, setError] = useState('')
@@ -1049,28 +1262,39 @@ function FlowForm({
             ? '지금 진행 중인 전형을 선택하세요.'
             : '결과와 전형을 선택하고, 알고 있는 날짜와 메모를 남기세요.'}
       </p>
+      {mode === 'result' && (
+        <ResultPicker
+          item={entry}
+          onChange={set}
+          settings={settings}
+          onSettings={onSettings}
+          during={
+            wasResult
+              ? undefined
+              : bucketOf(job) === '서류 결과 대기'
+                ? '서류'
+                : job.step?.replace(/ 검사$/, '') ||
+                  (['과제', '면접'].includes(job.stage) ? job.stage : undefined)
+          }
+        />
+      )}
+      {mode === 'process' && (
+        <ChoicePicker
+          label="진행 중인 전형"
+          groups={stepChoices}
+          selected={stepLabel(entry)}
+          onPick={(choice) => set(pick(choice))}
+          kinds={[
+            { label: '면접', stage: '면접' },
+            { label: '과제와 검사', stage: '과제' },
+          ]}
+          saved={settings.customSteps || []}
+          onSaved={(customSteps) => onSettings({ customSteps })}
+          read={customStep}
+          placeholder="예: 컬처핏 면접"
+        />
+      )}
       <div className="form-grid">
-        {mode !== 'submit' && (
-          <label className="field">
-            {mode === 'result' ? '지원 결과' : '진행 중인 전형'}
-            <Select
-              aria-label={mode === 'result' ? '지원 결과' : '진행 중인 전형'}
-              required
-              value={entry.stage}
-              onChange={(e) => set({ stage: e.target.value })}
-            >
-              {mode === 'result' && <option value="">결과 선택</option>}
-              {(mode === 'result'
-                ? ['합격', '불합격', '포기']
-                : [...new Set([job.stage, '지원 완료', '과제', '면접'])]
-              ).map((x) => (
-                <option key={x} value={x}>
-                  {stageLabel(x)}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
         <StepFields item={entry} onChange={set} />
       </div>
       {error && (
@@ -1131,7 +1355,7 @@ function JobGlance({
           {others.map((j) => (
             <button key={j.id} className="glance-chip" onClick={() => open(j.id)}>
               {j.role}
-              <small>{workflowGroup(j.stage) === '결과 기록' ? resultLabel(j) : stageLabel(j.stage)}</small>
+              <small>{statusLabel(j)}</small>
             </button>
           ))}
         </div>
@@ -1287,7 +1511,9 @@ export function JobDialog({
       stage: moved.stage,
       appliedAt: moved.appliedAt,
       closedAt: moved.closedAt,
+      step: moved.step,
       resultStage: moved.resultStage,
+      resultName: moved.resultName,
       resultNote: moved.resultNote,
       history: moved.history,
       company: edited.company.trim(),
@@ -1301,6 +1527,8 @@ export function JobDialog({
     close()
     if (!existing && !isCommitted(entry)) go('discover')
   }
+  const saveSettings = (change: Partial<Settings>) =>
+    patch({ settings: { ...live.current.settings, ...change } })
   async function persist(entry: Job, extra: Partial<typeof s> = {}) {
     const before = live.current.jobs.find((j) => j.id === id)
     const group = workflowGroup(entry.stage)
@@ -1423,7 +1651,17 @@ export function JobDialog({
             </label>
             <label className="field">
               지원 단계
-              <Select value={job.stage} onChange={(e) => update({ stage: e.target.value })}>
+              <Select
+                value={job.stage}
+                onChange={(e) =>
+                  update({
+                    stage: e.target.value,
+                    step: undefined,
+                    resultStage: undefined,
+                    resultName: undefined,
+                  })
+                }
+              >
                 {[...new Set([...stages, job.stage])]
                   .filter(
                     (t) =>
@@ -1483,7 +1721,16 @@ export function JobDialog({
                 onChange={(e) => update({ source: e.target.value })}
               />
             </label>
-            <StepFields item={job} onChange={update} />
+            <StepFields item={job} onChange={update}>
+              <div className="result-memo-field">
+                <ResultPicker
+                  item={job}
+                  onChange={update}
+                  settings={s.settings}
+                  onSettings={saveSettings}
+                />
+              </div>
+            </StepFields>
           </div>
           <details className="org-fields">
             <summary>{same && <Mark job={job} small />}회사 링크와 로고</summary>
@@ -1548,7 +1795,7 @@ export function JobDialog({
         <div>
           <h3>{job.role}</h3>
           <div className="job-info">
-            <b>{group === '결과 기록' ? resultLabel(job) : stageLabel(job.stage)}</b>
+            <b>{statusLabel(job)}</b>
             {!isCommitted(job) && <Recommendation value={job.priority} />}
             {(!isCommitted(job) || group === '작성 중') && (
               <>
@@ -1611,7 +1858,15 @@ export function JobDialog({
       </div>
       {existing && <JobGlance job={job} state={s} open={openJob} show={setSection} />}
       {flow && (
-        <FlowForm key={flow} mode={flow} job={job} onSave={move} onCancel={() => setFlow(undefined)} />
+        <FlowForm
+          key={flow}
+          mode={flow}
+          job={job}
+          onSave={move}
+          onCancel={() => setFlow(undefined)}
+          settings={s.settings}
+          onSettings={saveSettings}
+        />
       )}
       {group === '결과 기록' && !flow && (
         <div className="result-summary">
@@ -1697,7 +1952,7 @@ export function JobDialog({
               {job.history.map((h, i) => (
                 <li key={h.at + i}>
                   <time>{h.beforeChange ? '변경 직전 상태' : new Date(h.at).toLocaleString('ko-KR')}</time>
-                  <b>{workflowGroup(h.stage) === '결과 기록' ? resultLabel(h) : stageLabel(h.stage)}</b>
+                  <b>{statusLabel(h)}</b>
                   {(h.appliedAt || h.closedAt) && (
                     <small>
                       {h.appliedAt && '제출 ' + dateLabel(h.appliedAt)}{' '}

@@ -1,10 +1,25 @@
-import type { Settings } from './types'
+import type { AIProviderId, Settings } from './types'
 import Select from './Select'
 
-export type Provider = 'codex' | 'claude'
-export const providerNames: Record<Provider, string> = { codex: 'ChatGPT (Codex)', claude: 'Claude Code' }
-export const resolveProvider = (override?: string, settings?: Settings): Provider =>
-  (override || settings?.aiProvider) === 'claude' ? 'claude' : 'codex'
+export type Provider = AIProviderId
+export const providerNames: Record<Provider, string> = {
+  codex: 'ChatGPT (Codex)',
+  claude: 'Claude Code',
+  anthropic: 'Claude API',
+  xai: 'Grok API',
+  openai: 'OpenAI API',
+  gemini: 'Gemini API',
+}
+export const cliProviders = ['codex', 'claude'] as const
+export const apiProviders = ['xai', 'openai', 'gemini', 'anthropic'] as const
+export type ApiProvider = (typeof apiProviders)[number]
+export type KeyStatus = Record<ApiProvider, { saved: boolean; hint: string }> & { secure: boolean }
+export const isApi = (id: Provider): id is ApiProvider => (apiProviders as readonly string[]).includes(id)
+export const resolveProvider = (override?: string, settings?: Settings): Provider => {
+  const id = override || settings?.aiProvider || ''
+  return Object.hasOwn(providerNames, id) ? (id as Provider) : 'codex'
+}
+export const allProviders: Provider[] = [...cliProviders, ...apiProviders]
 
 export default function AIProvider({
   settings,
@@ -31,8 +46,11 @@ export default function AIProvider({
       onChange={(event) => set(event.target.value)}
     >
       <option value="">기본 연결 · {providerNames[standard]}</option>
-      <option value="codex">{providerNames.codex}</option>
-      <option value="claude">{providerNames.claude}</option>
+      {allProviders.map((id) => (
+        <option key={id} value={id}>
+          {providerNames[id]}
+        </option>
+      ))}
     </Select>
   )
 }

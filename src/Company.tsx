@@ -1,17 +1,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ArrowUpRight, BriefcaseBusiness, Globe2, FileText, ExternalLink } from 'lucide-react'
 import type { CompanyLinks, Job, State } from './types'
+import { companyKey } from './workflow'
 import moaMark from '../assets/mark.svg'
 import './company.css'
 
+export { companyKey }
 type Brand = CompanyLinks & { image?: string }
 const Brands = createContext<Record<string, Brand>>({})
-export const companyKey = (name: string) =>
-  'org:' +
-  name
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/\s+|주식회사|\(주\)/g, '')
 export const useBrand = (job: Job) => useContext(Brands)[job.id] || {}
 const web = (raw?: string) => {
   try {

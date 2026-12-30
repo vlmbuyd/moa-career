@@ -17,7 +17,8 @@ const fs = require('node:fs'),
   os = require('node:os')
 const { library, day, time, save, reminders } = require('./library.cjs')
 const { directory, normal } = require('./companies.cjs')
-const { scanDue } = require('./schedule.cjs')
+const { scanDue, retryDue, daily } = require('./schedule.cjs')
+const { dailyReport } = require('./scan-log.cjs')
 const { stageSubmission, attachSubmission, pendingSubmissions } = require('./submissions.cjs')
 let failedSubmissions = 0,
   importedHistory = null
@@ -64,12 +65,12 @@ function push(changes) {
   db.patch(changes)
   send({ changes })
 }
-function notify(title, body, tab = 'today') {
+function notify(title, body, tab = 'today', filter) {
   if (!db.get().settings.notify || !Notification.isSupported() || smoke) return
   const n = new Notification({ title, body })
   n.on('click', () => {
     show()
-    send({ tab })
+    send({ tab, filter })
   })
   n.show()
 }
@@ -97,7 +98,10 @@ const scanner = require('./scan-runner.cjs').createScanner({
     const title = '새 맞춤 공고 ' + count + '건이 도착했어요'
     const body = first.company + ' / ' + first.role + (count > 1 ? ' 외 ' + (count - 1) + '건' : '')
     if (db.get().settings.notify) send({ info: title + ' · ' + body })
-    notify(title, body, 'discover')
+    // On a daily schedule the report below carries the same news.
+    const { settings } = db.get()
+    if (!(settings.auto && daily(settings) && settings.scanReport !== false))
+      notify(title, body, 'discover')
   },
 })
 function check() {
@@ -195,15 +199,16 @@ function tick() {
   }
   if (scanner.status().state !== 'running' && scanDue(s, Date.now(), scanner.lastFullAttempt())) {
     scanner.run().catch((e) => send({ error: e.message }))
-  } else if (
-    s.settings.auto &&
-    scanner.status().state !== 'running' &&
-    s.scan?.sources?.some((source) => !source.ok && source.url) &&
-    Date.now() - Date.parse(s.scan.at) >= 900000 &&
-    Date.now() - lastRetry >= 900000
-  ) {
+  } else if (scanner.status().state !== 'running' && retryDue(s, Date.now(), lastRetry)) {
     lastRetry = Date.now()
     scanner.run({ retryFailed: true }).catch((e) => send({ error: e.message }))
+  } else if (scanner.status().state !== 'running') {
+    const report = dailyReport(s)
+    if (report) {
+      push({ scan: { ...s.scan, reportedAt: now.toISOString() } })
+      notify(report.title, report.body, 'discover', 'log')
+      if (s.settings.notify) send({ info: report.title + '. ' + report.body })
+    }
   }
   if (s.settings.auto && s.settings.researchAuto !== false && Date.now() - lastResearch > 3600000)
     void warmResearch()

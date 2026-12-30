@@ -122,7 +122,10 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
     }
     return {
       ...blank,
-      provider: state.settings.aiProvider === 'claude' ? 'Claude' : 'ChatGPT',
+      provider:
+        { claude: 'Claude', anthropic: 'Claude', xai: 'Grok', gemini: 'Gemini' }[
+          state.settings.aiProvider as string
+        ] || 'ChatGPT',
       job: initialJob?.id || '',
       company: initialJob?.company || '',
     }
@@ -451,6 +454,8 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
             <Select value={draft.provider} onChange={(e) => update({ provider: e.target.value })}>
               <option>ChatGPT</option>
               <option>Claude</option>
+              <option>Grok</option>
+              <option>Gemini</option>
               <option>기타</option>
             </Select>
           </label>

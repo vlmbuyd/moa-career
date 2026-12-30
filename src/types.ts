@@ -1,3 +1,18 @@
+export type AIProviderId = 'codex' | 'claude' | 'anthropic' | 'xai' | 'openai' | 'gemini'
+export interface StageChoice {
+  label: string
+  stage: string
+}
+export interface ScanDay {
+  day: string
+  runs: number
+  added: number
+  checked: number
+  failed: number
+  missing: number
+  lastAt: string
+  postings: { id: string; company: string; role: string; at: string }[]
+}
 export interface Job {
   id: string
   decision?: 'pending' | 'accepted' | 'rejected'
@@ -15,7 +30,9 @@ export interface Job {
   source?: string
   appliedAt?: string
   closedAt?: string
+  step?: string
   resultStage?: string
+  resultName?: string
   resultNote?: string
   history?: {
     beforeChange?: boolean
@@ -23,7 +40,9 @@ export interface Job {
     stage: string
     appliedAt?: string
     closedAt?: string
+    step?: string
     resultStage?: string
+    resultName?: string
     resultNote?: string
   }[]
   checked?: string
@@ -74,7 +93,7 @@ export interface ResumeChat {
   baseVersionId: string
   draft: string
   messages: ResumeChatMessage[]
-  provider?: 'anthropic' | 'codex' | 'claude'
+  provider?: AIProviderId
   jobId?: string
   updatedAt: string
 }
@@ -96,8 +115,12 @@ export interface Routine {
   done: string[]
 }
 export interface Settings {
-  aiProvider?: 'codex' | 'claude'
-  aiModels?: { codex?: string; claude?: string; anthropic?: string }
+  aiProvider?: AIProviderId
+  aiModels?: Partial<Record<AIProviderId, string>>
+  // Outcomes and steps the user typed, offered again on other postings.
+  customResults?: StageChoice[]
+  customSteps?: StageChoice[]
+  scanReport?: boolean
   theme?: 'dark' | 'light' | 'system'
   scanInterval?: number
   watchCompanies?: boolean
@@ -148,6 +171,8 @@ export interface State {
   coach: any
   scan?: {
     unread?: string[]
+    reportedAt?: string
+    log?: ScanDay[]
     retired?: Job[]
     fullAt?: string
     lastRun?: {

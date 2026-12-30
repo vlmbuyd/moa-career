@@ -24,6 +24,7 @@ const initial = () => ({
     login: false,
     auto: true,
     scanTime: '08:50',
+    scanReport: true,
     updates: true,
     daru: false,
     goal: 'React와 TypeScript로 사용자 문제를 풀고, 제품 방향을 함께 결정하는 주니어 프론트엔드 개발자. 동료의 코드 리뷰, 멘토링과 출시 후 측정을 중시합니다.',

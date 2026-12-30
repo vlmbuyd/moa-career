@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { ArrowRight, CalendarDays, ChevronRight, Plus, Search, Clock3 } from 'lucide-react'
 import { Mark } from './Company'
-import { active, iso, nice, dday, gap, type Tools } from './shared'
+import { active, iso, nice, dday, deadlineTone, gap, type Tools } from './shared'
+import { fitSummary } from './review'
+import './pipeline.css'
 import {
   sortApplications,
   workflowGroup,
-  workflowGroups,
-  stageLabel,
+  stepLabel,
+  bucketOf,
+  nextAction,
   isCommitted,
   reviewCandidates,
 } from './workflow'
@@ -45,11 +48,21 @@ export default function Today({ state: s, go, openJob }: Tools) {
       (a.deadline + (a.time || '24')).localeCompare(b.deadline + (b.time || '24')) ||
       Number(isCommitted(b)) - Number(isCommitted(a)),
   )
-  const visible = deadlines.slice(0, Math.max(3, deadlines.filter((j) => gap(j.deadline) === 0).length))
-  if (focus && !visible.includes(focus)) {
+  const [within, setWithin] = useState<number>()
+  const inRange = (days: number) => deadlines.filter((j) => gap(j.deadline) <= days)
+  const board = within === undefined ? deadlines : inRange(within)
+  const visible = within === undefined ? deadlines.slice(0, Math.max(3, inRange(0).length)) : [...board]
+  if (within === undefined && focus && !visible.includes(focus)) {
     if (visible.length === 3 && gap(visible[2].deadline) > 0) visible.pop()
     visible.push(focus)
   }
+  // What to check before applying, or what is left to do on a draft.
+  const hint = (j: (typeof deadlines)[number]) => {
+    if (isCommitted(j)) return nextAction(j, s)
+    const fit = fitSummary(j, s, true)
+    return fit.caution || fit.preferences.join(', ') || fit.evidence
+  }
+  const count = (bucket: string) => ongoing.filter((j) => bucketOf(j) === bucket).length
   return (
     <div className="home-page">
       <header className="page-head">
@@ -70,35 +83,58 @@ export default function Today({ state: s, go, openJob }: Tools) {
           </button>
         </div>
       </header>
-      <section className="home-stages" aria-label="지원 현황">
-        {workflowGroups.map((g, i) => (
-          <button key={g} onClick={() => go('jobs', { filter: g })}>
+      <section className="stat-tiles" aria-label="지원 현황">
+        {(
+          [
+            [0, '오늘 마감', 'today'],
+            [3, '3일 이내', 'soon'],
+            [7, '7일 이내', 'week'],
+          ] as const
+        ).map(([days, label, tone]) => (
+          <button
+            key={days}
+            data-tone={inRange(days).length ? tone : undefined}
+            aria-pressed={within === days}
+            onClick={() => setWithin(within === days ? undefined : days)}
+          >
+            <span>{label}</span>
+            <strong>{inRange(days).length}</strong>
+          </button>
+        ))}
+        {(
+          [
+            ['작성 중', writing.length],
+            ['서류 결과 대기', count('서류 결과 대기')],
+            ['면접과 과제', count('면접과 과제')],
+          ] as const
+        ).map(([label, value]) => (
+          <button key={label} onClick={() => go('jobs', { filter: label })}>
             <span>
-              <i>{String(i + 1).padStart(2, '0')}</i>
-              {g === '결과 기록' ? '지난 결과' : g}
+              {label}
+              <ChevronRight size={14} />
             </span>
-            <strong>{jobs.filter((j) => workflowGroup(j.stage) === g).length}</strong>
-            <ChevronRight size={16} />
+            <strong>{value}</strong>
           </button>
         ))}
       </section>
       <section className="panel home-section deadline-board">
         <header>
           <h2>
-            다가오는 마감 <small>{deadlines.length}</small>
+            {within === undefined ? '다가오는 마감' : within ? within + '일 이내 마감' : '오늘 마감'}{' '}
+            <small>{board.length}</small>
           </h2>
           <button className="text-link" onClick={() => go('planner')}>
             <CalendarDays size={15} />
             지원 일정
           </button>
         </header>
-        {(expanded ? deadlines : visible).map((j) => (
+        {(expanded ? board : visible).map((j) => (
           <button
             key={j.id}
             className={'deadline-entry ' + (j === focus ? 'focus-banner' : '')}
             onClick={() => (isCommitted(j) ? openJob(j.id) : go('discover', { jobId: j.id }))}
           >
-            <span className={gap(j.deadline) === 0 ? 'today-due' : ''}>
+            <span className="time-left" data-tone={deadlineTone(gap(j.deadline))}>
               <b>{gap(j.deadline) === 0 ? '오늘 마감' : dday(j.deadline)}</b>
               <small>
                 {Number(j.deadline.slice(5, 7))}월 {Number(j.deadline.slice(8))}일 {j.time}
@@ -109,16 +145,23 @@ export default function Today({ state: s, go, openJob }: Tools) {
               <b>{j.company}</b>
               <small>{j.role}</small>
             </span>
+            <span className="deadline-hint">{hint(j)}</span>
             <span className={isCommitted(j) ? 'writing-label' : 'review-label'}>
               {isCommitted(j) ? '작성 중' : '추천 검토'}
             </span>
             <ChevronRight size={15} />
           </button>
         ))}
-        {!deadlines.length && <p className="muted">마감일이 정해진 지원서나 추천 공고가 없어요.</p>}
-        {deadlines.length > visible.length && (
+        {!board.length && (
+          <p className="muted">
+            {deadlines.length
+              ? '이 기간에 마감하는 공고가 없어요.'
+              : '마감일이 정해진 지원서나 추천 공고가 없어요.'}
+          </p>
+        )}
+        {board.length > visible.length && (
           <button className="text-link more-dates" onClick={() => setExpanded(!expanded)}>
-            {expanded ? '접기' : '마감 ' + (deadlines.length - visible.length) + '건 더 보기'}
+            {expanded ? '접기' : '마감 ' + (board.length - visible.length) + '건 더 보기'}
           </button>
         )}
       </section>
@@ -178,7 +221,7 @@ export default function Today({ state: s, go, openJob }: Tools) {
                     <b>{j.company}</b>
                     <small>{j.role}</small>
                   </span>
-                  <em>{stageLabel(j.stage)}</em>
+                  <em>{stepLabel(j)}</em>
                   <ChevronRight size={15} />
                 </button>
               ))}
@@ -217,6 +260,11 @@ export default function Today({ state: s, go, openJob }: Tools) {
           )}
           <section className="panel home-section home-scan">
             <h2>검토할 추천 {pendingCount}개</h2>
+            {s.scan?.log?.[0]?.day === iso() && (
+              <button className="text-link" onClick={() => go('discover', { filter: 'log' })}>
+                오늘 {s.scan.log[0].runs}번 수집, 새 공고 {s.scan.log[0].added}건
+              </button>
+            )}
             {!!s.scan?.unread?.length && <strong>새 공고 {s.scan.unread.length}건</strong>}
             <p>
               {s.scan

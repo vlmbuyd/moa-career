@@ -352,6 +352,8 @@ function createResearch(
       )
         throw Error('회사 이름을 확인해 주세요.')
       const ai = p.deep ? require('./coach.cjs').aiChoice(p.provider, getAISettings()) : undefined
+      if (ai && !['codex', 'claude'].includes(ai.provider))
+        throw Error('공개 자료 조사는 웹 검색을 쓰는 ChatGPT (Codex)나 Claude Code 연결로 실행해 주세요.')
       const key = identity(p) + (ai ? ':deep:' + ai.provider + ':' + ai.model : '')
       if (!pending.has(key))
         pending.set(

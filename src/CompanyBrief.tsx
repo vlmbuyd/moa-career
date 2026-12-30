@@ -1,5 +1,5 @@
 import CompanyOverview from './CompanyOverview'
-import AIProvider, { resolveProvider, type Provider } from './AIProvider'
+import AIProvider, { isApi, providerNames, resolveProvider, type Provider } from './AIProvider'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Building2, RefreshCw, Search } from 'lucide-react'
 import { useBrand } from './Company'
@@ -15,6 +15,8 @@ export default function CompanyBrief({ job, state }: { job: Job; state?: State }
     [error, setError] = useState(''),
     [override, setOverride] = useState('')
   const provider = resolveProvider(override, state?.settings)
+  // Research needs live web search, which only the CLI connections offer.
+  const researcher = isApi(provider) ? 'codex' : provider
   const latest = useRef(0)
   const inputs = { company: job.company, url: job.url, website: brand.website, careers: brand.careers }
   const fingerprint = JSON.stringify(inputs)
@@ -23,7 +25,7 @@ export default function CompanyBrief({ job, state }: { job: Job; state?: State }
     setBusy(deep ? 'deep' : 'official')
     setError('')
     try {
-      const r = await call('companyResearch', { ...inputs, deep, refresh, provider })
+      const r = await call('companyResearch', { ...inputs, deep, refresh, provider: researcher })
       if (ticket === latest.current) setData(r)
     } catch (e) {
       if (ticket === latest.current) setError(err(e))
@@ -115,6 +117,12 @@ export default function CompanyBrief({ job, state }: { job: Job; state?: State }
               블라인드 글은 개인의 경험입니다. 게시 시점과 직군을 함께 보고, 로그인해야 하는 내용은
               미확인으로 남깁니다.
             </p>
+            {isApi(provider) && (
+              <p className="prep-meta">
+                {providerNames[provider]}는 웹 검색을 쓰지 않아 공개 자료 조사는 {providerNames[researcher]}
+                로 진행합니다.
+              </p>
+            )}
           </div>
           <div className="actions">
             <AIProvider
@@ -284,7 +292,7 @@ function CompanyFit({
       </div>
       <p className="prep-meta">
         누르면 저장한 목표, 강점, 선호 조건, 지원 회고와 공고 본문 일부, 출처를 확인한 회사 자료를{' '}
-        {provider === 'claude' ? 'Claude' : 'ChatGPT'}에 보냅니다. 웹 검색은 꺼져 있습니다.
+        {providerNames[provider]}에 보냅니다. 웹 검색은 꺼져 있습니다.
       </p>
       {!materials.sources.length && (
         <p className="muted">공식 정보를 갱신하거나 공개 자료 조사를 실행하면 비교할 수 있어요.</p>

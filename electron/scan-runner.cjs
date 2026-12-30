@@ -1,5 +1,6 @@
 'use strict'
 const feeds = require('./feeds.cjs')
+const { appendScan } = require('./scan-log.cjs')
 function createScanner({
   getState,
   getDirectory,
@@ -61,6 +62,14 @@ function createScanner({
           ...result.found.filter((j) => unread.has(j.id) && old.has(feeds.key(j.url))).map((j) => j.id),
         ]
         result.lastRun.added = fresh.length
+        result.log = appendScan(current.scan?.log, {
+          at: new Date(now()).toISOString(),
+          checked: result.checked ?? result.lastRun.succeeded,
+          failed: result.failed ?? result.lastRun.failed,
+          missing: result.missing,
+          fresh,
+        })
+        if (current.scan?.reportedAt) result.reportedAt = current.scan.reportedAt
         result.message = feeds.scanSummary(result.lastRun)
         save(result)
         update({ state: 'idle' })

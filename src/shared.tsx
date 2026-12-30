@@ -19,6 +19,8 @@ export const nice = (s: string) =>
 export const gap = (s: string) => (Date.parse(s) - Date.parse(iso())) / 86400000
 export const dday = (s: string) =>
   !s ? '미정' : gap(s) < 0 ? '기한 지남' : gap(s) === 0 ? 'D-Day' : 'D-' + gap(s)
+export const deadlineTone = (days: number) =>
+  days < 0 ? undefined : days === 0 ? 'today' : days <= 3 ? 'soon' : days <= 7 ? 'week' : undefined
 export const active = (j: Job) =>
   !j.archived &&
   isCommitted(j) &&
@@ -57,6 +59,7 @@ export type Target = {
   title?: string
   time?: string
   filter?: string
+  search?: string
 }
 export type Tools = {
   state: State

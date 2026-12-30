@@ -29,6 +29,18 @@ test(
           },
           coach: async (a, p) => {
             if (a === 'connections') return { codex: 'connected', claude: 'login' }
+            if (a === 'key-status' || a === 'key-save') {
+              if (p) window.aiFixture.saved = p.provider
+              const entry = (id) => ({ saved: window.aiFixture.saved === id, hint: 'ab12' })
+              return {
+                xai: entry('xai'),
+                openai: entry('openai'),
+                gemini: entry('gemini'),
+                anthropic: entry('anthropic'),
+                secure: true,
+              }
+            }
+            if (a === 'api-models') return [{ id: 'grok-test', name: 'grok-test' }]
             if (a === 'providers') return { codex: true, claude: true }
             if (a === 'ask') {
               window.aiFixture.asks.push(p.provider)
@@ -61,7 +73,7 @@ test(
         () => window.aiFixture.state.settings.aiModels?.claude === 'fixture-claude',
       )
       await nav('AI 코치')
-      const picker = page.getByRole('combobox', { name: '연결할 구독 모델' })
+      const picker = page.getByRole('combobox', { name: '연결할 AI' })
       assert.match(await picker.textContent(), /기본 연결.*Claude Code/)
       const ask = async (text) => {
         await page.getByLabel('코치에게 질문하기').fill(text)
@@ -71,6 +83,16 @@ test(
       await chooseOption(picker, 'codex')
       await ask('예시 질문 둘')
       assert.deepEqual(await page.evaluate(() => window.aiFixture.asks), ['claude', 'codex'])
+      await chooseOption(picker, 'xai')
+      await ask('예시 질문 셋')
+      assert.equal(await page.evaluate(() => window.aiFixture.asks.at(-1)), 'xai')
+      await nav('설정')
+      await nav('다루와 AI')
+      await page.getByLabel('xAI API 키').fill('xai-fixture-key-000000000000')
+      await page.locator('.ms-key').first().getByRole('button', { name: '저장', exact: true }).click()
+      await nav('모델 고르기')
+      await chooseOption(page.getByRole('combobox', { name: 'Grok API 모델' }), 'grok-test')
+      await page.waitForFunction(() => window.aiFixture.state.settings.aiModels?.xai === 'grok-test')
       await nav('면접')
       await nav('앱에서 텍스트 연습')
       assert.match(await picker.textContent(), /기본 연결.*Claude Code/)

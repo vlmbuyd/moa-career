@@ -5,7 +5,13 @@ const { randomUUID } = require('node:crypto')
 
 // API keys live outside the Library folder so backups, MCP clients and exports never see them.
 // The renderer only learns whether a key is saved and its last four characters.
-const PROVIDERS = ['anthropic']
+const PROVIDERS = ['anthropic', 'xai', 'openai', 'gemini']
+const formats = {
+  anthropic: [/^sk-ant-/, 'Anthropic Console에서 발급한 sk-ant-로 시작하는 키를 붙여 넣어 주세요.'],
+  xai: [/^xai-/, 'xAI Console에서 발급한 xai-로 시작하는 키를 붙여 넣어 주세요.'],
+  openai: [/^sk-(?!ant-)/, 'OpenAI에서 발급한 sk-로 시작하는 키를 붙여 넣어 주세요.'],
+  gemini: [/^(?!sk-|xai-)/, 'Google AI Studio에서 발급한 Gemini API 키를 붙여 넣어 주세요.'],
+}
 
 function keyStore(dir, safeStorage) {
   const file = path.join(dir, 'ai-keys.json')
@@ -39,8 +45,8 @@ function keyStore(dir, safeStorage) {
       check(provider)
       const value = String(key || '').trim()
       if (!/^[\x21-\x7e]{20,300}$/.test(value)) throw Error('API 키 형식을 확인해 주세요.')
-      if (provider === 'anthropic' && !value.startsWith('sk-ant-'))
-        throw Error('Anthropic Console에서 발급한 sk-ant-로 시작하는 키를 붙여 넣어 주세요.')
+      const [format, message] = formats[provider]
+      if (!format.test(value)) throw Error(message)
       if (!safeStorage.isEncryptionAvailable())
         throw Error('이 컴퓨터의 키체인을 사용할 수 없어 API 키를 안전하게 저장하지 못했습니다.')
       const data = read()

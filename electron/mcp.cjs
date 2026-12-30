@@ -411,6 +411,7 @@ function execute(root, name, args = {}) {
     company,
     role,
     stage,
+    step,
     deadline,
     time,
     priority,
@@ -418,6 +419,7 @@ function execute(root, name, args = {}) {
     appliedAt,
     closedAt,
     resultStage,
+    resultName,
     resultNote,
     decision,
   }) => ({
@@ -425,6 +427,7 @@ function execute(root, name, args = {}) {
     company,
     role,
     stage,
+    step,
     deadline,
     time,
     priority,
@@ -432,6 +435,7 @@ function execute(root, name, args = {}) {
     appliedAt,
     closedAt,
     resultStage,
+    resultName,
     resultNote,
     decision,
   })

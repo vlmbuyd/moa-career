@@ -220,7 +220,7 @@ function App({ meta }: { meta: any }) {
       toast('연결하지 못한 제출본이 있어요. 보관함의 Submissions 폴더를 확인해 주세요.')
     const unsub = window.moa.subscribe((msg) => {
       if (msg.changes) setState((s) => ({ ...s, ...msg.changes }))
-      if (msg.tab) go(msg.tab)
+      if (msg.tab) go(msg.tab, msg.filter ? { filter: msg.filter } : undefined)
       if (msg.info || msg.error) toast(msg.info || msg.error)
       if (msg.update) setUpdate(msg.update)
       if (msg.daruStatus) setSync(msg.daruStatus)
@@ -436,7 +436,7 @@ function App({ meta }: { meta: any }) {
             <div className="content" key={loc.key}>
               {page === 'today' && <Today {...tools} />}
               {page === 'jobs' && <Jobs {...tools} filter={target?.filter} />}
-              {page === 'discover' && <Discover {...tools} jobId={target?.jobId} />}
+              {page === 'discover' && <Discover {...tools} jobId={target?.jobId} initial={target} />}
               {(page === 'docs' || page === 'resumes') && (
                 <Documents
                   resumes={page === 'resumes'}
@@ -535,6 +535,17 @@ function App({ meta }: { meta: any }) {
                 }}
               >
                 새 맞춤 공고 {unread.length}건 보기　{unread[0].company}
+              </button>
+            )}
+            {state.scan?.log?.[0]?.day === iso() && (
+              <button
+                className="related"
+                onClick={() => {
+                  setAlerts(false)
+                  go('discover', { filter: 'log' })
+                }}
+              >
+                오늘 채용 페이지 {state.scan.log[0].checked}곳 확인, 새 공고 {state.scan.log[0].added}건
               </button>
             )}
             {soon.map((j) => (

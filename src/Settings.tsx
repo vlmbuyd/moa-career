@@ -1,5 +1,15 @@
 import Select from './Select'
-import { providerNames, resolveProvider, type Provider } from './AIProvider'
+import {
+  allProviders,
+  apiProviders,
+  cliProviders,
+  providerNames,
+  resolveProvider,
+  type ApiProvider,
+  type KeyStatus,
+  type Provider,
+} from './AIProvider'
+import { TimeField } from './DateTimeField'
 import { companyKey } from './Company'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -14,6 +24,7 @@ import {
   Download,
   FolderOpen,
   HardDrive,
+  KeyRound,
   Link2,
   Pencil,
   Plus,
@@ -164,27 +175,33 @@ function ModelId({
     </span>
   )
 }
-type KeyStatus = { anthropic: { saved: boolean; hint: string }; secure: boolean }
 type ModelInfo = { id: string; name: string }
-function ClaudeKey({
+const keyServices: Record<ApiProvider, { label: string; hint: string; billing: string }> = {
+  xai: { label: 'xAI', hint: 'xai-로 시작하는 키', billing: 'xAI Console' },
+  openai: { label: 'OpenAI', hint: 'sk-로 시작하는 키', billing: 'OpenAI' },
+  gemini: { label: 'Gemini', hint: 'Google AI Studio 키', billing: 'Google AI Studio' },
+  anthropic: { label: 'Anthropic', hint: 'sk-ant-로 시작하는 키', billing: 'Anthropic Console' },
+}
+function ApiKey({
+  id,
+  status,
+  setStatus,
   model,
   saveModel,
   toast,
 }: {
+  id: ApiProvider
+  status?: KeyStatus
+  setStatus: (status: KeyStatus) => void
   model: string
   saveModel: (model: string) => void
   toast: (message: string) => void
 }) {
-  const [status, setStatus] = useState<KeyStatus>()
+  const service = keyServices[id]
+  const name = providerNames[id]
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState('')
   const [list, setList] = useState<ModelInfo[]>()
-  useEffect(() => {
-    window.moa
-      .coach('key-status')
-      .then(setStatus)
-      .catch(() => {})
-  }, [])
   const act = async (task: string, action: () => Promise<void>) => {
     if (busy) return
     setBusy(task)
@@ -196,73 +213,17 @@ function ClaudeKey({
       setBusy('')
     }
   }
-  const saved = !!status?.anthropic.saved
+  const entry = status?.[id]
+  const saved = !!entry?.saved
   return (
-    <>
-      <Row
-        name="Claude API 키"
-        action={
-          saved ? (
-            <button
-              className="btn"
-              disabled={!!busy}
-              onClick={() =>
-                act('delete', async () => {
-                  setStatus(await window.moa.coach('key-delete', { provider: 'anthropic' }))
-                  setList(undefined)
-                  toast('API 키를 지웠어요.')
-                })
-              }
-            >
-              키 지우기
-            </button>
-          ) : (
-            <form
-              className="ms-key"
-              onSubmit={(e) => {
-                e.preventDefault()
-                act('save', async () => {
-                  setStatus(await window.moa.coach('key-save', { provider: 'anthropic', key }))
-                  setKey('')
-                  toast('API 키를 저장했어요.')
-                })
-              }}
-            >
-              <input
-                type="password"
-                aria-label="Anthropic API 키"
-                placeholder="sk-ant-로 시작하는 키"
-                autoComplete="off"
-                spellCheck={false}
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-              />
-              <button className="btn" disabled={!!busy || !key.trim()}>
-                {busy === 'save' ? '저장 중…' : '저장'}
-              </button>
-            </form>
-          )
-        }
-      >
-        <Status active={saved}>
-          {!status ? '확인 중…' : saved ? '저장됨, 끝자리 ' + status.anthropic.hint : '저장하지 않음'}
-        </Status>
-        <span className="ms-model-hint">
-          이력서 작업실에서 Claude API로 대화할 때 사용해요. 키는 이 컴퓨터의 키체인으로 암호화해 보관함
-          밖에 저장하고, 화면에는 끝 네 자리만 보여요. 사용한 만큼 Anthropic Console 계정에 요금이 청구돼요.
-        </span>
-      </Row>
-      {saved && (
-        <Row
-          name="Claude API 모델"
-          action={
-            list ? (
-              <Select
-                aria-label="Claude API 모델"
-                value={model}
-                onChange={(e) => saveModel(e.target.value)}
-              >
-                <option value="">가장 최신 모델 자동 선택</option>
+    <Row
+      name={name}
+      action={
+        saved ? (
+          <div className="actions">
+            {list ? (
+              <Select aria-label={name + ' 모델'} value={model} onChange={(e) => saveModel(e.target.value)}>
+                <option value="">최신 모델 자동 선택</option>
                 {model && !list.some((m) => m.id === model) && <option value={model}>{model}</option>}
                 {list.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -276,19 +237,102 @@ function ClaudeKey({
                 disabled={!!busy}
                 onClick={() =>
                   act('models', async () => {
-                    setList(await window.moa.coach('anthropic-models'))
+                    setList(await window.moa.coach('api-models', { provider: id }))
                   })
                 }
               >
-                {busy === 'models' ? '불러오는 중…' : '모델 목록 불러오기'}
+                {busy === 'models' ? '불러오는 중…' : '모델 고르기'}
               </button>
-            )
-          }
-        >
-          {model ? '선택한 모델: ' + model : '고르지 않으면 계정에서 쓸 수 있는 가장 최신 모델을 사용해요.'}
-        </Row>
-      )}
-    </>
+            )}
+            <button
+              className="btn"
+              aria-label={name + ' 키 지우기'}
+              disabled={!!busy}
+              onClick={() =>
+                act('delete', async () => {
+                  setStatus(await window.moa.coach('key-delete', { provider: id }))
+                  setList(undefined)
+                  toast('API 키를 지웠어요.')
+                })
+              }
+            >
+              키 지우기
+            </button>
+          </div>
+        ) : (
+          <form
+            className="ms-key"
+            onSubmit={(e) => {
+              e.preventDefault()
+              act('save', async () => {
+                setStatus(await window.moa.coach('key-save', { provider: id, key }))
+                setKey('')
+                toast('API 키를 저장했어요.')
+              })
+            }}
+          >
+            <input
+              type="password"
+              aria-label={service.label + ' API 키'}
+              placeholder={service.hint}
+              autoComplete="off"
+              spellCheck={false}
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+            <button className="btn" disabled={!!busy || !key.trim()}>
+              {busy === 'save' ? '저장 중…' : '저장'}
+            </button>
+          </form>
+        )
+      }
+    >
+      <Status active={saved}>
+        {!status ? '확인 중…' : saved ? '저장됨, 끝자리 ' + entry.hint : '저장하지 않음'}
+      </Status>
+      <span className="ms-model-hint">
+        {saved && model
+          ? '선택한 모델: ' + model
+          : '사용한 만큼 ' + service.billing + ' 계정에 요금이 청구돼요.'}
+      </span>
+    </Row>
+  )
+}
+function ApiKeys({
+  prefs,
+  save,
+  toast,
+}: {
+  prefs: Preferences
+  save: (provider: ApiProvider, model: string) => void
+  toast: (message: string) => void
+}) {
+  const [status, setStatus] = useState<KeyStatus>()
+  useEffect(() => {
+    window.moa
+      .coach('key-status')
+      .then(setStatus)
+      .catch(() => {})
+  }, [])
+  return (
+    <Section icon={KeyRound} title="API 키로 연결하는 AI">
+      <p className="ms-note">
+        Grok, OpenAI, Gemini, Claude의 API 키를 저장하면 AI 코치, 지원 준비, 텍스트 면접과 이력서 작업실에서
+        골라 쓸 수 있어요. 키는 이 컴퓨터의 키체인으로 암호화해 보관함 밖에 저장하고, 화면에는 끝 네 자리만
+        보여요.
+      </p>
+      {apiProviders.map((id) => (
+        <ApiKey
+          key={id}
+          id={id}
+          status={status}
+          setStatus={setStatus}
+          model={prefs.aiModels?.[id] || ''}
+          saveModel={(model) => save(id, model)}
+          toast={toast}
+        />
+      ))}
+    </Section>
   )
 }
 function PreferenceText({
@@ -818,6 +862,7 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                       <option value={60}>1시간마다</option>
                       <option value={180}>3시간마다</option>
                       <option value={360}>6시간마다</option>
+                      <option value={1440}>하루 한 번</option>
                     </Select>
                   )}
                   <Toggle
@@ -835,6 +880,31 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
               앱 실행 시와 선택한 간격마다 확인해요. Mac이 잠들어 있으면 깨어난 뒤 밀린 확인을 진행해요. 새
               공고는 맞춤 공고와 알림으로 알려 드려요.
             </Row>
+            {prefs.auto && (
+              <Row
+                name="하루 한 번 수집 결과 알림"
+                action={
+                  <div className="actions">
+                    <TimeField
+                      aria-label="수집 결과 알림 시각"
+                      value={prefs.scanTime}
+                      onChange={(e) => {
+                        if (/^\d\d:\d\d$/.test(e.target.value)) save({ scanTime: e.target.value })
+                      }}
+                    />
+                    <Toggle
+                      label="하루 한 번 수집 결과 알림"
+                      checked={prefs.scanReport !== false}
+                      set={(scanReport) => save({ scanReport })}
+                    />
+                  </div>
+                }
+              >
+                정한 시각이 지나면 확인한 채용 페이지 수와 새 공고를 모아 알려 드려요. 새 공고가 없는 날에도
+                알려요. 확인 간격을 하루 한 번으로 고르면 이 시각에 수집해요.
+                {!prefs.notify && ' 지금은 일반 설정의 알림이 꺼져 있어요.'}
+              </Row>
+            )}
             <Row
               name="등록한 회사도 계속 확인"
               action={
@@ -1012,15 +1082,18 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                   value={resolveProvider(undefined, prefs)}
                   onChange={(e) => save({ aiProvider: e.target.value as Provider })}
                 >
-                  <option value="codex">ChatGPT (Codex)</option>
-                  <option value="claude">Claude Code</option>
+                  {allProviders.map((id) => (
+                    <option key={id} value={id}>
+                      {providerNames[id]}
+                    </option>
+                  ))}
                 </Select>
               }
             >
-              채팅, 지원 준비, 회사 조사와 텍스트 면접에서 먼저 사용할 계정을 선택하세요. 각 화면에서 이번
+              채팅, 지원 준비, 회사 조사와 텍스트 면접에서 먼저 사용할 AI를 선택하세요. 각 화면에서 이번
               요청의 연결을 바꿀 수 있어요.
             </Row>
-            {(['codex', 'claude'] as const).map((id) => (
+            {cliProviders.map((id) => (
               <Row
                 key={id}
                 name={providerNames[id]}
@@ -1044,11 +1117,6 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 </span>
               </Row>
             ))}
-            <ClaudeKey
-              model={prefs.aiModels?.anthropic || ''}
-              saveModel={(anthropic) => save({ aiModels: { ...current.current.aiModels, anthropic } })}
-              toast={toast}
-            />
             <Row
               name="구독 계정과 모델"
               action={
@@ -1085,8 +1153,8 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 </button>
               }
             >
-              연결한 AI가 공고와 내 지원 기준을 수정하거나 자료에 새 버전을 추가할 수 있어요. 자료 원문에는
-              연락처가 포함될 수 있어요.
+              로컬 MCP 서버를 추가할 수 있는 앱이면 어떤 AI든 연결돼요. 연결한 AI가 공고와 내 지원 기준을
+              수정하거나 자료에 새 버전을 추가할 수 있어요. 자료 원문에는 연락처가 포함될 수 있어요.
             </Row>
             {!!state.mcpChanges?.length && (
               <details className="ms-mcp-history">
@@ -1108,6 +1176,11 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
               </details>
             )}
           </Section>
+          <ApiKeys
+            prefs={prefs}
+            save={(id, model) => save({ aiModels: { ...current.current.aiModels, [id]: model } })}
+            toast={toast}
+          />
         </>
       )}
       {tab === 'library' && (

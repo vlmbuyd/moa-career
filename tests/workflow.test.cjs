@@ -6,6 +6,12 @@ const {
   changeWorkflow,
   resultLabel,
   mergeJobEdit,
+  stepLabel,
+  statusLabel,
+  customResult,
+  companyBoard,
+  passStats,
+  nextAction,
 } = require('../src/workflow.ts')
 const now = '2026-12-12T10:00:00.000Z'
 test('compatibility with saved stages and old filters', () => {
@@ -83,6 +89,78 @@ test('MCP로 지원을 결정하는 동안 편집한 메모를 저장해도 최�
   assert.throws(() => mergeJobEdit(base, { ...base, stage: '불합격' }, updated), /다른 창/)
 })
 
+test('전형별 탈락과 직접 만든 결과를 기록하고 다시 진행하면 결과만 지운다', () => {
+  const sent = changeWorkflow(
+    { id: 'a', stage: '서류 작성' },
+    { stage: '지원 완료', appliedAt: '2026-12-01' },
+    now,
+  )
+  assert.equal(stepLabel(sent), '서류 결과 대기')
+  const second = changeWorkflow(sent, { ...sent, stage: '면접', step: '2차 면접' }, now)
+  assert.equal(statusLabel(second), '2차 면접')
+  const custom = customResult({ label: '컬처핏 면접 탈락', stage: '불합격' })
+  assert.equal(custom.resultStage, '컬처핏 면접')
+  const ended = changeWorkflow(second, { ...second, ...custom, closedAt: '2026-12-10' }, now)
+  assert.equal(ended.stage, '불합격')
+  assert.equal(ended.step, undefined)
+  assert.equal(statusLabel(ended), '컬처핏 면접 탈락')
+  assert.equal(ended.history[1].step, '2차 면접')
+  const other = changeWorkflow(
+    ended,
+    { ...ended, ...customResult({ label: '채용 전환 보류', stage: '포기' }) },
+    now,
+  )
+  assert.equal(statusLabel(other), '채용 전환 보류')
+  const resumed = changeWorkflow(other, { ...other, stage: '면접', step: '최종 면접' }, now)
+  assert.equal(resumed.resultName, undefined)
+  assert.equal(statusLabel(resumed), '최종 면접')
+  assert.equal(resultLabel({ stage: '합격', resultStage: '최종' }), '최종 합격')
+  assert.equal(resultLabel({ stage: '합격', resultStage: '면접' }), '합격')
+})
+test('회사별로 지원 중, 지원하지 않음, 지원 종료를 나누고 다음 할 일과 통과율을 계산한다', () => {
+  const job = (id, company, stage, more = {}) => ({
+    id,
+    company,
+    stage,
+    role: '개발자',
+    url: '',
+    deadline: '',
+    notes: '',
+    ...more,
+  })
+  const state = {
+    ...require('../electron/library.cjs').initial(),
+    companies: { 'org:관심': { name: '관심', careers: 'https://example.org/careers' } },
+    jobs: [
+      job('1', '가나', '불합격', { resultStage: '서류', appliedAt: '2026-12-01' }),
+      job('2', '(주) 가나', '면접', { step: '1차 면접', appliedAt: '2026-12-02' }),
+      job('3', '다라', '불합격', { resultStage: '1차 면접', appliedAt: '2026-12-03' }),
+      job('4', '마바', '검토 전', { decision: 'pending' }),
+      job('5', '보관', '면접', { archived: true }),
+    ],
+  }
+  state.settings.feeds = 'lever:sample:사아'
+  const board = companyBoard(state)
+  assert.deepEqual(
+    board.map((c) => [c.name, c.status, c.jobs.length, c.candidates.length]),
+    [
+      ['가나', '지원 중', 2, 0],
+      ['마바', '지원하지 않음', 0, 1],
+      ['관심', '지원하지 않음', 0, 0],
+      ['사아', '지원하지 않음', 0, 0],
+      ['다라', '지원 종료', 1, 0],
+    ],
+  )
+  assert.deepEqual(passStats(state.jobs), { sent: 4, passed: 3, rate: 75, offers: 0 })
+  const today = new Date(2026, 11, 12, 10)
+  assert.match(nextAction(state.jobs[1], state, today), /1차 면접 날짜/)
+  state.events = [
+    { id: 'e', jobId: '2', title: '1차 면접', date: '2026-12-15', time: '14:00', done: false },
+  ]
+  assert.equal(nextAction(state.jobs[1], state, today), '12월 15일 14:00 1차 면접')
+  assert.match(nextAction(job('6', '자차', '서류 작성'), state, today), /이력서 준비/)
+  assert.equal(nextAction(state.jobs[0], state, today), '')
+})
 test(
   'review, decline, reconsider, explicit acceptance, submission and outcome work in the renderer',
   { skip: process.env.MOA_UI_TEST !== '1' },
@@ -251,20 +329,30 @@ test(
       assert.ok((await data()).docs[0].locked)
       assert.equal((await data()).jobs.find((j) => j.id === seed.id).appliedAt, '2026-12-01')
       await click('전형 단계 변경', d)
-      await require('./controls-helper.cjs').chooseOption(
-        d.getByRole('combobox', { name: '진행 중인 전형' }),
-        '면접',
-      )
+      await click('1차 면접', d.getByRole('group', { name: '진행 중인 전형' }))
       await click('단계 저장', d)
       await click('결과 기록', d)
-      await require('./controls-helper.cjs').chooseOption(
-        d.getByRole('combobox', { name: '지원 결과', exact: true }),
-        '불합격',
+      const outcomes = d.getByRole('group', { name: '지원 결과' })
+      // The step in progress is offered first, and nothing is chosen for the user.
+      assert.equal(await outcomes.locator('.choice').first().innerText(), '1차 면접 탈락')
+      assert.equal(await outcomes.locator('.choice[aria-pressed="true"]').count(), 0)
+      await click('직접 입력', outcomes)
+      await outcomes.getByRole('textbox').fill('컬처핏 면접 탈락')
+      await outcomes.getByRole('textbox').press('Enter')
+      assert.deepEqual((await data()).settings.customResults, [
+        { label: '컬처핏 면접 탈락', stage: '불합격' },
+      ])
+      assert.equal(
+        await outcomes
+          .getByRole('button', { name: '컬처핏 면접 탈락', exact: true })
+          .getAttribute('aria-pressed'),
+        'true',
       )
+      await click('1차 면접 탈락', outcomes)
       await d.getByRole('textbox', { name: '종료일', exact: true }).fill('2026-12-10')
       await d.getByLabel('결과 메모').fill('면접에서 받은 피드백')
       await click('결과 저장', d)
-      assert.equal((await data()).jobs.find((j) => j.id === seed.id).resultStage, '면접')
+      assert.equal((await data()).jobs.find((j) => j.id === seed.id).resultStage, '1차 면접')
       await click('결과 수정', d)
       await d.getByLabel('결과 메모').fill('면접에서 받은 피드백과 다음 준비 계획')
       await click('결과 저장', d)
@@ -277,7 +365,7 @@ test(
       await click('지난 결과')
       const result = p.locator('button.result-row').first()
       await result.waitFor()
-      assert.match(await result.innerText(), /면접 탈락/)
+      assert.match(await result.innerText(), /1차 면접 탈락/)
       assert.match(await result.innerText(), /2026\.12\.01/)
       assert.match(await result.innerText(), /2026\.12\.10/)
       assert.match(await result.innerText(), /다음 준비 계획/)
@@ -306,6 +394,18 @@ test(
       assert.equal((await oldResult()).closedAt, undefined)
       assert.equal((await oldResult()).appliedAt, '2025-12-07')
       assert.equal((await oldResult()).history[1].closedAt, '2026-12-11')
+      const facets = p.getByRole('navigation', { name: '결과별 보기' })
+      await facets.getByRole('button', { name: /1차 면접 탈락/ }).click()
+      assert.equal(await p.locator('button.result-row').count(), 1)
+      await facets.getByRole('button', { name: /전체/ }).click()
+      await click('회사별')
+      const ended = p.getByRole('region', { name: '지원 종료' })
+      assert.equal(await ended.locator('.board-company').count(), 2)
+      assert.match(
+        await p.getByRole('region', { name: '지원하지 않음' }).innerText(),
+        /예시 저장 회사[\s\S]*추천 공고/,
+      )
+      await click('단계별')
       await click('카드 보기')
       assert.equal(await p.locator('.job-card').count(), 2)
       await click('진행 중')

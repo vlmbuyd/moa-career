@@ -14,6 +14,7 @@ import {
 import type { Doc, Job, ResumeChat } from './types'
 import Select from './Select'
 import { collectionOf, copyVersion } from './document-workflow'
+import { isCommitted, statusLabel } from './workflow'
 import './resume-studio.css'
 
 type Props = {
@@ -294,6 +295,9 @@ export default function ResumeShelf({
                         </small>
                       </span>
                     </button>
+                    {job && isCommitted(job) && key !== 'originals' && (
+                      <span className="resume-status">{statusLabel(job)}</span>
+                    )}
                     {unsaved && <span className="resume-badge">저장 안 한 AI 초안</span>}
                     {source && index >= 0 && (
                       <button className="text-link" onClick={() => open(source.id, d.sourceVersionId)}>
