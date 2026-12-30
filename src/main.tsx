@@ -28,6 +28,7 @@ import {
 import './style.css'
 import { Companies, Mark } from './Company'
 import Today from './Today'
+import UpdateDialog, { type Update } from './UpdateDialog'
 import Documents from './Documents'
 import Coach from './Coach'
 import InterviewRecords from './InterviewRecords'
@@ -83,8 +84,9 @@ function App({ meta }: { meta: any }) {
     [message, setMessage] = useState(''),
     [error, setError] = useState(''),
     [pendingSave, setPendingSave] = useState(false),
-    [update, setUpdate] = useState<any>(meta.update),
+    [update, setUpdate] = useState<Update>(),
     [updating, setUpdating] = useState(false),
+    [updateOpen, setUpdateOpen] = useState(false),
     [sync, setSync] = useState(''),
     [alerts, setAlerts] = useState(false),
     [, clock] = useState(0)
@@ -142,22 +144,22 @@ function App({ meta }: { meta: any }) {
       setSaving(false)
     }
   }
-  async function updateApp() {
+  // Looks for the newest version, downloads it and then offers to install it.
+  async function checkUpdate() {
+    setUpdateOpen(true)
     if (updating) return
     setUpdating(true)
     try {
-      if (update?.status === 'ready') await call('restart')
-      else {
-        const value = await call('update')
-        setUpdate(value)
-        toast(value.message)
-      }
+      setUpdate(await call('update'))
     } catch (e) {
-      toast(err(e))
+      setUpdate({ status: 'error', version: meta.version, message: err(e) })
     } finally {
       setUpdating(false)
     }
   }
+  const latestCheck = useRef(checkUpdate)
+  latestCheck.current = checkUpdate
+  const ready = update?.status === 'ready'
   function toast(msg: string) {
     clearTimeout(timer.current)
     setMessage(msg)
@@ -223,6 +225,7 @@ function App({ meta }: { meta: any }) {
       if (msg.tab) go(msg.tab, msg.filter ? { filter: msg.filter } : undefined)
       if (msg.info || msg.error) toast(msg.info || msg.error)
       if (msg.update) setUpdate(msg.update)
+      if (msg.openUpdate) void latestCheck.current()
       if (msg.daruStatus) setSync(msg.daruStatus)
     })
     const key = (e: KeyboardEvent) => {
@@ -362,21 +365,28 @@ function App({ meta }: { meta: any }) {
               </button>
             ))}
             <button
-              className={'nav-item update-action ' + (update?.status === 'ready' ? 'available' : '')}
-              disabled={updating}
-              onClick={updateApp}
-              aria-label={update?.status === 'ready' ? '업데이트 설치하고 재시작' : '앱 업데이트 확인'}
-              title={update?.status === 'ready' ? '업데이트 설치하고 재시작' : '앱 업데이트 확인'}
+              className={'nav-item update-action ' + (ready ? 'available' : '')}
+              onClick={checkUpdate}
+              aria-label={ready ? '새 버전 ' + update.version + ' 업데이트' : '앱 업데이트 확인'}
+              title={ready ? '새 버전 ' + update.version + ' 업데이트' : '앱 업데이트 확인'}
             >
-              {updating ? <RefreshCw size={17} className="spin" /> : <Download size={17} />}
+              {updating || update?.status === 'downloading' ? (
+                <RefreshCw size={17} className="spin" />
+              ) : (
+                <Download size={17} />
+              )}
               <span className="nav-label">
-                {updating
-                  ? '업데이트 확인 중…'
-                  : update?.status === 'ready'
-                    ? '업데이트하고 재시작'
-                    : '업데이트 확인'}
+                {update?.status === 'downloading'
+                  ? '받는 중 ' + update.percent + '%'
+                  : ready
+                    ? '업데이트'
+                    : updating
+                      ? '업데이트 확인 중…'
+                      : '업데이트 확인'}
               </span>
-              {update?.status === 'ready' && <i className="dot" />}
+              {update?.status !== 'downloading' && (
+                <small className="nav-label nav-version">{ready ? update.version : meta.version}</small>
+              )}
             </button>
             <button
               className="vault"
@@ -414,9 +424,9 @@ function App({ meta }: { meta: any }) {
                 저장 중…
               </span>
             )}
-            {update?.status === 'ready' && (
-              <button className="text-link" onClick={updateApp}>
-                업데이트하고 재시작
+            {ready && (
+              <button className="text-link" onClick={checkUpdate}>
+                새 버전 {update.version} 업데이트
               </button>
             )}
             <button className="icon-btn bell" aria-label="알림" onClick={() => setAlerts(true)}>
@@ -490,12 +500,22 @@ function App({ meta }: { meta: any }) {
                   initial={target?.filter}
                   meta={meta}
                   update={update}
+                  checkUpdate={checkUpdate}
                   daruStatus={sync}
                 />
               )}
             </div>
           </main>
         </div>
+        {updateOpen && (
+          <UpdateDialog
+            update={update}
+            version={meta.version}
+            checking={updating}
+            check={checkUpdate}
+            close={() => setUpdateOpen(false)}
+          />
+        )}
         {job && <JobDialog key={job} id={job} close={() => setJob(undefined)} {...tools} />}
         {search !== undefined && (
           <Modal title="전체 검색" close={() => searchFor(undefined)}>

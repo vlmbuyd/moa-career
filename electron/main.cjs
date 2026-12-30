@@ -48,6 +48,7 @@ let win,
   lastSync = 0,
   syncing = false,
   lastUpdate = 0,
+  announced = '',
   lastResearch = 0,
   researching = false,
   notified = {}
@@ -65,12 +66,12 @@ function push(changes) {
   db.patch(changes)
   send({ changes })
 }
-function notify(title, body, tab = 'today', filter) {
+function notify(title, body, message = { tab: 'today' }) {
   if (!db.get().settings.notify || !Notification.isSupported() || smoke) return
   const n = new Notification({ title, body })
   n.on('click', () => {
     show()
-    send({ tab, filter })
+    send(message)
   })
   n.show()
 }
@@ -101,16 +102,28 @@ const scanner = require('./scan-runner.cjs').createScanner({
     // On a daily schedule the report below carries the same news.
     const { settings } = db.get()
     if (!(settings.auto && daily(settings) && settings.scanReport !== false))
-      notify(title, body, 'discover')
+      notify(title, body, { tab: 'discover' })
   },
 })
 function check() {
+  lastUpdate = Date.now()
   if (!checking)
     checking = updater
       .check()
       .then((result) => {
         send({ update: result })
+        if (result.status === 'ready' && result.version !== announced) {
+          announced = result.version
+          if (!win?.isFocused())
+            notify('모아 새 버전 ' + result.version, '눌러서 바뀐 점을 보고 바로 업데이트하세요.', {
+              openUpdate: true,
+            })
+        }
         return result
+      })
+      .catch((e) => {
+        send({ update: { status: 'error', version: app.getVersion(), message: e.message } })
+        throw e
       })
       .finally(() => {
         checking = undefined
@@ -172,6 +185,9 @@ async function warmResearch() {
   }
 }
 let lastRetry = 0
+function checkAfter(wait) {
+  if (!smoke && db.get().settings.updates && Date.now() - lastUpdate > wait) check().catch(() => {})
+}
 function tick() {
   const now = new Date(),
     s = db.get(),
@@ -206,17 +222,14 @@ function tick() {
     const report = dailyReport(s)
     if (report) {
       push({ scan: { ...s.scan, reportedAt: now.toISOString() } })
-      notify(report.title, report.body, 'discover', 'log')
+      notify(report.title, report.body, { tab: 'discover', filter: 'log' })
       if (s.settings.notify) send({ info: report.title + '. ' + report.body })
     }
   }
   if (s.settings.auto && s.settings.researchAuto !== false && Date.now() - lastResearch > 3600000)
     void warmResearch()
   if (s.settings.daru && Date.now() - lastSync > 600000) syncDaru()
-  if (s.settings.updates && Date.now() - lastUpdate > 43200000) {
-    lastUpdate = Date.now()
-    check().catch(() => {})
-  }
+  checkAfter(3600000)
 }
 function handle(channel, fn) {
   ipcMain.handle('moa:' + channel, (evt, action, payload = {}) => {
@@ -439,6 +452,8 @@ function buildWindow() {
     send({ browser: state })
     if (state.url && !state.archive && !smoke) keepApplyPage(state.url)
   })
+  // Coming back to the app looks for a new version right away.
+  win.on('focus', () => updater && checkAfter(600000))
   win.on('closed', () => browser?.destroy())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -493,7 +508,7 @@ async function launch() {
     try {
       notified = JSON.parse(fs.readFileSync(alerts, 'utf8'))
     } catch {}
-  updater = require('./updates.cjs').createUpdater(app)
+  updater = require('./updates.cjs').createUpdater(app, (progress) => send({ update: progress }))
   setupIPC()
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -501,6 +516,13 @@ async function launch() {
         label: '모아',
         submenu: [
           { role: 'about', label: '모아 정보' },
+          {
+            label: '업데이트 확인…',
+            click: () => {
+              show()
+              send({ openUpdate: true })
+            },
+          },
           {
             label: '설정',
             accelerator: 'CmdOrCtrl+,',

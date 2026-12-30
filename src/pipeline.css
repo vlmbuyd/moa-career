@@ -455,3 +455,45 @@
     gap: 6px;
   }
 }
+
+.update-action .nav-label {
+  white-space: nowrap;
+}
+.nav-version {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+.update-action.available .update-action .nav-label {
+  white-space: nowrap;
+}
+.nav-version {
+  color: inherit;
+}
+.update-body {
+  display: grid;
+  gap: 12px;
+}
+.update-versions {
+  color: var(--muted);
+}
+.update-versions b {
+  color: var(--ink);
+}
+.update-body progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.update-body h3 {
+  font-size: 14px;
+  margin-top: 6px;
+}
+.update-body ul {
+  padding-left: 18px;
+  list-style: disc;
+  display: grid;
+  gap: 6px;
+}
+.update-body .actions {
+  justify-content: flex-end;
+}

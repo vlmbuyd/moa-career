@@ -38,6 +38,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { call, err, type Tools } from './shared'
+import type { Update } from './UpdateDialog'
 import type { Settings as Preferences } from './types'
 import './settings.css'
 
@@ -58,10 +59,10 @@ const connectionLabels = {
   unknown: '로그인 상태 확인 필요',
   connected: '로그인됨',
 }
-type Update = { status: string; message: string; version: string }
 type Props = Tools & {
   meta: { version: string; root: string; login: boolean }
   update?: Update
+  checkUpdate: () => void
   daruStatus?: string
   initial?: string
 }
@@ -561,11 +562,20 @@ function Sources({
   )
 }
 
-export default function Settings({ state, patch, go, toast, meta, update, daruStatus, initial }: Props) {
+export default function Settings({
+  state,
+  patch,
+  go,
+  toast,
+  meta,
+  update,
+  checkUpdate,
+  daruStatus,
+  initial,
+}: Props) {
   const [tab, select] = useState<Tab>(() => tabs.find((t) => t[0] === initial)?.[0] || 'general')
   const [login, setLogin] = useState(meta.login)
   const [busy, setBusy] = useState<Record<string, boolean>>({})
-  const [latest, setLatest] = useState<Update | undefined>(update)
   const [daru, setDaru] = useState<boolean>()
   const [models, setModels] = useState<Record<Provider, Connection>>()
   const [watchForm, setWatchForm] = useState(false)
@@ -610,9 +620,6 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
     current.current = { ...current.current, ...delta }
     patch({ settings: current.current })
   }
-  useEffect(() => {
-    setLatest(update)
-  }, [update])
   useEffect(() => {
     let mounted = true
     call('init')
@@ -661,14 +668,6 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
       const result = await call('scan')
       toast(result.message)
       go('discover')
-    })
-  const check = () =>
-    run('update', async () => {
-      try {
-        setLatest(await call('update'))
-      } catch (e) {
-        setLatest({ version: meta.version, status: 'error', message: err(e) })
-      }
     })
   const monitor = () =>
     run('daru', async () => {
@@ -784,33 +783,27 @@ export default function Settings({ state, patch, go, toast, meta, update, daruSt
                 <Toggle
                   label="자동 업데이트"
                   checked={prefs.updates}
-                  set={(updates) => {
-                    if (!updates) setLatest(undefined)
-                    save({ updates })
-                  }}
+                  set={(updates) => save({ updates })}
                 />
               }
             >
-              12시간마다 GitHub 릴리스를 확인해요. 새 버전은 서명을 검증한 뒤 앱을 종료할 때 설치해요.
+              앱을 켜거나 다시 열 때, 그리고 1시간마다 새 버전을 확인해요. 받은 버전은 바로 설치하거나 앱을
+              종료할 때 설치해요.
             </Row>
             <Row
               name={'현재 버전 ' + meta.version}
               action={
-                latest?.status === 'ready' ? (
-                  <button className="btn primary" onClick={() => run('restart', () => call('restart'))}>
-                    <RefreshCw size={15} />
-                    설치하고 다시 열기
-                  </button>
-                ) : (
-                  <button className="btn" disabled={busy.update} onClick={check}>
-                    <RefreshCw size={15} />
-                    {busy.update ? '확인 중…' : '업데이트 확인'}
-                  </button>
-                )
+                <button
+                  className={'btn ' + (update?.status === 'ready' ? 'primary' : '')}
+                  onClick={checkUpdate}
+                >
+                  <RefreshCw size={15} />
+                  {update?.status === 'ready' ? '지금 업데이트' : '업데이트 확인'}
+                </button>
               }
             >
-              <span role="status" className={latest?.status === 'error' ? 'ms-error' : ''}>
-                {latest?.message || '새 버전을 받기 전에 앱 서명을 확인해요.'}
+              <span role="status" className={update?.status === 'error' ? 'ms-error' : ''}>
+                {update?.message || '새 버전을 받기 전에 앱 서명을 확인해요.'}
               </span>
             </Row>
           </Section>

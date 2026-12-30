@@ -18,6 +18,7 @@ const {
   inspectBundle,
   publicKey,
   installScript,
+  releaseNotes,
 } = require('../electron/updates.cjs')
 
 function temporary(t) {
@@ -97,6 +98,54 @@ test('개발 모드에서는 다운로드와 재시작을 하지 않는다', asy
   updater.cancel()
   assert.throws(() => updater.restart())
   app.emit('quit')
+})
+test('받는 동안 진행률을 알리고 기다리는 사이 더 새 버전이 나오면 바꿔 받는다', async (t) => {
+  const dir = temporary(t)
+  const target = path.join(dir, 'Moa.app')
+  fs.mkdirSync(target)
+  const app = Object.assign(new EventEmitter(), { getVersion: () => '1.0.0', isPackaged: true })
+  let latest = '1.1.0'
+  const prepared = []
+  const seen = []
+  const updater = createUpdater(app, (p) => seen.push(p.status + ' ' + p.version + ' ' + p.percent), {
+    enabled: true,
+    target,
+    release: async () => {
+      if (!latest) throw Error('오프라인')
+      return {
+        tagName: 'v' + latest,
+        body: '[다운로드](https://example.org)\n\n이번 버전에 들어간 변경입니다.\n\n- Add a view',
+        assets: [
+          { name: 'moa-update.json', size: 10 },
+          { name: 'moa-update.sig', size: 64 },
+          { name: archiveName(latest), size: 100 },
+        ],
+      }
+    },
+    prepare: async ({ next, progress }) => {
+      const stage = path.join(dir, next)
+      fs.mkdirSync(stage)
+      prepared.push(next)
+      progress(50)
+      return { stage, hash: 'abc' }
+    },
+  })
+  const first = await updater.check()
+  assert.equal(first.status, 'ready')
+  assert.deepEqual(first.notes, ['Add a view'])
+  assert.deepEqual(seen, ['downloading 1.1.0 0', 'downloading 1.1.0 50'])
+  await updater.check()
+  assert.deepEqual(prepared, ['1.1.0'])
+  latest = ''
+  assert.equal((await updater.check()).version, '1.1.0')
+  latest = '1.2.0'
+  assert.equal((await updater.check()).version, '1.2.0')
+  assert.ok(!fs.existsSync(path.join(dir, '1.1.0')))
+  updater.cancel()
+  assert.ok(!fs.existsSync(path.join(dir, '1.2.0')))
+  latest = '1.0.0'
+  assert.equal((await updater.check()).status, 'current')
+  assert.deepEqual(releaseNotes(undefined), [])
 })
 test(
   'macOS의 임시 테스트 앱을 압축하고 풀어 번들 서명을 검사한다',

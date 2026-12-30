@@ -237,7 +237,8 @@ async function verify() {
       const mark = page.locator('.home-job > ' + type).first()
       const size = await mark.boundingBox()
       assert.ok(
-        size && size.width === 36 && size.height === 36,
+        // The page fades in while this runs, which leaves sub-pixel noise in the measured box.
+        size && Math.abs(size.width - 36) < 0.01 && Math.abs(size.height - 36) < 0.01,
         'Home company marker ' + type + ' remains 36px',
       )
     }

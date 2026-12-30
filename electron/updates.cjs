@@ -76,6 +76,15 @@ async function inspectBundle(bundle, version) {
   if (!hash) throw Error('앱 서명을 확인하지 못했어요.')
   return hash
 }
+// The change list of a release, as plain text for the update dialog.
+function releaseNotes(body) {
+  return String(body || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('[') && !line.startsWith('#') && !/^이번 버전에/.test(line))
+    .map((line) => line.replace(/^[-*] /, '').slice(0, 300))
+    .slice(0, 12)
+}
 async function publicRelease() {
   const response = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
     signal: AbortSignal.timeout(20000),
@@ -84,7 +93,7 @@ async function publicRelease() {
   const info = await response.json()
   return { ...info, tagName: info.tag_name, isDraft: info.draft, isPrerelease: info.prerelease }
 }
-async function downloadAsset(tag, name, stage, size) {
+async function downloadAsset(tag, name, stage, size, progress) {
   const url =
     'https://github.com/' +
     repo +
@@ -101,6 +110,7 @@ async function downloadAsset(tag, name, stage, size) {
       total += chunk.length
       if (total > size) throw Error('업데이트 파일이 예상보다 커요.')
       await out.writeFile(chunk)
+      progress?.(Math.floor((total / size) * 100))
     }
     if (total !== size) throw Error('업데이트 파일을 끝까지 받지 못했어요.')
   } finally {
@@ -126,22 +136,65 @@ const installScript = [
   '/bin/rmdir "$stage" 2>/dev/null || true',
 ].join('\n')
 
-function createUpdater(app) {
+// Downloads, verifies and unpacks a release next to the installed app.
+async function prepareBundle({ tag, next, asset, size, progress, target }) {
+  const parent = path.dirname(target)
+  try {
+    fs.accessSync(parent, fs.constants.W_OK)
+  } catch {
+    throw Error('Moa.app을 쓰기 가능한 응용 프로그램 폴더에 설치해 주세요.')
+  }
+  const stage = fs.mkdtempSync(path.join(parent, '.moa-update-'))
+  const archive = path.join(stage, asset)
+  try {
+    const download = async (names) =>
+      Promise.all(names.map((name) => downloadAsset(tag, name, stage, size(name))))
+    await download(['moa-update.json', 'moa-update.sig'])
+    const manifest = path.join(stage, 'moa-update.json'),
+      signature = path.join(stage, 'moa-update.sig')
+    const data = verifyManifest(fs.readFileSync(manifest), fs.readFileSync(signature), tag)
+    if (data.size !== size(asset)) throw Error('릴리스의 파일 크기가 서명 정보와 달라요.')
+    let shown = 0
+    await downloadAsset(tag, asset, stage, size(asset), (percent) => {
+      if (percent < shown + 2) return
+      shown = percent
+      progress(percent)
+    })
+    await verifyArchive(archive, data)
+    await run('/usr/bin/ditto', ['-x', '-k', archive, stage], { timeout: 120000 })
+    const hash = await inspectBundle(path.join(stage, 'Moa.app'), next)
+    for (const file of [archive, manifest, signature]) fs.unlinkSync(file)
+    return { stage, hash }
+  } catch (error) {
+    fs.rmSync(stage, { recursive: true, force: true })
+    if (error.code) throw Error('설치 파일을 검증하지 못했어요. 저장 공간과 폴더 권한을 확인해 주세요.')
+    throw error
+  }
+}
+
+function createUpdater(app, onProgress = () => {}, overrides = {}) {
   let staged,
     inflight,
     restart = false,
     sequence = 0
   const version = app.getVersion()
-  const target = path.resolve(process.execPath, '../../..')
+  const target = overrides.target || path.resolve(process.execPath, '../../..')
+  const release = overrides.release || publicRelease
+  const prepare = overrides.prepare || prepareBundle
   const enabled =
-    app.isPackaged &&
-    process.platform === 'darwin' &&
-    process.arch === 'arm64' &&
-    path.basename(target) === 'Moa.app'
+    overrides.enabled ??
+    (app.isPackaged &&
+      process.platform === 'darwin' &&
+      process.arch === 'arm64' &&
+      path.basename(target) === 'Moa.app')
   const ready = () => ({
     status: 'ready',
     version: staged.version,
-    message: 'Moa ' + staged.version + '을 받았어요. 앱을 종료할 때 설치합니다.',
+    notes: staged.notes,
+    message:
+      '새 버전 ' +
+      staged.version +
+      ' 설치 준비가 끝났어요. 지금 업데이트하거나 앱을 종료할 때 설치할 수 있어요.',
   })
   async function checkNow(ticket) {
     if (!enabled)
@@ -150,12 +203,22 @@ function createUpdater(app) {
         version,
         message: '설치한 Apple Silicon용 Moa.app에서 업데이트를 확인할 수 있어요.',
       }
-    if (staged) return ready()
-    const info = await publicRelease()
+    if (!staged) return prepareLatest(ticket)
+    // A newer release may have come out while this one waited. Keep the waiting one if that check fails.
+    try {
+      return await prepareLatest(ticket)
+    } catch (error) {
+      if (!staged) throw error
+      return ready()
+    }
+  }
+  async function prepareLatest(ticket) {
+    const info = await release()
     const tag = info.tagName
     if (info.isDraft || info.isPrerelease || typeof tag !== 'string' || !tag.startsWith('v'))
       throw Error('정식 릴리스를 찾지 못했어요.')
     const next = tag.slice(1)
+    if (staged && !newer(next, staged.version)) return ready()
     if (!newer(next, version))
       return { status: 'current', version, message: '최신 버전을 사용하고 있어요.' }
     const asset = archiveName(next)
@@ -170,35 +233,29 @@ function createUpdater(app) {
       )
     )
       throw Error('배포 파일이 완성되지 않았어요. 나중에 다시 확인해 주세요.')
-    const parent = path.dirname(target)
-    try {
-      fs.accessSync(parent, fs.constants.W_OK)
-    } catch {
-      throw Error('Moa.app을 쓰기 가능한 응용 프로그램 폴더에 설치해 주세요.')
-    }
-    const stage = fs.mkdtempSync(path.join(parent, '.moa-update-'))
-    const archive = path.join(stage, asset)
-    try {
-      const download = async (names) =>
-        Promise.all(names.map((name) => downloadAsset(tag, name, stage, size(name))))
-      await download(['moa-update.json', 'moa-update.sig'])
-      const manifest = path.join(stage, 'moa-update.json'),
-        signature = path.join(stage, 'moa-update.sig')
-      const data = verifyManifest(fs.readFileSync(manifest), fs.readFileSync(signature), tag)
-      if (data.size !== size(asset)) throw Error('릴리스의 파일 크기가 서명 정보와 달라요.')
-      await download([asset])
-      await verifyArchive(archive, data)
-      await run('/usr/bin/ditto', ['-x', '-k', archive, stage], { timeout: 120000 })
-      const hash = await inspectBundle(path.join(stage, 'Moa.app'), next)
-      if (ticket !== sequence) throw Error('업데이트 예약을 취소했어요.')
-      for (const file of [archive, manifest, signature]) fs.unlinkSync(file)
-      staged = { stage, hash, version: next, inode: String(fs.lstatSync(target, { bigint: true }).ino) }
-      return ready()
-    } catch (error) {
+    const progress = (percent) =>
+      onProgress({
+        status: 'downloading',
+        version: next,
+        percent,
+        message: '새 버전 ' + next + '을 받고 있어요. ' + percent + '%',
+      })
+    progress(0)
+    const { stage, hash } = await prepare({ tag, next, asset, size, progress, target })
+    if (ticket !== sequence) {
       fs.rmSync(stage, { recursive: true, force: true })
-      if (error.code) throw Error('설치 파일을 검증하지 못했어요. 저장 공간과 폴더 권한을 확인해 주세요.')
-      throw error
+      throw Error('업데이트 예약을 취소했어요.')
     }
+    const previous = staged
+    staged = {
+      stage,
+      hash,
+      version: next,
+      notes: releaseNotes(info.body),
+      inode: String(fs.lstatSync(target, { bigint: true }).ino),
+    }
+    if (previous) fs.rmSync(previous.stage, { recursive: true, force: true })
+    return ready()
   }
   app.once('quit', () => {
     if (!staged) return
@@ -247,6 +304,7 @@ module.exports = {
   publicKey,
   bundleId,
   digest,
+  releaseNotes,
   verifyManifest,
   verifyArchive,
   inspectBundle,
