@@ -1,3 +1,11 @@
+## Moa 1.11.1 (2026-12-30)
+
+[Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.11.1/Moa-1.11.1-arm64.zip)
+
+이번 버전에 들어간 변경입니다.
+
+- Check for the latest version and install it from one update window
+
 ## Moa 1.11.0 (2026-12-30)
 
 [Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.11.0/Moa-1.11.0-arm64.zip)
