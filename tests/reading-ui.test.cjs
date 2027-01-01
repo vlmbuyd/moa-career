@@ -193,7 +193,7 @@ test(
           await page.getByRole('button', { name: '닫기', exact: true }).click()
           await nav('지원 관리')
           await page.getByText('읽기 테스트', { exact: true }).click()
-          await page.getByRole('dialog').getByRole('button', { name: '공고', exact: true }).click()
+          await page.getByRole('dialog').getByRole('button', { name: '공고 원문', exact: true }).click()
           await inspect('.notes.moa-markdown')
           assert.ok(
             !(await page.locator('.notes.moa-markdown').innerText()).includes('보관 당시 공고 원문'),

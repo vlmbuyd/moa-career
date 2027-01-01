@@ -432,7 +432,7 @@ export default function Planner({ state, patch, toast, openJob, initial }: Props
                 <p className="muted">
                   {event.daruId
                     ? "다루에 연결한 일정이에요. 편집한 날짜나 제목을 다루에 반영하려면 '다루에도 저장'을 선택하세요."
-                    : '다루에 보내면 일·프로젝트 분류에 일정 이름, 날짜, 시간과 완료 여부를 저장해요.'}
+                    : '다루에 보내면 취업 분류에 일정 이름, 날짜, 시간과 완료 여부를 저장해요.'}
                 </p>
               </div>
             )}

@@ -201,9 +201,7 @@ export default function ResumeShelf({
       <div className="page-head">
         <div>
           <h1>이력서</h1>
-          <p className="muted">
-            AI와 고치기를 누르면 채팅으로 수정안을 받고, 마음에 드는 것만 적용해 새 버전으로 저장해요.
-          </p>
+          <p className="muted">공통 원본과 회사별 이력서, 제출본을 한곳에서 찾고 고칩니다.</p>
         </div>
         <div className="actions">
           <button
@@ -308,10 +306,7 @@ export default function ResumeShelf({
                       v{d.versions.length} 열기
                     </button>
                     {studio && (
-                      <button
-                        className={'btn' + (key === 'submitted' ? '' : ' primary')}
-                        onClick={() => studio(d.id)}
-                      >
+                      <button className="btn" onClick={() => studio(d.id)}>
                         <Sparkles size={15} />
                         {unsaved ? 'AI와 이어서 고치기' : 'AI와 고치기'}
                       </button>

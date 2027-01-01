@@ -45,7 +45,7 @@ export default function AIProvider({
       disabled={disabled}
       onChange={(event) => set(event.target.value)}
     >
-      <option value="">기본 연결 · {providerNames[standard]}</option>
+      <option value="">기본 연결 ({providerNames[standard]})</option>
       {allProviders.map((id) => (
         <option key={id} value={id}>
           {providerNames[id]}

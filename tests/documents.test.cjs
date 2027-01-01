@@ -304,7 +304,7 @@ test(
       assert.equal(await page.locator('.mdoc-render li strong').textContent(), '강점')
       await page.locator('.mdoc-render a').click()
       assert.equal(await page.evaluate(() => window.lastLink), 'https://example.org')
-      await click('나란히')
+      await click('편집과 미리보기')
       await label('문서 본문').fill('## 변경한 제목')
       await page.locator('.mdoc-render h2').waitFor()
       await page.keyboard.press('Control+s')

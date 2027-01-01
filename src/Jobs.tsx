@@ -5,6 +5,7 @@ import ChoicePicker from './ChoicePicker'
 import CompanyBoard from './CompanyBoard'
 import { explanations, fitSummary, levels, reviewGroups, reviewSorts } from './review'
 import PostingBody from './PostingBody'
+import { PostingFacts } from './ReadingViews'
 import CompanyOverview from './CompanyOverview'
 import CompanyBrief from './CompanyBrief'
 import Preparation from './Preparation'
@@ -99,7 +100,7 @@ const blank = (): Job => ({
   status: '재확인',
 })
 const filters: WorkflowTab[] = ['진행 중', ...workflowGroups, '보관함']
-const tabLabel = (t: WorkflowTab) => (t === '결과 기록' ? '지난 결과' : t)
+const tabLabel = (t: WorkflowTab) => (t === '결과 기록' ? '결과' : t)
 const displayStatus = (s?: string) => (!s || ['미확인', '재확인'].includes(s) ? '접수 상태 미상' : s)
 const dateLabel = (v?: string) => (v ? v.slice(0, 10).replaceAll('-', '.') : '미기록')
 function Recommendation({ value }: { value?: string }) {
@@ -125,7 +126,7 @@ function ResultFacts({ job: j }: { job: Job }) {
 }
 function rowDate(j: Job) {
   const group = workflowGroup(j.stage)
-  if (group === '제출·전형') return { label: '지원일', date: recordedDate(j, 'appliedAt'), time: '' }
+  if (group === '제출 후 진행') return { label: '지원일', date: recordedDate(j, 'appliedAt'), time: '' }
   if (group === '결과 기록') return { label: '결과일', date: recordedDate(j, 'closedAt'), time: '' }
   return { label: '마감일', date: j.deadline, time: j.time || '' }
 }
@@ -136,7 +137,7 @@ const shortDate = (v: string) =>
 // How long is left before the deadline, or how long the application has been waiting.
 function TimeLeft({ job }: { job: Job }) {
   const { label, date, time } = rowDate(job)
-  const sent = workflowGroup(job.stage) === '제출·전형'
+  const sent = workflowGroup(job.stage) === '제출 후 진행'
   const days = date ? gap(date) : 0
   const past = !sent && !!date && (days < 0 || job.status === '마감')
   return (
@@ -178,7 +179,7 @@ function RowDate({ job }: { job: Job }) {
       {dateLabel(date)}
       <small>
         {label}
-        {time ? ' · ' + time : ''}
+        {time ? ', ' + time : ''}
       </small>
     </span>
   )
@@ -205,9 +206,9 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
   const counts = (t: WorkflowTab) => s.jobs.filter((j) => matchesTab(j, t)).length
   const term = query.trim().toLowerCase()
   const inTab = s.jobs.filter((j) => matchesTab(j, tab))
-  const facetOf = (j: Job) => (tab === '제출·전형' ? bucketOf(j) || '' : results ? resultLabel(j) : '')
+  const facetOf = (j: Job) => (tab === '제출 후 진행' ? bucketOf(j) || '' : results ? resultLabel(j) : '')
   const facetCounts = new Map<string, number>()
-  if (tab === '제출·전형') for (const b of buckets) facetCounts.set(b, 0)
+  if (tab === '제출 후 진행') for (const b of buckets) facetCounts.set(b, 0)
   for (const j of inTab) {
     const key = facetOf(j)
     if (key) facetCounts.set(key, (facetCounts.get(key) || 0) + 1)
@@ -391,7 +392,7 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
               {term
                 ? '검색 조건에 맞는 공고가 없어요.'
                 : results
-                  ? '아직 기록한 결과가 없어요. 제출·전형에서 지원 결과를 남길 수 있어요.'
+                  ? '아직 기록한 결과가 없어요. 제출 후 진행에서 지원 결과를 남길 수 있어요.'
                   : tab === '진행 중'
                     ? '진행 중인 지원이 없어요. 맞춤 공고에서 지원 준비를 시작할 수 있어요.'
                     : '이 단계에 등록한 공고가 없어요.'}
@@ -450,11 +451,11 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
         ) : (
           <section className="panel table">
             <div className="jobline labels">
-              <span>기간</span>
+              <span>마감</span>
               <span>기업과 직무　{list.length}</span>
               <span>지원 단계</span>
               <span className="next-action">다음 할 일</span>
-              <span className="col-links">바로가기</span>
+              <span className="col-links">링크</span>
               <span />
             </div>
             {list.map((j) => (
@@ -543,7 +544,7 @@ function FitPanel({ job, state }: { job: Job; state: Tools['state'] }) {
                 ? nice(job.deadline) +
                   ' ' +
                   (job.time || '') +
-                  ' · ' +
+                  ', ' +
                   (job.deadline === iso() && (!job.time || job.time > new Date().toTimeString().slice(0, 5))
                     ? '오늘 마감'
                     : job.deadline === iso()
@@ -556,7 +557,7 @@ function FitPanel({ job, state }: { job: Job; state: Tools['state'] }) {
           <dt>관련 기술과 경험</dt>
           <dd>
             {matches.length ? (
-              <b>{matches.join(' · ')}</b>
+              <b>{matches.join(', ')}</b>
             ) : (
               '등록한 직무나 선호 표현과 일치하는 항목이 없어요.'
             )}
@@ -644,7 +645,7 @@ export function Discover({
     [preview, setPreview] = useState<Job | undefined>(() =>
       reviewCandidates(s).pending.find((j) => j.id === jobId),
     ),
-    [previewTab, setPreviewTab] = useState<'공고' | '회사 정보'>('공고'),
+    [previewTab, setPreviewTab] = useState<'공고 원문' | '회사 정보'>('공고 원문'),
     [view, setView] = useState<'jobs' | 'sources' | 'rejected' | 'archived' | 'retired' | 'log'>(
       initial?.filter === 'log' ? 'log' : 'jobs',
     )
@@ -773,15 +774,15 @@ export function Discover({
         <span>
           {running
             ? (running === 'retry' ? '실패한 회사 재수집 중' : '전체 공고 수집 중') +
-              (activity.total ? ' · ' + activity.completed + ' / ' + activity.total + '곳 완료' : '…')
+              (activity.total ? ', ' + activity.completed + ' / ' + activity.total + '곳 완료' : '…')
             : activity.state === 'error'
               ? '수집을 마치지 못했어요. ' + activity.error
               : scan
                 ? (scan.lastRun?.mode === 'retry' ? '마지막 재수집 ' : '마지막 수집 ') +
                   new Date(scan.at).toLocaleString('ko-KR', {
-                    month: 'numeric',
+                    month: 'long',
                     day: 'numeric',
-                    hour: '2-digit',
+                    hour: 'numeric',
                     minute: '2-digit',
                   })
                 : '아직 수집한 적이 없어요.'}
@@ -853,7 +854,7 @@ export function Discover({
           }
           open={(job) => {
             if (isCommitted(job)) return openJob(job.id)
-            setPreviewTab('공고')
+            setPreviewTab('공고 원문')
             setPreview(job)
           }}
         />
@@ -974,7 +975,7 @@ export function Discover({
                   <button
                     className="company"
                     onClick={() => {
-                      setPreviewTab('공고')
+                      setPreviewTab('공고 원문')
                       setPreview(j)
                     }}
                   >
@@ -990,7 +991,7 @@ export function Discover({
                           return (
                             <span className="fit-glance">
                               {(j.priority === '조건 확인' && report.caution) ||
-                                report.preferences.slice(0, 3).join(' · ') ||
+                                report.preferences.slice(0, 3).join(', ') ||
                                 report.evidence}
                             </span>
                           )
@@ -1078,7 +1079,7 @@ export function Discover({
         >
           <h3>{preview.role}</h3>
           <nav className="tabs job-sections" aria-label="발견한 공고 상세">
-            {(['공고', '회사 정보'] as const).map((t) => (
+            {(['공고 원문', '회사 정보'] as const).map((t) => (
               <button
                 key={t}
                 className={previewTab === t ? 'selected' : ''}
@@ -1089,12 +1090,13 @@ export function Discover({
               </button>
             ))}
           </nav>
-          {previewTab === '공고' ? (
+          {previewTab === '공고 원문' ? (
             <>
               <FitPanel job={preview} state={s} />
               <div className="preview-links">
-                <CompanyActions job={preview} />
+                <CompanyActions job={preview} web />
               </div>
+              <PostingFacts notes={preview.notes} />
               <PostingBody job={preview} apply={false} />
             </>
           ) : (
@@ -1161,7 +1163,7 @@ function StepFields({
 }) {
   const group = workflowGroup(item.stage),
     result = group === '결과 기록'
-  if (group !== '제출·전형' && !result) return null
+  if (group !== '제출 후 진행' && !result) return null
   return (
     <>
       <label className="field">
@@ -1251,7 +1253,11 @@ function FlowForm({
       }}
     >
       <h3>
-        {mode === 'submit' ? '지원서 제출 기록' : mode === 'process' ? '전형 단계 변경' : '지원 결과 기록'}
+        {mode === 'submit'
+          ? '제출 완료로 표시'
+          : mode === 'process'
+            ? '전형 단계 바꾸기'
+            : '지원 결과 입력'}
       </h3>
       <p>
         {mode === 'submit'
@@ -1327,7 +1333,7 @@ export function JobDialog({
     [edit, setEdit] = useState(!existing),
     [busy, setBusy] = useState(false)
   const job = edit ? formJob : existing || formJob
-  const [section, setSection] = useState<'공고 원문' | '회사 정보' | '기록'>('공고 원문')
+  const [section, setSection] = useState<'공고 원문' | '회사 정보' | '일정과 기록'>('공고 원문')
   const view = useWorkspaceLayout()
   const [flow, setFlow] = useState<StepMode>()
   const group = workflowGroup(job.stage)
@@ -1483,7 +1489,7 @@ export function JobDialog({
     const group = workflowGroup(entry.stage)
     const lock =
       entry.stage !== existing?.stage &&
-      (group === '제출·전형' || (group === '결과 기록' && (entry.stage !== '포기' || !!entry.appliedAt)))
+      (group === '제출 후 진행' || (group === '결과 기록' && (entry.stage !== '포기' || !!entry.appliedAt)))
     const submitted = lock
       ? docs.filter((d) => !d.locked && ['이력서', '포트폴리오', '자기소개서'].includes(d.kind))
       : []
@@ -1795,7 +1801,7 @@ export function JobDialog({
             }}
           >
             <PenLine size={14} />
-            수정
+            공고 정보 수정
           </button>
           <button
             className="btn"
@@ -1806,7 +1812,7 @@ export function JobDialog({
             }}
           >
             {job.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-            {job.archived ? '복원' : '보관'}
+            {job.archived ? '보관함에서 꺼내기' : '보관함으로 옮기기'}
           </button>
         </div>
       </div>

@@ -1,18 +1,18 @@
 import type { Job, StageChoice, State } from './types'
 import { isCommitted, reviewCandidates } from '../electron/decisions.cjs'
 
-export const workflowGroups = ['작성 중', '제출·전형', '결과 기록'] as const
+export const workflowGroups = ['작성 중', '제출 후 진행', '결과 기록'] as const
 export type WorkflowGroup = (typeof workflowGroups)[number]
 export type WorkflowTab = WorkflowGroup | '진행 중' | '보관함'
 
 const groups: Record<string, WorkflowGroup> = {
   '서류 작성': '작성 중',
   '작성 중': '작성 중',
-  '지원 완료': '제출·전형',
-  '서류 검토': '제출·전형',
-  '전형 진행': '제출·전형',
-  과제: '제출·전형',
-  면접: '제출·전형',
+  '지원 완료': '제출 후 진행',
+  '서류 검토': '제출 후 진행',
+  '전형 진행': '제출 후 진행',
+  과제: '제출 후 진행',
+  면접: '제출 후 진행',
   합격: '결과 기록',
   불합격: '결과 기록',
   '서류 탈락': '결과 기록',
@@ -26,7 +26,7 @@ export function workflowGroup(stage: string): WorkflowGroup | undefined {
 export function groupFilter(value?: string): WorkflowTab {
   if (value === '보관함') return value
   if (value === '지난 결과') return '결과 기록'
-  if (isBucket(value)) return '제출·전형'
+  if (isBucket(value)) return '제출 후 진행'
   return workflowGroups.find((group) => group === value) || workflowGroup(value || '') || '진행 중'
 }
 
@@ -40,7 +40,7 @@ export function matchesTab(job: Job, tab: WorkflowTab) {
 
 export type JobSort =
   | '마감 임박순'
-  | '마감·전형순'
+  | '다가오는 일정순'
   | '마감일순'
   | '최근 지원일순'
   | '최근 결과일순'
@@ -48,9 +48,9 @@ export type JobSort =
 export function sortOptions(tab: WorkflowTab): JobSort[] {
   if (tab === '결과 기록' || tab === '보관함')
     return ['최근 지원일순', '최근 결과일순', '마감일순', '회사명순']
-  if (tab === '제출·전형') return ['최근 지원일순', '마감일순', '회사명순']
+  if (tab === '제출 후 진행') return ['최근 지원일순', '마감일순', '회사명순']
   if (tab === '작성 중') return ['마감 임박순', '마감일순', '회사명순']
-  return ['마감·전형순', '마감일순', '최근 지원일순', '회사명순']
+  return ['다가오는 일정순', '마감일순', '최근 지원일순', '회사명순']
 }
 
 function storedDate(value?: string) {
@@ -102,7 +102,7 @@ export function sortApplications(jobs: Job[], tab: WorkflowTab, order: JobSort, 
     const applied = recordedDate(job, 'appliedAt'),
       closed = recordedDate(job, 'closedAt')
     const scheduled = group === '작성 중' && job.status !== '마감' && due && due > point
-    const rank = scheduled ? 0 : group === '제출·전형' ? 1 : !due && job.status !== '마감' ? 2 : 3
+    const rank = scheduled ? 0 : group === '제출 후 진행' ? 1 : !due && job.status !== '마감' ? 2 : 3
     return { job, due, applied, closed, rank }
   })
   const historyTab = tab === '결과 기록' || tab === '보관함'
@@ -115,7 +115,7 @@ export function sortApplications(jobs: Job[], tab: WorkflowTab, order: JobSort, 
           recent(a.applied, b.applied)
       else if (order === '최근 결과일순') value = recent(a.closed, b.closed)
       else if (order === '마감일순') value = firstDeadline(a.due, b.due)
-      else if (order === '마감·전형순' || order === '마감 임박순') {
+      else if (order === '다가오는 일정순' || order === '마감 임박순') {
         value = a.rank - b.rank
         if (!value && a.rank === 0) value = firstDeadline(a.due, b.due)
         if (!value && a.rank === 1)
@@ -216,7 +216,7 @@ export const buckets = ['서류 결과 대기', '면접과 과제'] as const
 export type Bucket = (typeof buckets)[number]
 export const isBucket = (value?: string): value is Bucket => buckets.includes(value as Bucket)
 export function bucketOf(job: Pick<Job, 'stage'>): Bucket | undefined {
-  if (workflowGroup(job.stage) !== '제출·전형') return
+  if (workflowGroup(job.stage) !== '제출 후 진행') return
   return ['지원 완료', '서류 검토'].includes(job.stage) ? '서류 결과 대기' : '면접과 과제'
 }
 export function stageLabel(stage: string) {
@@ -257,7 +257,7 @@ export function changeWorkflow(job: Job, next: Snapshot, now: string, initial = 
   if (appliedAt && closedAt && appliedAt > closedAt) throw Error('종료일은 제출일보다 앞설 수 없어요.')
   const value = {
     stage: next.stage,
-    step: workflowGroup(next.stage) === '제출·전형' ? next.step?.trim() || undefined : undefined,
+    step: workflowGroup(next.stage) === '제출 후 진행' ? next.step?.trim() || undefined : undefined,
     appliedAt,
     closedAt,
     resultStage: result ? next.resultStage || undefined : undefined,
@@ -330,7 +330,7 @@ export function companyBoard(state: State): CompanyEntry[] {
   for (const item of found.values()) {
     const active = item.jobs.some((job) => workflowGroup(job.stage) !== '결과 기록')
     item.status = active ? '지원 중' : item.jobs.length ? '지원 종료' : '지원하지 않음'
-    item.jobs = sortApplications(item.jobs, '진행 중', '마감·전형순')
+    item.jobs = sortApplications(item.jobs, '진행 중', '다가오는 일정순')
     item.candidates.sort((a, b) => firstDeadline(deadlineValue(a), deadlineValue(b)))
   }
   const last = (item: CompanyEntry) =>
@@ -354,7 +354,7 @@ export function passStats(jobs: Job[]) {
   const sent = jobs.filter((job) => {
     const group = workflowGroup(job.stage)
     if (!isCommitted(job) || resultPhase(job) === '지원 전') return false
-    return group === '제출·전형' || (group === '결과 기록' && (job.stage !== '포기' || !!job.appliedAt))
+    return group === '제출 후 진행' || (group === '결과 기록' && (job.stage !== '포기' || !!job.appliedAt))
   })
   const beyond = (job: Job) => {
     if (bucketOf(job)) return bucketOf(job) === '면접과 과제'

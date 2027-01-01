@@ -119,7 +119,7 @@ export function reviewGroups(jobs: Job[], sort: string, unread: string[], today:
   const fresh = new Set(unread)
   const group = (j: Job) => {
     if (expired(j)) return '마감된 공고'
-    if (sort === '추천순') return ['우선 검토', '검토 후보', '요건 확인', '기타'][rank(j)]
+    if (sort === '추천순') return ['잘 맞는 공고', '맞는 공고', '조건 확인 필요', '기타'][rank(j)]
     if (sort === '새 공고 먼저') return fresh.has(j.id) ? '읽지 않은 공고' : '확인한 공고'
     if (sort === '회사명순') return '회사별 공고'
     if (!j.deadline) return '마감일 미정'

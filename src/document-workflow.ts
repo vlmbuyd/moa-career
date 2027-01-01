@@ -8,7 +8,7 @@ export function isLocked(doc: Doc, jobs: Job[]) {
   const job = jobs.find((j) => j.id === doc.jobId)
   if (!job) return false
   const group = workflowGroup(job.stage)
-  return group === '제출·전형' || (group === '결과 기록' && (job.stage !== '포기' || !!job.appliedAt))
+  return group === '제출 후 진행' || (group === '결과 기록' && (job.stage !== '포기' || !!job.appliedAt))
 }
 export const isOriginal = (doc: Doc) =>
   !doc.trashedAt &&

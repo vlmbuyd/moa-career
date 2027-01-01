@@ -83,7 +83,7 @@ function summarize(data: Research | undefined, job: Job, state: State) {
   }))
   const missing = desired.find((i) => !matching.includes(i))
   const fit = matching.length
-    ? matching[0].label + ' · ' + matching[0].reason
+    ? matching[0].label + ', ' + matching[0].reason
     : missing
       ? '공개 자료에서 ‘' + missing.label + '’에 대한 구체적인 사례를 찾지 못했어요.'
       : ''

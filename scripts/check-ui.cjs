@@ -347,7 +347,7 @@ async function verify() {
     await page.getByRole('button', { name: '수정', exact: true }).click()
     await chooseOption(page.getByRole('combobox', { name: '지원 단계' }), '면접')
     await page.getByRole('button', { name: '저장', exact: true }).click()
-    await page.getByRole('button', { name: '제출·전형', exact: true }).click()
+    await page.getByRole('button', { name: '제출 후 진행', exact: true }).click()
     await page.getByText('테스트 기업', { exact: true }).waitFor()
     await jump('맞춤 공고')
     await page.getByRole('button', { name: '조건 설정' }).click()

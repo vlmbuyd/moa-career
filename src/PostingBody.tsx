@@ -123,7 +123,7 @@ export default function PostingBody({ job, apply = true }: { job: Job; apply?: b
         <div>
           <strong>{labels[archive.status] || '원문 보관'}</strong>
           <small>
-            {archive.savedAt && new Date(archive.savedAt).toLocaleDateString('ko-KR') + ' · '}
+            {archive.savedAt && new Date(archive.savedAt).toLocaleDateString('ko-KR') + ', '}
             {archive.status === 'saved'
               ? '공고가 내려가도 이 Mac에서 볼 수 있어요.'
               : archive.status === 'text' && !!job.url

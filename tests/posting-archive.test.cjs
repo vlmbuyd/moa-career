@@ -251,7 +251,7 @@ test(
       await page.getByRole('button', { name: '지원 관리', exact: true }).first().click()
       await page.getByText(job.company, { exact: true }).first().click()
       const d = page.getByRole('dialog')
-      await d.getByRole('button', { name: '공고', exact: true }).click()
+      await d.getByRole('button', { name: '공고 원문', exact: true }).click()
       await d.getByText('공고 텍스트 보관됨', { exact: true }).waitFor()
       assert.equal((await d.locator('.notes').innerText()).trim(), '수정한 공고 메모')
       const stored = d.getByRole('heading', { name: '처음 보관한 모집 공고' })

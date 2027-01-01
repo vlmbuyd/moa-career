@@ -6,7 +6,7 @@ import type { Job, State } from './types'
 export const stages = ['검토 전', '서류 작성', '지원 완료', '과제', '면접', '합격', '불합격', '포기']
 export const priorities = ['우선 지원', '함께 지원', '조건 확인']
 export const priorityLabel = (value?: string) =>
-  ({ '우선 지원': '우선 검토', '함께 지원': '검토 후보', '조건 확인': '요건 확인' })[value || ''] ||
+  ({ '우선 지원': '잘 맞는 공고', '함께 지원': '맞는 공고', '조건 확인': '조건 확인 필요' })[value || ''] ||
   value ||
   ''
 export const pad = (n: number) => String(n).padStart(2, '0')

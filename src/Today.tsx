@@ -22,7 +22,7 @@ export default function Today({ state: s, go, openJob }: Tools) {
           .filter((d) => !d.trashedAt && (d.jobId === id || (!d.jobId && d.draftOriginJobId === id)))
           .map((d) => d.kind),
       ).size,
-    ongoing = jobs.filter((j) => workflowGroup(j.stage) === '제출·전형')
+    ongoing = jobs.filter((j) => workflowGroup(j.stage) === '제출 후 진행')
   const due = jobs
     .filter((j) => active(j) && j.deadline)
     .sort((a, b) => (a.deadline + (a.time || '24')).localeCompare(b.deadline + (b.time || '24')))
@@ -156,7 +156,8 @@ export default function Today({ state: s, go, openJob }: Tools) {
       <section className="home-summary" aria-label="지원 현황">
         {later.length > 0 && (
           <button onClick={() => go('planner')}>
-            <CalendarDays size={15} />그 뒤 마감 <strong>{later.length}</strong>
+            <CalendarDays size={15} />
+            8일 이후 마감 <strong>{later.length}</strong>
           </button>
         )}
         {(
@@ -217,7 +218,7 @@ export default function Today({ state: s, go, openJob }: Tools) {
             <section className="panel home-section">
               <header>
                 <h2>제출 후 진행 상황</h2>
-                <button className="text-link" onClick={() => go('jobs', { filter: '제출·전형' })}>
+                <button className="text-link" onClick={() => go('jobs', { filter: '제출 후 진행' })}>
                   모두 보기 <ChevronRight size={14} />
                 </button>
               </header>
@@ -275,7 +276,7 @@ export default function Today({ state: s, go, openJob }: Tools) {
             {!!s.scan?.unread?.length && <strong>새 공고 {s.scan.unread.length}건</strong>}
             <p>
               {s.scan
-                ? `${s.scan.checked || 0}개 채용 페이지 확인 · 추천은 선택한 뒤 지원 관리에 추가됩니다.`
+                ? `${s.scan.checked || 0}개 채용 페이지 확인, 추천은 선택한 뒤 지원 관리에 추가됩니다.`
                 : '관심 회사의 공고를 정기적으로 확인합니다.'}
             </p>
             {s.scan?.at && (

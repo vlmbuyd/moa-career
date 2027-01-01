@@ -190,7 +190,7 @@ function PreparationForm({ job, state, patch, go, toast, onAddSubmissions, impor
             {preparationDestination(job).jobId
               ? documents.length
                 ? job.company +
-                  '에 낼 서류를 열어 수정하세요. 지원한 뒤 ‘지원서 제출함’에서 제출일을 기록하세요.'
+                  '에 낼 서류를 열어 수정하세요. 지원한 뒤 위쪽의 ‘제출 완료로 표시’를 눌러 제출일을 기록하세요.'
                 : '원본을 골라 ' + job.company + '용으로 수정하거나 아래에서 새로 작성하세요.'
               : '제출한 서류를 열어 당시 버전을 확인하거나 빠진 제출본을 추가하세요.'}
           </p>
@@ -219,7 +219,7 @@ function PreparationForm({ job, state, patch, go, toast, onAddSubmissions, impor
                     </option>
                     {originals.map((d) => (
                       <option key={d.id} value={d.id}>
-                        {d.title} · {d.kind}
+                        {d.title}, {d.kind}
                       </option>
                     ))}
                   </Select>
@@ -229,7 +229,7 @@ function PreparationForm({ job, state, patch, go, toast, onAddSubmissions, impor
                   <Select value={versionId} onChange={(e) => setVersionId(e.target.value)}>
                     {[...(source?.versions || [])].reverse().map((v, i) => (
                       <option key={v.id} value={v.id}>
-                        v{source!.versions.length - i} · {v.label || '저장본'}
+                        v{source!.versions.length - i}, {v.label || '저장본'}
                         {i === 0 ? ' (최신)' : ''}
                       </option>
                     ))}

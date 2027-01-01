@@ -50,6 +50,7 @@ import {
 } from 'lucide-react'
 import type { Doc, Job, ResumeChat, Settings, Version } from './types'
 import Markdown from './Markdown'
+import { DocumentText } from './ReadingViews'
 import './documents.css'
 import { Mark, companyKey } from './Company'
 import { workflowGroup } from './workflow'
@@ -519,7 +520,7 @@ export default function Documents(props: Props) {
         }
         return entry
       })
-      const warnings = batch.files.flatMap((f) => (f.warning ? [f.title + ' · ' + f.warning] : []))
+      const warnings = batch.files.flatMap((f) => (f.warning ? [f.title + ', ' + f.warning] : []))
       setReport([...batch.errors, ...warnings])
       if (!added.length && !appended.length) {
         toast('파일을 가져오지 못했어요. 아래 안내를 확인해 주세요.')
@@ -776,7 +777,7 @@ export default function Documents(props: Props) {
             const hint =
               c === 'originals'
                 ? latestResume
-                  ? latestResume.title + ' · v' + latestResume.versions.length
+                  ? latestResume.title + ', v' + latestResume.versions.length
                   : '새 이력서와 버전 기록'
                 : c === 'company'
                   ? '회사에 맞춰 작성 중인 문서'
@@ -824,7 +825,7 @@ export default function Documents(props: Props) {
             onClick={() => setOptions(!showOptions)}
           >
             <SlidersHorizontal size={15} />
-            {showOptions ? '필터 닫기' : '필터 · 정렬' + (filterCount ? ' (' + filterCount + ')' : '')}
+            {showOptions ? '필터 닫기' : '필터와 정렬' + (filterCount ? ' (' + filterCount + ')' : '')}
           </button>
         )}
         {!trash && (
@@ -861,7 +862,7 @@ export default function Documents(props: Props) {
                 <option value="">모든 직무</option>
                 {currentFolder.jobs.map((j) => (
                   <option key={j.id} value={j.id}>
-                    {j.role || '직무 미정'} · {j.stage}
+                    {j.role || '직무 미정'}, {j.stage}
                   </option>
                 ))}
               </Select>
@@ -911,7 +912,7 @@ export default function Documents(props: Props) {
             </span>
             <span>
               <strong>{commonName}</strong>
-              <small>이력서 원본 · 포트폴리오 · 경험</small>
+              <small>이력서 원본, 포트폴리오, 경험</small>
             </span>
             <b>문서 {commonFolder.docs.length}개</b>
             <ChevronRight size={18} />
@@ -985,9 +986,9 @@ export default function Documents(props: Props) {
                       <strong>{f.name}</strong>
                       <ChevronRight size={15} />
                     </span>
-                    <span className="mdoc-role-line" title={roleNames.join(' · ')}>
+                    <span className="mdoc-role-line" title={roleNames.join(', ')}>
                       {roleNames.length
-                        ? roleNames.slice(0, 2).join(' · ') +
+                        ? roleNames.slice(0, 2).join(', ') +
                           (roleNames.length > 2 ? ' 외 ' + (roleNames.length - 2) + '개' : '')
                         : '공고 연결 전'}
                     </span>
@@ -1029,8 +1030,8 @@ export default function Documents(props: Props) {
           <section className="panel mdoc-table">
             {visible.length > 0 && (
               <div className="mdoc-row mdoc-label" aria-hidden="true">
-                <span>문서명 · 종류</span>
-                <span>{query || trash || collection ? '폴더 · 직무' : '지원 직무'}</span>
+                <span>문서명과 종류</span>
+                <span>{query || trash || collection ? '폴더와 직무' : '지원 직무'}</span>
                 <span>버전</span>
                 <span>날짜</span>
                 <span />
@@ -1053,18 +1054,18 @@ export default function Documents(props: Props) {
                       <small>
                         {d.kind}
                         {!locked && collectionOf(d, jobs) === 'originals'
-                          ? ' · 원본'
+                          ? ', 원본'
                           : !locked && d.sourceId
-                            ? ' · 사본'
+                            ? ', 사본'
                             : ''}
-                        {d.versions.at(-1)?.file ? ' · ' + ext(d.versions.at(-1)?.file).toUpperCase() : ''}
+                        {d.versions.at(-1)?.file ? ', ' + ext(d.versions.at(-1)?.file).toUpperCase() : ''}
                         {locked ? (
                           <em>
                             <LockKeyhole size={11} />
                             제출본
                           </em>
                         ) : readDraft(d.id) ? (
-                          ' · 작성 중'
+                          ', 작성 중'
                         ) : (
                           ''
                         )}
@@ -1126,7 +1127,7 @@ export default function Documents(props: Props) {
               <Upload size={18} />
               <span>
                 <b>{scopeName}에 파일 가져오기</b>
-                <small>PDF, Word, Markdown, HTML, 이미지 · 파일당 64MB, 한 번에 20개</small>
+                <small>PDF, Word, Markdown, HTML, 이미지 파일을 한 번에 20개까지, 파일당 64MB까지</small>
               </span>
               <span className="mdoc-pick">파일 선택</span>
             </button>
@@ -1156,7 +1157,7 @@ export default function Documents(props: Props) {
         <button className="mdoc-resume" onClick={() => openNew()}>
           <NotebookPen size={16} />
           <span>
-            작성 중인 {draft.kind} · {draft.title || '제목 없음'}
+            작성 중인 {draft.kind}, {draft.title || '제목 없음'}
           </span>
           이어서 쓰기
           <ArrowRight size={15} />
@@ -1893,7 +1894,7 @@ function Editor({
                 >
                   <ArrowUpRight size={14} />
                   <span>
-                    <small>이 사본의 원본{sourceNumber ? ' · v' + sourceNumber : ''}</small>
+                    <small>이 사본의 원본{sourceNumber ? ', v' + sourceNumber : ''}</small>
                     {source.title}
                   </span>
                 </button>
@@ -2028,7 +2029,7 @@ function Editor({
             <div className="mdoc-source-compare">
               <span>
                 <Copy size={14} />
-                {source?.title} · 원본 v{sourceNumber}
+                {source?.title}, 원본 v{sourceNumber}
               </span>
               <button
                 className="btn"
@@ -2078,7 +2079,7 @@ function Editor({
                 </button>
                 <button aria-pressed={view === 'split'} onClick={() => setDisplay('split')}>
                   <Columns2 size={14} />
-                  나란히
+                  편집과 미리보기
                 </button>
               </div>
               {view === 'original' && selectedFile && <Original key={selectedFile} file={selectedFile} />}
@@ -2145,7 +2146,7 @@ function Editor({
                 </div>
                 {showPreview &&
                   (text.trim() ? (
-                    <Markdown text={text} className="mdoc-render" />
+                    <DocumentText text={text} className="mdoc-render" />
                   ) : (
                     <p className="mdoc-no-text muted">
                       {selectedFile

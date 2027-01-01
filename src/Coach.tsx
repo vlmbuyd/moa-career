@@ -1055,7 +1055,7 @@ function CoachWorkspace({
   return (
     <div className="coach">
       <div className="page-head">
-        {!embedded && <h1>{pageChat ? 'AI 코치' : '모의 면접'}</h1>}
+        {!embedded && <h1>{pageChat ? 'AI 코치' : '면접 연습'}</h1>}
         {(pageChat || s) && newEntry}
       </div>
       {pageChat ? (

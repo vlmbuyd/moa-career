@@ -691,7 +691,7 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
   return (
     <div className="iv-workspace coach">
       <div className="page-head">
-        <h1>모의 면접</h1>
+        <h1>면접 연습</h1>
       </div>
       <div className="iv-tabs" aria-label="면접 도구">
         <button aria-pressed={pane === 'voice'} onClick={() => switchPane('voice')}>
@@ -754,7 +754,7 @@ function InterviewWorkspace({ state, patch, toast, go, jobId }: Props) {
             <section className="iv-panel iv-guide">
               <Mic size={22} />
               <h3>음성 면접 지침</h3>
-              <strong className="iv-included">모아에 내장 · 질문지에 자동 포함</strong>
+              <strong className="iv-included">모아에 내장, 질문지에 자동 포함</strong>
               <details className="iv-rules">
                 <summary>면접관에게 전달할 지침 보기</summary>
                 <p>{interviewRules}</p>

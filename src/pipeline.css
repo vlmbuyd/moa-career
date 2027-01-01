@@ -287,7 +287,7 @@
   color: var(--accent);
   background: var(--soft);
 }
-.board-job b[data-kind='제출·전형'] {
+.board-job b[data-kind='제출 후 진행'] {
   color: var(--blue);
   background: var(--blue-soft);
 }

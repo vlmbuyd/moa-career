@@ -78,7 +78,7 @@ test('지정한 마감 분이 시작되면 지나간 공고로, 날짜만 적은
     job('진행 전형', '면접'),
   ]
   for (const now of [new Date(2026, 11, 12, 10, 30, 30), new Date(2026, 11, 12, 23, 59, 59)]) {
-    const ids = sortApplications(rows, '진행 중', '마감·전형순', now).map((j) => j.id)
+    const ids = sortApplications(rows, '진행 중', '다가오는 일정순', now).map((j) => j.id)
     assert.deepEqual(ids, ['날짜 지정', '진행 전형', '시각 지정'])
   }
 })

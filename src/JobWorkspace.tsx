@@ -11,7 +11,7 @@ import {
   PenLine,
   Wrench,
 } from 'lucide-react'
-import Markdown from './Markdown'
+import { DocumentText, PostingFacts } from './ReadingViews'
 import PostingBody from './PostingBody'
 import CompanyBrief from './CompanyBrief'
 import { CompanyActions, companyKey } from './Company'
@@ -96,9 +96,9 @@ export function LayoutSwitch({
   docs: number
 }) {
   const items: [Layout, string][] = [
-    ...(wide ? ([['split', '나란히']] as [Layout, string][]) : []),
-    ['docs', '지원서' + (docs ? ' ' + docs : '')],
-    ['info', '공고와 회사'],
+    ...(wide ? ([['split', '지원서와 공고']] as [Layout, string][]) : []),
+    ['docs', '지원서만' + (docs ? ' ' + docs : '')],
+    ['info', '공고만'],
   ]
   return (
     <div className="jw-layout" role="group" aria-label="보는 방법">
@@ -114,7 +114,7 @@ export function LayoutSwitch({
 
 const steps: { group: WorkflowGroup; label: string }[] = [
   { group: '작성 중', label: '작성 중' },
-  { group: '제출·전형', label: '제출과 전형' },
+  { group: '제출 후 진행', label: '제출 후 진행' },
   { group: '결과 기록', label: '결과' },
 ]
 
@@ -175,7 +175,7 @@ export function StatusSteps({
             <li key={s.group} className={'jw-step ' + state}>
               {mode && !job.archived && i >= index ? (
                 <button
-                  title={s.label + (i === index ? ' 단계 바꾸기' : '로 바꾸기')}
+                  title={i === index ? s.label + ' 안에서 단계 바꾸기' : s.label + '으로 바꾸기'}
                   onClick={() => onFlow(mode)}
                 >
                   {label}
@@ -192,16 +192,16 @@ export function StatusSteps({
           {group === '작성 중' && (
             <button className="btn primary" onClick={() => onFlow('submit')}>
               <Check size={15} />
-              지원서 제출함
+              제출 완료로 표시
             </button>
           )}
-          {group === '제출·전형' && (
+          {group === '제출 후 진행' && (
             <>
               <button className="btn" onClick={() => onFlow('process')}>
-                전형 단계 변경
+                전형 단계 바꾸기
               </button>
               <button className="btn primary" onClick={() => onFlow('result')}>
-                결과 기록
+                결과 입력
               </button>
             </>
           )}
@@ -277,7 +277,7 @@ function Preview({ doc }: { doc: Doc }) {
   return (
     <>
       {failed && <p className="jw-note">원본 파일을 표시하지 못해 가져온 본문을 보여 드려요.</p>}
-      <Markdown className="jw-doc-text" text={version.text || '본문이 비어 있어요.'} />
+      <DocumentText className="jw-doc-text" text={version.text || '본문이 비어 있어요.'} />
     </>
   )
 }
@@ -333,7 +333,7 @@ export function DocPane({
             </div>
             <button className="btn" onClick={() => go('docs', { focusId: doc.id })}>
               <PenLine size={14} />
-              {locked ? '자료함에서 열기' : '열어서 편집'}
+              {locked ? '자료함에서 열기' : '자료함에서 편집'}
             </button>
           </div>
           <div className="jw-doc-body">
@@ -361,7 +361,7 @@ export function DocPane({
   )
 }
 
-type InfoTab = '공고 원문' | '회사 정보' | '기록'
+type InfoTab = '공고 원문' | '회사 정보' | '일정과 기록'
 export function InfoPane({
   job,
   state,
@@ -391,7 +391,7 @@ export function InfoPane({
     <section className="jw-pane jw-info" aria-label="공고와 회사">
       <header className="jw-pane-head">
         <nav className="jw-tabs" aria-label="공고와 회사">
-          {(['공고 원문', '회사 정보', '기록'] as InfoTab[]).map((x) => (
+          {(['공고 원문', '회사 정보', '일정과 기록'] as InfoTab[]).map((x) => (
             <button
               key={x}
               aria-current={tab === x ? 'page' : undefined}
@@ -399,7 +399,7 @@ export function InfoPane({
               onClick={() => setTab(x)}
             >
               {x}
-              {x === '기록' && others.length + events.length > 0 && (
+              {x === '일정과 기록' && others.length + events.length > 0 && (
                 <small>{others.length + events.length}</small>
               )}
             </button>
@@ -412,7 +412,7 @@ export function InfoPane({
             <div className="job-links">
               <CompanyActions job={job} web />
               <small>
-                {job.source} {job.checked && '　수집·등록일 ' + job.checked}
+                {job.source} {job.checked && ', 수집한 날 ' + job.checked}
               </small>
             </div>
             {!job.url && !job.notes ? (
@@ -421,7 +421,10 @@ export function InfoPane({
                 <p className="muted">공고 주소나 본문을 넣으면 이 Mac에 원문을 보관합니다.</p>
               </div>
             ) : (
-              <PostingBody job={job} />
+              <>
+                <PostingFacts notes={job.notes} />
+                <PostingBody job={job} />
+              </>
             )}
             <div className="jw-fold">
               <button className="text-link" aria-expanded={fitOpen} onClick={() => setFitOpen(!fitOpen)}>
@@ -432,7 +435,7 @@ export function InfoPane({
           </>
         )}
         {tab === '회사 정보' && <CompanyBrief job={job} state={state} />}
-        {tab === '기록' && (
+        {tab === '일정과 기록' && (
           <>
             <section className="jw-record">
               <h5>일정</h5>
@@ -453,7 +456,7 @@ export function InfoPane({
                       title:
                         job.company +
                         ' ' +
-                        (useDeadline ? '지원 마감' : group === '제출·전형' ? '전형 일정' : '지원 일정'),
+                        (useDeadline ? '지원 마감' : group === '제출 후 진행' ? '전형 일정' : '지원 일정'),
                       date: useDeadline ? job.deadline : iso(),
                       time: useDeadline ? job.time : undefined,
                     })

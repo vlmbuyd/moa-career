@@ -60,13 +60,14 @@ import { DialogHost } from './Dialogs'
 import { isCommitted, reviewCandidates } from './workflow'
 import './motion.css'
 import './review.css'
+import './unify.css'
 const nav = [
   { id: 'today', name: '홈', icon: LayoutDashboard },
   { id: 'jobs', name: '지원 관리', icon: BriefcaseBusiness },
   { id: 'discover', name: '맞춤 공고', icon: ScanSearch },
   { id: 'resumes', name: '이력서', icon: FileText },
   { id: 'docs', name: '자료함', icon: FolderOpen },
-  { id: 'interview', name: '면접', icon: Mic },
+  { id: 'interview', name: '면접 연습', icon: Mic },
   { id: 'chat', name: 'AI 코치', icon: MessageCircle },
 ] as const
 const secondary = [
@@ -215,7 +216,9 @@ function App({ meta }: { meta: any }) {
         `노션에서 검토할 공고 ${meta.importedHistory.imported}개를 가져오고 과거 결과 ${meta.importedHistory.updated}개를 보완했어요.`,
       )
     if (meta.importedHistory?.corrected)
-      toast(`지원일 ${meta.importedHistory.corrected}건을 수정했어요. 지난 결과에서 확인할 수 있습니다.`)
+      toast(
+        `지원일 ${meta.importedHistory.corrected}건을 수정했어요. 지원 관리의 결과에서 확인할 수 있습니다.`,
+      )
     if (meta.importedHistory?.errors?.length)
       toast('일부 기록을 가져오지 못했어요. 원본은 보관함에 남아 있습니다.')
     if (meta.failedSubmissions)

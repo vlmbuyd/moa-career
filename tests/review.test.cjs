@@ -28,7 +28,7 @@ test('추천은 오늘 남은 시간부터 정렬하고 마감과 미정을 분�
   ])
   assert.deepEqual(get('새 공고 먼저')[0], ['읽지 않은 공고', ['미정']])
   jobs[3].priority = '우선 지원'
-  assert.deepEqual(get('추천순')[0], ['우선 검토', ['다음 달']])
+  assert.deepEqual(get('추천순')[0], ['잘 맞는 공고', ['다음 달']])
 })
 test('추천 근거는 지원 조언, 쓰레기통, 과거 버전과 구분한다', () => {
   const state = initial()

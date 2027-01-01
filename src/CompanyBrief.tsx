@@ -141,7 +141,7 @@ export default function CompanyBrief({ job, state }: { job: Job; state?: State }
         {deep && (
           <>
             <p className="prep-meta">
-              AI 조사 {new Date(deep.at).toLocaleString('ko-KR')} · 각 원문도 함께 읽어 주세요.
+              AI 조사 {new Date(deep.at).toLocaleString('ko-KR')}, 각 원문도 함께 읽어 주세요.
             </p>
             <div className="brief-facts">
               {deep.facts.map((f: any, i: number) => (

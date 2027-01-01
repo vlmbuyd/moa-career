@@ -1,0 +1,94 @@
+/* Shared screen rules (see AGENTS.md). Loaded after the page styles so every tab page reads the same. */
+
+/* Page head: one title size and weight, one short muted line under it. */
+.page-head h1 {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.page-head p {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* A switch between views of one page is an underline tab, everywhere. */
+.resume-tools nav,
+.iv-workspace.iv-workspace .iv-tabs {
+  gap: 22px;
+}
+.resume-tools nav button,
+.iv-workspace.iv-workspace .iv-tabs > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 2px 11px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.resume-tools nav button[aria-pressed='true'],
+.iv-workspace.iv-workspace .iv-tabs > button[aria-pressed='true'] {
+  background: none;
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 650;
+}
+.resume-tools {
+  padding-bottom: 0;
+  align-items: flex-end;
+}
+.resume-tools .search-input {
+  margin-bottom: 8px;
+}
+.iv-workspace.iv-workspace .iv-tabs {
+  padding-bottom: 0;
+}
+
+/* Links that open a web page are quiet outline buttons, not colored fills. */
+.company-actions:not(.quick) button {
+  background: var(--card);
+  border: 1px solid var(--control-line);
+  color: var(--body);
+  font-weight: 500;
+}
+.company-actions:not(.quick) button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* Containers stay quiet so only the selected state, the main button and deadlines carry color. */
+.job-workspace .jw-status {
+  background: var(--card);
+}
+.deadline-lane .deadline-entry,
+.deadline-lane .deadline-entry.focus-banner {
+  background: var(--card);
+  border-color: var(--line);
+}
+.deadline-lane .deadline-entry:hover {
+  background: var(--hover);
+  border-color: var(--control-line);
+}
+.deadline-lane[data-tone] > header h2 strong {
+  color: var(--tone);
+}
+
+/* 내 지원 기준 lines up with the other pages instead of sitting in a narrower centered column. */
+.profile-page {
+  max-width: none;
+  margin: 0;
+}
+.profile-page .profile-form {
+  max-width: 980px;
+}
+
+/* A field wrapped in its bold label still shows the user's text at normal weight. */
+label :is(input, textarea, select),
+label.field :is(input, textarea, select),
+label button.moa-select {
+  font-weight: 400;
+}

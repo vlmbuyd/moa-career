@@ -283,7 +283,7 @@ export default function BrowserPane() {
         aria-valuemax={maximum(viewport)}
         aria-valuenow={width}
         aria-valuetext={'오른쪽 ' + Math.round((width / viewport) * 100) + '%'}
-        title="좌우로 끌어 너비 조절 · 두 번 클릭하면 반반"
+        title="좌우로 끌어 너비 조절, 두 번 클릭하면 반반"
         onPointerDown={startDrag}
         onPointerMove={move}
         onPointerUp={release}
@@ -300,11 +300,11 @@ export default function BrowserPane() {
             <div className="mb-location">
               <div>
                 <strong>
-                  {archive.company} · {reading ? '저장한 본문' : '저장한 원문'}
+                  {archive.company}, {reading ? '저장한 본문' : '저장한 원문'}
                 </strong>
                 <span>
                   {state.loading ? '여는 중…' : '오프라인'}
-                  {archive.savedAt && ' · ' + new Date(archive.savedAt).toLocaleDateString('ko-KR')}
+                  {archive.savedAt && ', ' + new Date(archive.savedAt).toLocaleDateString('ko-KR')}
                 </span>
               </div>
             </div>
@@ -424,7 +424,7 @@ export default function BrowserPane() {
           </div>
         ) : dragging ? (
           <span className="mb-size">
-            {Math.round(((viewport - width) / viewport) * 100)}% · {Math.round((width / viewport) * 100)}%
+            {Math.round(((viewport - width) / viewport) * 100)}% 대 {Math.round((width / viewport) * 100)}%
           </span>
         ) : null}
       </div>
