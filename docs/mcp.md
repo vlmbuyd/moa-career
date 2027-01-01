@@ -54,7 +54,7 @@ ELECTRON_RUN_AS_NODE = "1"
 | `moa_list_recommendations`                    | 검토 전, 거절한 공고, 보관한 공고 중 한 목록을 읽습니다.                                                                 |
 | `moa_create_job` / `moa_update_job`           | 공고를 검토 전 목록에 등록하거나 기존 공고에서 요청한 필드만 수정합니다.                                                 |
 | `moa_decide_recommendation`                   | 사용자가 지정한 공고를 승인하거나 거절하거나 다시 검토하도록 옮깁니다.                                                   |
-| `moa_create_document` / `moa_update_document` | 공통 또는 회사 자료함에 문서를 만들거나, 제목을 고치거나, 새 본문 버전을 추가합니다.                                     |
+| `moa_create_document` / `moa_update_document` | 공통 또는 회사 자료함에 문서를 만들거나, 제목을 고치거나, 새 본문 버전이나 Mac의 PDF 파일 버전을 추가합니다.             |
 | `moa_copy_document`                           | 원본의 특정 버전을 회사 자료함에 복사하고 원본과 버전 ID를 연결합니다.                                                   |
 | `moa_update_profile`                          | 내 지원 목표와 선호, 강점, 피하고 싶은 환경과 회고 중 지정한 항목을 수정합니다.                                          |
 | `moa_list_changes`                            | 최근 편집 결과를 조회합니다. `requestId`를 지정하면 해당 요청의 처리 상태를 읽습니다.                                    |
@@ -83,6 +83,32 @@ ELECTRON_RUN_AS_NODE = "1"
   }
 }
 ```
+
+## Mac의 PDF를 문서로 넣기
+
+`moa_create_document`와 `moa_update_document`에 `text` 대신 `filePath`를 넣으면 Mac에 있는 PDF를 앱의 ‘파일 버전 추가’와 같은 버전으로 보관합니다. 원본 보기에서 레이아웃이 그대로 보이고, 읽을 수 있는 글은 본문으로 함께 저장합니다. 새 문서에서 `title`을 비우면 파일 이름을 제목으로 씁니다.
+
+```json
+{
+  "name": "moa_update_document",
+  "arguments": {
+    "requestId": "cashnote-resume-pdf-002",
+    "client": "Claude",
+    "id": "문서 ID",
+    "expectedVersionId": "읽은 버전 ID",
+    "filePath": "/Users/이름/Desktop/캐시노트 이력서.pdf"
+  }
+}
+```
+
+MCP가 요청을 받을 때 PDF를 모아 보관함의 수신함에 복사합니다. 모아가 꺼져 있으면 다음에 열 때 반영하고, 그사이 원본을 옮기거나 지워도 됩니다. 다음 파일은 거절합니다.
+
+- 전체 경로가 아니거나 확장자가 `.pdf`가 아닌 파일, 또는 내용이 PDF가 아닌 파일
+- 64MB보다 크거나 비어 있는 파일
+- 심볼릭 링크로 가리킨 파일과 모아 보관함 안의 파일
+- `text`와 `filePath`를 함께 보낸 요청
+
+제출본 잠금, `expectedVersionId` 확인, 같은 `requestId`의 중복 방지는 본문 요청과 같습니다. 본문 글을 읽지 못한 PDF도 원본은 보관하고 접수 결과에 `warning`으로 알려 줍니다.
 
 `moa_decide_recommendation`은 사용자가 해당 공고에 대해 직접 선택한 `decision`과 `userConfirmed: true`를 함께 받습니다. `accepted`는 작성 중으로, `rejected`는 거절 목록으로, `pending`은 검토 전으로 옮깁니다. 공고를 자동으로 수집하거나 다른 필드를 고치는 작업에서는 지원 여부를 변경하지 않습니다.
 

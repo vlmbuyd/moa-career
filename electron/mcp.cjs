@@ -34,6 +34,13 @@ const jobFields = {
   priority: { type: 'string', enum: ['우선 지원', '함께 지원', '조건 확인'] },
   status: { type: 'string', enum: ['모집 중', '재확인', '마감'] },
 }
+const filePath = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 1024,
+  description:
+    'Mac에 있는 PDF 파일의 전체 경로입니다. 예: /Users/이름/Desktop/이력서.pdf. 64MB까지 받습니다.',
+}
 const docKind = { type: 'string', enum: ['이력서', '자기소개서', '포트폴리오', '경험', '기타'] }
 const profileFields = Object.fromEntries(
   ['goal', 'strengths', 'preferences', 'avoid', 'lessons'].map((key) => [key, shortText]),
@@ -66,9 +73,9 @@ const tools = [
   ),
   editTool(
     'moa_create_document',
-    '공통 또는 회사 자료함에 문서를 만들고 텍스트를 첫 버전으로 저장합니다.',
-    { title: str, kind: docKind, text: textBody, jobId: str, company: str },
-    ['title', 'kind', 'text'],
+    '공통 또는 회사 자료함에 문서를 만들고 텍스트나 Mac의 PDF 파일을 첫 버전으로 저장합니다. text와 filePath 중 하나를 넣으세요. PDF는 원본 보기에서 레이아웃 그대로 보이고, filePath를 쓰면 title을 비워 둘 때 파일 이름을 제목으로 씁니다.',
+    { title: str, kind: docKind, text: textBody, filePath, jobId: str, company: str },
+    ['kind'],
   ),
   editTool(
     'moa_copy_document',
@@ -78,8 +85,8 @@ const tools = [
   ),
   editTool(
     'moa_update_document',
-    '자료 제목을 수정하거나 본문을 새 버전으로 저장합니다. 읽은 버전 ID를 expectedVersionId에 넣으세요. 제출본은 보호됩니다.',
-    { id: str, title: str, text: textBody, expectedVersionId: str },
+    '자료 제목을 수정하거나 본문 또는 Mac의 PDF 파일을 새 버전으로 저장합니다. PDF는 filePath에 전체 경로를 넣으세요. 읽은 버전 ID를 expectedVersionId에 넣으세요. 제출본은 보호됩니다.',
+    { id: str, title: str, text: textBody, filePath, expectedVersionId: str },
     ['id', 'expectedVersionId'],
   ),
   editTool(
@@ -227,21 +234,38 @@ function queueEdit(root, state, item) {
       return false
     }
   }
+  let upload
   if (!pending()) {
-    editChanges(state, item)
-    fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 })
-    const temp = target + '.' + randomUUID() + '.part'
-    fs.writeFileSync(temp, JSON.stringify(item), { flag: 'wx', mode: 0o600, flush: true })
+    const files = item.args.filePath && require('./mcp-files.cjs')
+    // Check the request against the saved state before copying the PDF.
+    editChanges(state, files ? { ...item, upload: files.sourcePath(item.args.filePath) } : item)
+    if (files) item = { ...item, upload: (upload = files.stagePdf(root, item.args.filePath)) }
+    let written = false
     try {
-      fs.linkSync(temp, target)
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error
-      pending()
+      fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 })
+      const temp = target + '.' + randomUUID() + '.part'
+      fs.writeFileSync(temp, JSON.stringify(item), { flag: 'wx', mode: 0o600, flush: true })
+      try {
+        fs.linkSync(temp, target)
+        written = true
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error
+        pending()
+      } finally {
+        fs.unlinkSync(temp)
+      }
     } finally {
-      fs.unlinkSync(temp)
+      if (files && !written) files.removeStaged(root, upload)
     }
+    if (!written) upload = undefined
   }
-  return { queued: true, requestId: item.args.requestId, status: 'queued' }
+  return {
+    queued: true,
+    requestId: item.args.requestId,
+    status: 'queued',
+    ...(upload && { file: { title: upload.title, bytes: upload.size } }),
+    ...(upload?.warning && { warning: upload.warning }),
+  }
 }
 function docLocked(doc, job) {
   if (doc.locked || doc.submittedAt) return true
@@ -263,7 +287,7 @@ function docLocked(doc, job) {
   )
 }
 function editChanges(state, item, at = new Date().toISOString()) {
-  const { action, args, hash } = item
+  const { action, args, hash, upload } = item
   const safe = makeEdit(action, args)
   if (hash !== safe.hash) throw Error('접수한 요청의 내용이 달라졌어요.')
   const source = 'MCP' + (args.client ? ' · ' + args.client : '')
@@ -358,12 +382,17 @@ function editChanges(state, item, at = new Date().toISOString()) {
   }
   const prev = state.docs.find((d) => d.id === args.id && !d.trashedAt)
   if (args.id && !prev) throw Error('수정할 자료를 찾지 못했어요.')
+  if (fields.text && fields.filePath) throw Error('text와 filePath 중 하나만 보내 주세요.')
+  if (!prev && !fields.text && !fields.filePath)
+    throw Error('새 문서에는 본문(text)이나 PDF 경로(filePath)가 필요해요.')
+  if (!prev && !fields.title?.trim() && !fields.filePath) throw Error('새 문서의 제목을 입력해 주세요.')
+  if (fields.filePath && !upload?.title) throw Error('PDF 파일을 읽지 못했어요. 다시 요청해 주세요.')
   const job = state.jobs.find((j) => j.id === (prev?.jobId || fields.jobId))
   if (fields.jobId && (!job || job.archived)) throw Error('연결할 공고를 찾지 못했어요.')
   const doc = prev || {
     id: entityId,
     kind: fields.kind,
-    title: fields.title.trim(),
+    title: fields.title?.trim() || upload.title,
     company: job?.company || fields.company?.trim(),
     jobId: job?.id,
     versions: [],
@@ -381,6 +410,23 @@ function editChanges(state, item, at = new Date().toISOString()) {
       { id: versionId, text: fields.text, label: source, file: local, createdAt: at },
     ]
     file = { path: local, text: fields.text }
+  }
+  if (fields.filePath) {
+    const versionId = entityId + '-v'
+    const folder = require('./mcp-files.cjs').versionFolder(args.requestId)
+    const local = 'Documents/' + folder + '/' + upload.name
+    next.versions = [
+      ...doc.versions,
+      {
+        id: versionId,
+        text: upload.text || '',
+        file: local,
+        sha256: upload.sha256,
+        label: source + ' · 파일 가져오기',
+        createdAt: at,
+      },
+    ]
+    file = { path: local, from: upload.staged }
   }
   return {
     changes: { docs: prev ? state.docs.map((d) => (d === prev ? next : d)) : [next, ...state.docs] },

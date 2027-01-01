@@ -114,19 +114,25 @@ function library(root) {
       }
       if (item.type === 'edit') {
         const { makeEdit, editChanges, receiptFor } = require('./mcp.cjs')
+        const files = item.upload && require('./mcp-files.cjs')
         let request
         try {
           request = makeEdit(item.action, item.args)
           if (request.hash !== item.hash) throw Error('접수한 요청과 내용이 다릅니다.')
           if (receiptFor(request, state)) {
+            if (files) files.removeStaged(root, item.upload)
             fs.unlinkSync(f)
             continue
           }
         } catch (error) {
           if (error.code) throw error
+          if (files) files.removeStaged(root, item.upload)
           fs.renameSync(f, f + '.invalid')
           continue
         }
+        // A PDF sent by path waits in inbox/files until this request is applied.
+        const staged = files && request.args.filePath ? files.checkStaged(root, item.upload) : false
+        if (staged) request.upload = item.upload
         const at = new Date().toISOString()
         const receipt = {
           requestId: request.args.requestId,
@@ -141,7 +147,8 @@ function library(root) {
           if (result.file) {
             const target = path.join(root, result.file.path)
             fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 })
-            fs.writeFileSync(target, result.file.text, { mode: 0o600, flush: true })
+            if (result.file.from) fs.renameSync(staged, target)
+            else fs.writeFileSync(target, result.file.text, { mode: 0o600, flush: true })
           }
           changes = result.changes
           receipt.status = 'applied'
@@ -153,6 +160,7 @@ function library(root) {
         }
         changes.mcpChanges = [receipt, ...(state.mcpChanges || [])]
         patch(changes)
+        if (files && receipt.status !== 'applied') files.removeStaged(root, item.upload)
         for (const key of Object.keys(changes)) changed.add(key)
       } else if (item.type === 'interview') {
         const { recordInterview } = require('./interviews.cjs')
@@ -219,6 +227,7 @@ function library(root) {
       }
       fs.unlinkSync(f)
     }
+    require('./mcp-files.cjs').cleanStaged(root)
     return Object.fromEntries([...changed].map((k) => [k, state[k]]))
   }
   return { get: () => state, patch, receive }
