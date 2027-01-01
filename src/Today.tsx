@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, CalendarDays, ChevronRight, Plus, Search, Clock3 } from 'lucide-react'
 import { Mark } from './Company'
-import { active, iso, nice, dday, deadlineTone, gap, type Tools } from './shared'
+import { active, iso, nice, dday, gap, type Tools } from './shared'
 import { fitSummary } from './review'
 import './pipeline.css'
 import {
@@ -33,7 +33,7 @@ export default function Today({ state: s, go, openJob }: Tools) {
     .slice(0, 4)
   const pending = reviewCandidates(s).pending
   const pendingCount = pending.length
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState('')
   const deadlines = [
     ...due,
     ...pending.filter(
@@ -48,14 +48,21 @@ export default function Today({ state: s, go, openJob }: Tools) {
       (a.deadline + (a.time || '24')).localeCompare(b.deadline + (b.time || '24')) ||
       Number(isCommitted(b)) - Number(isCommitted(a)),
   )
-  const [within, setWithin] = useState<number>()
-  const inRange = (days: number) => deadlines.filter((j) => gap(j.deadline) <= days)
-  const board = within === undefined ? deadlines : inRange(within)
-  const visible = within === undefined ? deadlines.slice(0, Math.max(3, inRange(0).length)) : [...board]
-  if (within === undefined && focus && !visible.includes(focus)) {
-    if (visible.length === 3 && gap(visible[2].deadline) > 0) visible.pop()
-    visible.push(focus)
+  // Three lanes that do not overlap, so each posting shows once.
+  const span = (from: number, to: number) => {
+    const at = (n: number) => {
+      const d = new Date()
+      d.setDate(d.getDate() + n)
+      return d.getMonth() + 1 + '월 ' + d.getDate() + '일'
+    }
+    return from === to ? at(from) : at(from) + '부터 ' + at(to) + '까지'
   }
+  const lanes = [
+    { label: '오늘 마감', from: -Infinity, to: 0, tone: 'today', range: span(0, 0) },
+    { label: '3일 이내', from: 1, to: 3, tone: 'soon', range: span(1, 3) },
+    { label: '7일 이내', from: 4, to: 7, tone: 'week', range: span(4, 7) },
+  ]
+  const later = deadlines.filter((j) => gap(j.deadline) > 7)
   // What to check before applying, or what is left to do on a draft.
   const hint = (j: (typeof deadlines)[number]) => {
     if (isCommitted(j)) return nextAction(j, s)
@@ -83,24 +90,75 @@ export default function Today({ state: s, go, openJob }: Tools) {
           </button>
         </div>
       </header>
-      <section className="stat-tiles" aria-label="지원 현황">
-        {(
-          [
-            [0, '오늘 마감', 'today'],
-            [3, '3일 이내', 'soon'],
-            [7, '7일 이내', 'week'],
-          ] as const
-        ).map(([days, label, tone]) => (
-          <button
-            key={days}
-            data-tone={inRange(days).length ? tone : undefined}
-            aria-pressed={within === days}
-            onClick={() => setWithin(within === days ? undefined : days)}
-          >
-            <span>{label}</span>
-            <strong>{inRange(days).length}</strong>
+      <section className="deadline-lanes" aria-label="마감이 가까운 공고">
+        {lanes.map((lane) => {
+          const items = deadlines.filter((j) => lane.from <= gap(j.deadline) && gap(j.deadline) <= lane.to)
+          const open = expanded === lane.label
+          return (
+            <div
+              key={lane.label}
+              className="deadline-lane"
+              data-tone={items.length ? lane.tone : undefined}
+            >
+              <header>
+                <h2>
+                  {lane.label} <strong>{items.length}</strong>
+                </h2>
+                <small>{lane.range}</small>
+              </header>
+              {items.length ? (
+                (open ? items : items.slice(0, 4)).map((j) => (
+                  <button
+                    key={j.id}
+                    className={'deadline-entry' + (j === focus ? ' focus-banner' : '')}
+                    onClick={() => (isCommitted(j) ? openJob(j.id) : go('discover', { jobId: j.id }))}
+                  >
+                    <span className="deadline-when">
+                      <b>{gap(j.deadline) === 0 ? '오늘 마감' : dday(j.deadline)}</b>
+                      <small>
+                        {Number(j.deadline.slice(5, 7))}월 {Number(j.deadline.slice(8))}일 {j.time}
+                      </small>
+                    </span>
+                    <span className="deadline-company">
+                      <Mark job={j} />
+                      <span className="deadline-name">
+                        <b title={j.company}>{j.company}</b>
+                        <small title={j.role}>{j.role}</small>
+                      </span>
+                    </span>
+                    <span className="deadline-hint">
+                      {isCommitted(j) ? (
+                        <em className={readyCount(j.id) ? 'ready' : 'missing'}>
+                          {readyCount(j.id) ? '서류 ' + readyCount(j.id) + '개' : '서류 없음'}
+                        </em>
+                      ) : (
+                        <em className="review-label">추천 검토</em>
+                      )}
+                      {hint(j)}
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <p className="lane-empty">마감하는 공고가 없어요.</p>
+              )}
+              {items.length > 4 && (
+                <button
+                  className="text-link more-dates"
+                  onClick={() => setExpanded(open ? '' : lane.label)}
+                >
+                  {open ? '접기' : items.length - 4 + '건 더 보기'}
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </section>
+      <section className="home-summary" aria-label="지원 현황">
+        {later.length > 0 && (
+          <button onClick={() => go('planner')}>
+            <CalendarDays size={15} />그 뒤 마감 <strong>{later.length}</strong>
           </button>
-        ))}
+        )}
         {(
           [
             ['작성 중', writing.length],
@@ -109,61 +167,10 @@ export default function Today({ state: s, go, openJob }: Tools) {
           ] as const
         ).map(([label, value]) => (
           <button key={label} onClick={() => go('jobs', { filter: label })}>
-            <span>
-              {label}
-              <ChevronRight size={14} />
-            </span>
-            <strong>{value}</strong>
+            {label} <strong>{value}</strong>
+            <ChevronRight size={14} />
           </button>
         ))}
-      </section>
-      <section className="panel home-section deadline-board">
-        <header>
-          <h2>
-            {within === undefined ? '다가오는 마감' : within ? within + '일 이내 마감' : '오늘 마감'}{' '}
-            <small>{board.length}</small>
-          </h2>
-          <button className="text-link" onClick={() => go('planner')}>
-            <CalendarDays size={15} />
-            지원 일정
-          </button>
-        </header>
-        {(expanded ? board : visible).map((j) => (
-          <button
-            key={j.id}
-            className={'deadline-entry ' + (j === focus ? 'focus-banner' : '')}
-            onClick={() => (isCommitted(j) ? openJob(j.id) : go('discover', { jobId: j.id }))}
-          >
-            <span className="time-left" data-tone={deadlineTone(gap(j.deadline))}>
-              <b>{gap(j.deadline) === 0 ? '오늘 마감' : dday(j.deadline)}</b>
-              <small>
-                {Number(j.deadline.slice(5, 7))}월 {Number(j.deadline.slice(8))}일 {j.time}
-              </small>
-            </span>
-            <Mark job={j} />
-            <span className="deadline-name">
-              <b>{j.company}</b>
-              <small>{j.role}</small>
-            </span>
-            <span className="deadline-hint">{hint(j)}</span>
-            <span className={isCommitted(j) ? 'writing-label' : 'review-label'}>
-              {isCommitted(j) ? '작성 중' : '추천 검토'}
-            </span>
-            <ChevronRight size={15} />
-          </button>
-        ))}
-        {!board.length && (
-          <p className="muted">
-            {deadlines.length
-              ? '이 기간에 마감하는 공고가 없어요.'
-              : '마감일이 정해진 지원서나 추천 공고가 없어요.'}
-          </p>
-        )}
-        {board.length > visible.length && (
-          <button className="text-link more-dates" onClick={() => setExpanded(!expanded)}>
-            {expanded ? '접기' : '마감 ' + (board.length - visible.length) + '건 더 보기'}
-          </button>
-        )}
       </section>
       <div className="home-columns">
         <div className="stack">

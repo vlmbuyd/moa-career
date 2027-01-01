@@ -497,3 +497,191 @@
 .update-body .actions {
   justify-content: flex-end;
 }
+
+/* Home: three deadline lanes that do not overlap, then the counts that lead to 지원 관리. */
+.deadline-lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.deadline-lane {
+  --tone: var(--muted);
+  --tint: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.deadline-lane[data-tone='today'] {
+  --tone: var(--danger);
+  --tint: var(--danger-soft);
+}
+.deadline-lane[data-tone='soon'] {
+  --tone: var(--amber);
+  --tint: var(--amber-soft);
+}
+.deadline-lane[data-tone='week'] {
+  --tone: var(--blue);
+  --tint: var(--blue-soft);
+}
+.deadline-lane > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 4px;
+}
+.deadline-lane h2 {
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.deadline-lane h2 strong {
+  margin-left: 4px;
+  font-size: 20px;
+  color: var(--tone);
+}
+.deadline-lane > header small {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}
+.deadline-lane .deadline-entry,
+.deadline-lane .deadline-entry.focus-banner {
+  display: grid;
+  flex: none;
+  justify-content: stretch;
+  align-items: start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 11px 12px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--tint);
+  box-shadow: none;
+  color: var(--body);
+  font-size: 14px;
+  overflow: hidden;
+}
+.deadline-lane .deadline-entry:hover {
+  border-color: var(--tone);
+}
+.deadline-lane .deadline-when {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.deadline-lane .deadline-when b {
+  color: var(--tone);
+  font-weight: 700;
+  font-size: 13px;
+}
+.deadline-lane .deadline-when small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.deadline-lane .deadline-company {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.deadline-lane .deadline-name {
+  display: grid;
+  min-width: 0;
+}
+.deadline-lane .deadline-name :is(b, small) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.deadline-lane .deadline-name small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.deadline-lane .deadline-hint {
+  -webkit-line-clamp: 2;
+}
+.deadline-lane .deadline-hint em {
+  font-style: normal;
+  font-weight: 600;
+  margin-right: 6px;
+  color: var(--accent);
+}
+.deadline-lane .deadline-hint em.missing {
+  color: var(--danger);
+}
+.deadline-lane .deadline-hint em.review-label {
+  padding: 0;
+  background: none;
+  color: var(--muted);
+}
+.deadline-lane .lane-empty {
+  padding: 10px 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.deadline-lane .more-dates {
+  align-self: center;
+  padding: 4px;
+}
+.home-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.home-summary button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 13.5px;
+  color: var(--body);
+}
+.home-summary button:hover {
+  background: var(--hover);
+}
+.home-summary strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+@container workspace (max-width: 900px) {
+  .deadline-lanes {
+    gap: 8px;
+  }
+  .deadline-lane {
+    padding: 12px 10px 10px;
+  }
+  .deadline-lane > header {
+    flex-wrap: wrap;
+  }
+  .deadline-lane > header small {
+    text-align: left;
+  }
+  .deadline-lane .deadline-company .mark {
+    display: none;
+  }
+  .deadline-lane .deadline-hint {
+    -webkit-line-clamp: 1;
+  }
+}
+@container workspace (max-width: 560px) {
+  .deadline-lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.page-head .actions .scope-switch {
+  margin: 0 4px 0 0;
+}

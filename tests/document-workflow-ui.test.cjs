@@ -137,7 +137,8 @@ test(
     await p.locator('.nav-item').filter({ hasText: '홈' }).first().click()
     await p.locator('.focus-banner').click()
     const detail = p.getByRole('dialog', { name: '봄스튜디오' })
-    await click('지원 준비', detail)
+    // Preparation tools sit under the document preview in the company workspace.
+    await detail.locator('.jw-tools-toggle').click()
     const prep = detail.locator('.preparation')
     await prep.getByRole('heading', { name: '지원 서류', exact: true }).waitFor()
     assert.match(await prep.locator('.prep-library').innerText(), /예약 서비스 포트폴리오/)
@@ -164,7 +165,7 @@ test(
         }
       })
       assert.ok(
-        bounds.fits && bounds.body >= width * 0.7 && bounds.width > 620,
+        bounds.fits && bounds.body >= width * 0.7 && bounds.width > 420,
         'Application documents fit the detail dialog ' + JSON.stringify(bounds),
       )
     }

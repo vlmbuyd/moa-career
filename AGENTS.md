@@ -7,3 +7,9 @@ Example: Improve job recommendations with company culture and deadline groups
 # Resume work
 
 When a task edits a resume stored in Moa, follow `skills/moa-resume/SKILL.md`. The app's resume studio loads `skills/moa-resume/principles.md` as its system prompt, so change the rules there and both stay in sync.
+
+# Screen rules
+
+- A company card opens on what the user acts on: the application documents, the application status, the saved posting and company information. Keep other tools one click away (the 서류 준비 fold, the 기록 tab) instead of stacking them on the first screen.
+- Show a document by reading it in place. Leave the editor for 자료함.
+- Never drop a feature or saved data when simplifying a screen. Move it and say where it went.

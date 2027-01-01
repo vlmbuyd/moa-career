@@ -8,6 +8,7 @@ import PostingBody from './PostingBody'
 import CompanyOverview from './CompanyOverview'
 import CompanyBrief from './CompanyBrief'
 import Preparation from './Preparation'
+import { DocPane, InfoPane, LayoutSwitch, StatusSteps, jobDocs, useWorkspaceLayout } from './JobWorkspace'
 import { Mark, CompanyActions, companyKey, useBrand } from './Company'
 import { useState, useEffect, useRef, useId, type ReactNode } from 'react'
 import Select from './Select'
@@ -25,18 +26,15 @@ import {
   ArchiveRestore,
   List,
   LayoutGrid,
-  CalendarPlus,
   Check,
   ChevronRight,
   Globe2,
   Link2,
-  Mic,
   PenLine,
   Plus,
   RefreshCw,
   Search,
   Settings2,
-  FileText,
 } from 'lucide-react'
 import {
   call,
@@ -270,6 +268,16 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
           </p>
         </div>
         <div className="actions">
+          <div className="scope-switch" role="group" aria-label="보는 방법">
+            <button aria-pressed={scope === 'stage'} onClick={() => setScope('stage')}>
+              <ListFilter size={15} />
+              단계별
+            </button>
+            <button aria-pressed={scope === 'company'} onClick={() => setScope('company')}>
+              <Building2 size={15} />
+              회사별
+            </button>
+          </div>
           <button className="btn" onClick={() => go('discover')}>
             <Search size={15} />
             맞춤 공고
@@ -279,16 +287,6 @@ export function Jobs({ state: s, go, openJob, filter }: Tools & { filter?: strin
             공고 추가
           </button>
         </div>
-      </div>
-      <div className="scope-switch" role="group" aria-label="보는 방법">
-        <button aria-pressed={scope === 'stage'} onClick={() => setScope('stage')}>
-          <ListFilter size={15} />
-          단계별
-        </button>
-        <button aria-pressed={scope === 'company'} onClick={() => setScope('company')}>
-          <Building2 size={15} />
-          회사별
-        </button>
       </div>
       {scope === 'company' ? <CompanyBoard state={s} go={go} openJob={openJob} /> : byStage()}
     </>
@@ -1315,54 +1313,6 @@ function FlowForm({
 }
 
 // The documents and other postings for this company, visible from every tab.
-function JobGlance({
-  job,
-  state,
-  open,
-  show,
-}: {
-  job: Job
-  state: State
-  open: (id?: string) => void
-  show: (section: string) => void
-}) {
-  const docs = state.docs
-    .filter((d) => !d.trashedAt && (d.jobId === job.id || (!d.jobId && d.draftOriginJobId === job.id)))
-    .sort((a, b) => a.kind.localeCompare(b.kind))
-  const others = state.jobs.filter(
-    (j) => j.id !== job.id && !j.archived && companyKey(j.company) === companyKey(job.company),
-  )
-  return (
-    <div className="job-glance">
-      <div>
-        <span>준비한 서류</span>
-        {docs.length ? (
-          docs.map((d) => (
-            <button key={d.id} className="glance-chip" onClick={() => show('지원 준비')}>
-              <FileText size={13} />
-              {d.kind} v{d.versions.length}
-            </button>
-          ))
-        ) : (
-          <button className="text-link" onClick={() => show('지원 준비')}>
-            아직 없어요. 지원 준비에서 만들기
-          </button>
-        )}
-      </div>
-      {!!others.length && (
-        <div>
-          <span>같은 회사 공고</span>
-          {others.map((j) => (
-            <button key={j.id} className="glance-chip" onClick={() => open(j.id)}>
-              {j.role}
-              <small>{statusLabel(j)}</small>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
 export function JobDialog({
   id,
   close,
@@ -1377,9 +1327,8 @@ export function JobDialog({
     [edit, setEdit] = useState(!existing),
     [busy, setBusy] = useState(false)
   const job = edit ? formJob : existing || formJob
-  const [section, setSection] = useState(
-    workflowGroup(existing?.stage || '') === '작성 중' ? '지원 준비' : '공고',
-  )
+  const [section, setSection] = useState<'공고 원문' | '회사 정보' | '기록'>('공고 원문')
+  const view = useWorkspaceLayout()
   const [flow, setFlow] = useState<StepMode>()
   const group = workflowGroup(job.stage)
   const brand = useBrand(job)
@@ -1572,7 +1521,7 @@ export function JobDialog({
       const entry = changeWorkflow(existing, next, new Date().toISOString())
       if (await persist(entry)) {
         set(entry)
-        if (workflowGroup(next.stage) === '작성 중') setSection('지원 준비')
+        if (workflowGroup(next.stage) === '작성 중') view.choose(view.wide ? 'split' : 'docs')
         setFlow(undefined)
         toast('지원 기록을 저장했어요.')
       }
@@ -1586,7 +1535,7 @@ export function JobDialog({
     try {
       await call('decideJob', { id: job.id, decision })
       if (decision === 'accepted') {
-        setSection('지원 준비')
+        view.choose(view.wide ? 'split' : 'docs')
         toast('작성 중에 추가했어요.')
       } else {
         close()
@@ -1789,60 +1738,54 @@ export function JobDialog({
         </form>
       </Modal>
     )
+  const history = (
+    <section className="flow-history">
+      <h5>지원 단계 변경 기록</h5>
+      {job.history?.length ? (
+        <ol>
+          {job.history.map((h, i) => (
+            <li key={h.at + i}>
+              <time>{h.beforeChange ? '변경 직전 상태' : new Date(h.at).toLocaleString('ko-KR')}</time>
+              <b>{statusLabel(h)}</b>
+              {(h.appliedAt || h.closedAt) && (
+                <small>
+                  {h.appliedAt && '제출 ' + dateLabel(h.appliedAt)}{' '}
+                  {h.closedAt && '종료 ' + dateLabel(h.closedAt)}
+                </small>
+              )}
+              {h.resultNote && <p>{h.resultNote}</p>}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="muted">아직 기록한 변경이 없어요.</p>
+      )}
+    </section>
+  )
+  const docCount = jobDocs(s, job).length
   return (
-    <Modal wide className="job-detail" title={job.company} company={job} close={close}>
-      <div className="job-head">
-        <div>
-          <h3>{job.role}</h3>
+    <Modal wide className="job-detail job-workspace" title={job.company} company={job} close={close}>
+      <div className="jw-head">
+        <div className="jw-title">
+          <h3 title={job.role}>{job.role}</h3>
           <div className="job-info">
-            <b>{statusLabel(job)}</b>
-            {!isCommitted(job) && <Recommendation value={job.priority} />}
-            {(!isCommitted(job) || group === '작성 중') && (
-              <>
-                {job.status && !['미확인', '재확인'].includes(job.status) && (
-                  <span>{displayStatus(job.status)}</span>
-                )}
-                <span>
-                  {nice(job.deadline)} {job.time}
-                </span>
-                {job.deadline && <Due job={job} />}
-              </>
+            {job.deadline && (
+              <span>
+                마감 {nice(job.deadline)} {job.time}
+              </span>
             )}
-            {group === '제출·전형' && <span>지원일 {dateLabel(recordedDate(job, 'appliedAt'))}</span>}
+            {job.deadline && (!isCommitted(job) || group === '작성 중') && <Due job={job} />}
+            {!isCommitted(job) && <Recommendation value={job.priority} />}
+            {(!isCommitted(job) || group === '작성 중') &&
+              job.status &&
+              !['미확인', '재확인'].includes(job.status) && <span>{displayStatus(job.status)}</span>}
+            {group && group !== '작성 중' && (
+              <span>지원일 {dateLabel(recordedDate(job, 'appliedAt'))}</span>
+            )}
           </div>
         </div>
-        <div className="stage-actions">
-          {!job.archived && !flow && !isCommitted(job) && (
-            <>
-              {decisionOf(job) !== 'rejected' && (
-                <button className="btn" onClick={() => void decide('rejected')}>
-                  추천에서 제외
-                </button>
-              )}
-              <button className="btn primary" onClick={() => void decide('accepted')}>
-                지원 준비 시작
-              </button>
-            </>
-          )}
-          {!job.archived && !flow && group === '작성 중' && (
-            <button className="btn" onClick={() => setFlow('submit')}>
-              <Check size={15} />
-              지원서 제출함
-            </button>
-          )}
-          {!job.archived && !flow && group === '제출·전형' && (
-            <button className="btn" onClick={() => setFlow('process')}>
-              전형 단계 변경
-            </button>
-          )}
-          {!job.archived && !flow && isCommitted(job) && (
-            <button
-              className={'btn' + (group === '제출·전형' ? ' primary' : '')}
-              onClick={() => setFlow('result')}
-            >
-              {group === '결과 기록' ? '결과 수정' : '결과 기록'}
-            </button>
-          )}
+        <div className="jw-head-actions">
+          <LayoutSwitch wide={view.wide} layout={view.layout} choose={view.choose} docs={docCount} />
           <button
             className="btn"
             onClick={() => {
@@ -1854,9 +1797,20 @@ export function JobDialog({
             <PenLine size={14} />
             수정
           </button>
+          <button
+            className="btn"
+            onClick={() => {
+              patch({ jobs: s.jobs.map((j) => (j.id === id ? { ...j, archived: !j.archived } : j)) })
+              close()
+              toast(job.archived ? '공고를 복원했어요.' : '보관함으로 옮겼어요.')
+            }}
+          >
+            {job.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
+            {job.archived ? '복원' : '보관'}
+          </button>
         </div>
       </div>
-      {existing && <JobGlance job={job} state={s} open={openJob} show={setSection} />}
+      <StatusSteps job={job} busy={busy} onFlow={(mode) => setFlow(mode)} decide={(d) => void decide(d)} />
       {flow && (
         <FlowForm
           key={flow}
@@ -1868,118 +1822,46 @@ export function JobDialog({
           onSettings={saveSettings}
         />
       )}
-      {group === '결과 기록' && !flow && (
+      {group === '결과 기록' && !flow && (job.resultNote || job.resultStage) && (
         <div className="result-summary">
           <ResultFacts job={job} />
           {job.resultNote && <p>{job.resultNote}</p>}
         </div>
       )}
-      <nav className="tabs job-sections" aria-label="공고 상세">
-        {['공고', '회사 정보', '지원 준비', '변경 기록'].map((x) => (
-          <button
-            key={x}
-            aria-current={section === x ? 'page' : undefined}
-            className={section === x ? 'selected' : ''}
-            onClick={() => setSection(x)}
-          >
-            {x}
-          </button>
-        ))}
-      </nav>
-      {section === '공고' && (
-        <>
-          <div className="job-links">
-            <CompanyActions job={job} />
-            <small>
-              {job.source} {job.checked && '　수집·등록일 ' + job.checked}
-            </small>
-          </div>
-          <FitPanel job={job} state={s} />
-          <PostingBody job={job} />
-        </>
-      )}
-      {section === '회사 정보' && <CompanyBrief job={job} state={s} />}
-      {section === '지원 준비' && (
-        <>
-          <CompanyOverview key={job.id} job={job} state={s} compact />
-          <Preparation
-            job={job}
-            state={s}
-            patch={patch}
-            go={go}
-            toast={toast}
-            onAddSubmissions={addSubmissions}
-            importing={busy}
-          />
-          <div className="actions wrap job-next-links">
-            <button
-              className="text-link"
-              onClick={() => {
-                const useDeadline = group === '작성 중' && !!job.deadline && job.deadline >= iso()
-                go('planner', {
-                  jobId: id,
-                  title:
-                    job.company +
-                    ' ' +
-                    (useDeadline ? '지원 마감' : group === '제출·전형' ? '전형 일정' : '지원 일정'),
-                  date: useDeadline ? job.deadline : iso(),
-                  time: useDeadline ? job.time : undefined,
-                })
-              }}
-            >
-              <CalendarPlus size={15} />
-              일정 추가
-            </button>
-            <button className="text-link" onClick={() => go('interview', { jobId: id })}>
-              <Mic size={15} />
-              면접 연습
-            </button>
-          </div>
-          {events.map((e) => (
-            <button className="related" key={e.id} onClick={() => go('planner', { eventId: e.id })}>
-              <CalendarPlus size={15} />
-              {e.date} {e.time}　{e.title}
-              <ChevronRight size={14} />
-            </button>
-          ))}
-        </>
-      )}
-      {section === '변경 기록' && (
-        <section className="flow-history">
-          <h3>지원 단계 변경 기록</h3>
-          {job.history?.length ? (
-            <ol>
-              {job.history.map((h, i) => (
-                <li key={h.at + i}>
-                  <time>{h.beforeChange ? '변경 직전 상태' : new Date(h.at).toLocaleString('ko-KR')}</time>
-                  <b>{statusLabel(h)}</b>
-                  {(h.appliedAt || h.closedAt) && (
-                    <small>
-                      {h.appliedAt && '제출 ' + dateLabel(h.appliedAt)}{' '}
-                      {h.closedAt && '종료 ' + dateLabel(h.closedAt)}
-                    </small>
-                  )}
-                  {h.resultNote && <p>{h.resultNote}</p>}
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="muted">아직 기록한 변경이 없어요.</p>
+      <div className="jw-body" ref={view.host}>
+        <div className="jw-split" data-layout={view.layout}>
+          {view.layout !== 'info' && (
+            <DocPane
+              key={job.id}
+              job={job}
+              state={s}
+              go={go}
+              tools={
+                <Preparation
+                  job={job}
+                  state={s}
+                  patch={patch}
+                  go={go}
+                  toast={toast}
+                  onAddSubmissions={addSubmissions}
+                  importing={busy}
+                />
+              }
+            />
           )}
-        </section>
-      )}
-      <div className="modal-foot">
-        <button
-          className="sub-link"
-          onClick={() => {
-            patch({ jobs: s.jobs.map((j) => (j.id === id ? { ...j, archived: !j.archived } : j)) })
-            close()
-            toast(job.archived ? '공고를 복원했어요.' : '보관함으로 옮겼어요.')
-          }}
-        >
-          {job.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-          {job.archived ? '복원' : '보관함으로 이동'}
-        </button>
+          {view.layout !== 'docs' && (
+            <InfoPane
+              job={job}
+              state={s}
+              go={go}
+              openJob={openJob}
+              fit={<FitPanel job={job} state={s} />}
+              history={history}
+              tab={section}
+              setTab={setSection}
+            />
+          )}
+        </div>
       </div>
     </Modal>
   )

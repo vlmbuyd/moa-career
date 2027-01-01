@@ -245,7 +245,10 @@ async function verify() {
     assert.match(await page.locator('.home-scan h2').innerText(), /검토할 추천 4개/)
     assert.deepEqual(await page.locator('.home-page .home-job b').allTextContents(), names.slice(4))
     assert.equal(await page.locator('.deadline-entry.focus-banner > span:first-child b').innerText(), 'D-6')
-    assert.equal(await page.locator('.deadline-entry').count(), 3)
+    assert.equal(
+      await page.locator('.deadline-lane .deadline-entry').count(),
+      await page.locator('.deadline-entry').count(),
+    )
     assert.match(await page.locator('.deadline-entry').first().innerText(), /오늘 마감/)
     const fallback = page.locator('.deadline-entry .brand-default img').first()
     assert.equal(
@@ -267,7 +270,6 @@ async function verify() {
     )
     await capture('detail')
     const detail = page.getByRole('dialog')
-    await detail.getByRole('button', { name: '공고', exact: true }).click()
     await detail.getByRole('button', { name: '저장한 원문 보기' }).click()
     await page.locator('body.archive-open').waitFor()
     const left = await detail.boundingBox(),
@@ -298,7 +300,7 @@ async function verify() {
       'https://example.org/careers',
       'https://example.org/4',
     ])
-    await page.getByRole('button', { name: '지원 준비', exact: true }).click()
+    await detail.locator('.jw-tabs button', { hasText: '기록' }).click()
     await page.getByRole('button', { name: '면접 연습', exact: true }).click()
     await page.locator('.iv-workspace').waitFor()
     await capture('coach')
