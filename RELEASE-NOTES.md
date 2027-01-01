@@ -1,3 +1,11 @@
+## Moa 1.12.0 (2027-01-01)
+
+[Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.12.0/Moa-1.12.0-arm64.zip)
+
+이번 버전에 들어간 변경입니다.
+
+- Add PDF files to documents from MCP by path
+
 ## Moa 1.11.2 (2026-12-30)
 
 [Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.11.2/Moa-1.11.2-arm64.zip)
