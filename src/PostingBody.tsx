@@ -13,6 +13,25 @@ type Archive = {
 }
 type Action = 'open' | 'save' | 'openApply' | 'saveApply' | 'reveal' | 'revealApply'
 
+// Saved archives can carry a raw browser error in English. Show what happened and what to press.
+export function friendlyArchiveError(message: string | undefined, what: string) {
+  if (!message) return ''
+  if (!/ERR_|net::|\berror\b|loading '|HTTP \d{3}|timed? ?out/i.test(message) && /[가-힣]/.test(message))
+    return message
+  if (
+    /BLOCKED_BY_CLIENT|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|NETWORK_CHANGED|CONNECTION_|ADDRESS_UNREACHABLE|PROXY|TIMED_OUT|timed? ?out/i.test(
+      message,
+    )
+  )
+    return what + '에 연결하지 못했어요. 인터넷 연결을 확인하고 ‘다시 저장’을 눌러 주세요.'
+  if (/HTTP_RESPONSE_CODE|ERR_ABORTED|ERR_FAILED|HTTP [45]\d\d|404|410/i.test(message))
+    return (
+      what +
+      '가 열리지 않았어요. 공고가 내려갔을 수 있으니 웹에서 공고를 확인하고 ‘다시 저장’을 눌러 주세요.'
+    )
+  return what + '를 저장하지 못했어요. ‘다시 저장’을 눌러 다시 시도해 주세요.'
+}
+
 export default function PostingBody({ job, apply = true }: { job: Job; apply?: boolean }) {
   const [restored, setRestored] = useState<{ key: string; notes: string }>()
   const [archive, setArchive] = useState<Archive>({ status: 'unsaved' })
@@ -109,7 +128,8 @@ export default function PostingBody({ job, apply = true }: { job: Job; apply?: b
               ? '공고가 내려가도 이 Mac에서 볼 수 있어요.'
               : archive.status === 'text' && !!job.url
                 ? '페이지를 가져오지 못해 본문을 보관했어요. 원문은 자동으로 다시 확인합니다.'
-                : archive.message || '공고를 받으면 이 Mac에 자동으로 저장합니다.'}
+                : friendlyArchiveError(archive.message, '공고 페이지') ||
+                  '공고를 받으면 이 Mac에 자동으로 저장합니다.'}
           </small>
         </div>
         {(archive.pageText || original || archive.status === 'saved') && (
@@ -154,13 +174,15 @@ function ApplyArchive({
       : apply.status === 'unknown'
         ? '모아 안의 브라우저에서 이 공고의 지원하기를 누르면 그 페이지도 함께 저장해요.'
         : apply.status === 'failed'
-          ? apply.message || '지원 페이지를 저장하지 못했어요.'
+          ? friendlyArchiveError(apply.message, '지원 페이지') || '지원 페이지를 저장하지 못했어요.'
           : '지원 페이지도 곧 함께 저장해요.'
   return (
     <div className="posting-archive apply-archive">
       <div>
         <strong>{saved ? '지원 페이지 보관됨' : '지원 페이지'}</strong>
-        <small>
+        <small
+          title={apply.status === 'failed' && apply.message ? '자세한 오류: ' + apply.message : undefined}
+        >
           {saved && apply.savedAt && new Date(apply.savedAt).toLocaleDateString('ko-KR') + ', '}
           {message}
         </small>

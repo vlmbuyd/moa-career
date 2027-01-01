@@ -410,7 +410,7 @@ export function InfoPane({
         {tab === '공고 원문' && (
           <>
             <div className="job-links">
-              <CompanyActions job={job} />
+              <CompanyActions job={job} web />
               <small>
                 {job.source} {job.checked && '　수집·등록일 ' + job.checked}
               </small>

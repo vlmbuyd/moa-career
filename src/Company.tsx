@@ -79,7 +79,16 @@ export function Mark({ job, small = false }: { job: Job; small?: boolean }) {
     </span>
   )
 }
-export function CompanyActions({ job, compact = false }: { job: Job; compact?: boolean }) {
+export function CompanyActions({
+  job,
+  compact = false,
+  web: webLabels = false,
+}: {
+  job: Job
+  compact?: boolean
+  // Say that each button opens a web page, where a tab of the same name sits nearby.
+  web?: boolean
+}) {
   const brand = useBrand(job)
   const source = web(job.url)
   const list = [
@@ -107,7 +116,7 @@ export function CompanyActions({ job, compact = false }: { job: Job; compact?: b
           <Icon size={15} />
           {!compact && (
             <>
-              {name}
+              {webLabels ? (name === '공고 원문' ? '웹에서 공고 열기' : name + ' 열기') : name}
               <ArrowUpRight size={13} />
             </>
           )}

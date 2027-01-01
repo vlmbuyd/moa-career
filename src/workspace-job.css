@@ -452,3 +452,56 @@ body.browser-open .job-workspace .jw-status {
   flex-direction: column;
   align-items: stretch;
 }
+
+/* The saved-record box stays small so the posting text comes first. */
+.job-workspace .jw-info-body .posting-archive {
+  gap: 4px 10px;
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 10px;
+  flex-wrap: nowrap;
+}
+.job-workspace .jw-info-body .posting-archive + .apply-archive {
+  border-radius: 0 0 10px 10px;
+}
+.job-workspace .jw-info-body .posting-archive:has(+ .apply-archive) {
+  border-radius: 10px 10px 0 0;
+}
+.job-workspace .jw-info-body .posting-archive > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.job-workspace .jw-info-body .posting-archive strong {
+  flex: none;
+  font-size: 13px;
+  font-weight: 620;
+}
+.job-workspace .jw-info-body .posting-archive small {
+  min-width: 0;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.job-workspace .jw-info-body .apply-archive small {
+  white-space: normal;
+}
+.job-workspace .jw-info-body .posting-archive .btn {
+  flex: none;
+  min-height: 0;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+.job-workspace .jw-info-body .posting-archive .text-link {
+  flex: none;
+  font-size: 12.5px;
+}
+.job-workspace .jw-info-body .job-links {
+  margin-bottom: 10px;
+}
+.job-workspace .jw-info-body .company-actions button {
+  padding: 5px 10px;
+  font-size: 13px;
+}
