@@ -1,3 +1,11 @@
+## Moa 1.14.0 (2027-01-02)
+
+[Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.14.0/Moa-1.14.0-arm64.zip)
+
+이번 버전에 들어간 변경입니다.
+
+- Add a question view for cover letters and posting highlights, and unify the tab pages
+
 ## Moa 1.13.1 (2027-01-01)
 
 [Apple Silicon Mac용 다운로드](https://github.com/vlmbuyd/moa-career/releases/download/v1.13.1/Moa-1.13.1-arm64.zip)
